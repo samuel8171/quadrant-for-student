@@ -1,0 +1,836 @@
+/*
+ * ==========================================================================
+ * 液态玻璃 · 双引擎材质
+ * ==========================================================================
+ *
+ * 一条硬约束决定了这套样式为什么要分两档：
+ *
+ *   liquid-glass-react 的折射来自 **SVG 位移滤镜**，只在 Chromium 下能把
+ *   `filter: url(#svg)` 正确合成在同元素的 `backdrop-filter` 之上（见
+ *   `.gs-plate.gs-refract-active`）。上游 README 也写着
+ *   「Safari and Firefox only partially support the effect
+ *    (displacement will not be visible)」。
+ *
+ * 所以：
+ *   chromium 档  Chromium / Edge / Android Chrome —— 折射滤镜进材质，全效果
+ *   fallback 档  iOS 全域（含 CriOS/FxiOS，都被强制 WebKit）、macOS Safari、
+ *                Firefox —— 同一块材质，只是不含位移滤镜
+ *
+ * 两档共享 blurAmount / saturation / cornerRadius 三个参数；
+ * displacementScale / aberrationIntensity / elasticity / mode 只有 Chromium 会响应，
+ * 设置面板会据引擎置灰并标注原因——不这么做，用户会在 iPhone 上反复拖动
+ * 那几个滑块而得不到任何反馈。
+ *
+ * ── 材质在哪一层（2026-09-24 修正，改这里之前务必读）
+ *
+ * **磨砂与染色由 `.gs-plate` 提供**，两档共用。Chromium 额外绘制边缘折射。
+ * 不能放在 liquid-glass-react 的面板上：库把材质放在 `span.glass__warp`，
+ * 而它是**库根节点（带 transform）的后代**；带 transform 的元素在 Chromium 里
+ * 就是一个 backdrop root，后代的 backdrop 只剩"这个根节点自己画过的东西"，
+ * 而库根节点背景全透明 —— 于是材质采到空白、输出为零，全部弹窗透明。
+ * 单变量实测（同一弹窗、同一材质、只改宿主）：
+ *
+ *   .gs-anchor 的子元素（无 transform）  Δ74.87  活，能采到身后页面
+ *   .gs-panel 的子元素                    Δ4.53  只采到父级自己画的内容
+ *   .gs-panel 自身                        Δ0.00  死
+ *   顶掉 transform / 关 warp 的 filter / 藏 svg / 藏 mix-blend 元素 → 仍 0.00
+ *
+ * 结论：材质必须有它自己的、祖先链上没有 transform 的宿主，这就是 `.gs-plate`。
+ * 材质板同时是**唯一**适合挂 `filter:` 位移的地方：它是空 div，位移不到任何内容。
+ */
+
+/* ==========================================================================
+ * 一、定位层与锚点（两档共用）
+ * ========================================================================== */
+
+/*
+ * 满视口定位层。`pointer-events: none` 是必需的：这一层盖在弹窗遮罩之上，
+ * 若它吞掉点击，点遮罩关闭弹窗就失效了。可交互的部分由 .gs-panel /
+ * .gs-content 单独打开。
+ *
+ * ── 这一层**既不能带 z-index，也不能是 fixed**（2026-09-24 二次定案，改之前务必读完）
+ *
+ * 材质板能不能采到它身后的页面，取决于**这一层自己**的定位与层级。单变量实测：
+ *
+ *   .gs-layer { position: fixed }                   死  真实屏幕 条纹 std 78.4（锐利=没在采）
+ *   .gs-layer { z-index: 50 }                       死  无头 保留率 0.66（只剩染色）
+ *   .gs-layer { z-index: 30 }                       死  同上
+ *   .gs-layer { z-index: 0 }                        死  同上（0 与 50 同病）
+ *   .gs-layer { position: absolute; z-index: auto } 活  保留率 0.00
+ *   .gs-layer { position: static }                  活  真实屏幕 条纹 std 3.5（抹平）
+ *   .gs-layer { display: contents }                 活  同上
+ *
+ * 即 **`fixed` 与非 auto 的 `z-index` 是同一类"掐死材质"的修饰**。
+ * ⚠️ **这条规则管的是整条祖先链，不止本层自己**（2026-09-27 第十七轮更正）：
+ * 上面这张表只量了定位层本身，第七轮据此写下过一条"更外层祖先的 z-index / fixed
+ * 不影响" —— **那条已作废**。真实规则是：`fixed` 或非 auto 的 `z-index` 出现在
+ * **从材质板往上到 body 的任一祖先**上，都会把它变成合成面；而当同一层里还有库那棵
+ * 子树（`.gs-anim` 的 `mix-blend-mode` 元素）时，材质板的背景采样会被读空。
+ * 第十五轮加的 `.gs-viewport{position:fixed;z-index:70}` 就是这么让**弹窗材质死了两天**
+ * （桌面端 + 网页端全效果档；降级档因为不渲染库而幸免）。
+ * 完整数据与最小实验矩阵见本节 `⛔ 视口盒` 那段和 `tmp/desk-probe-{C,D,E}.mjs`。
+ * 排查时**从材质板一路走到 body，逐层看 `position` 与 `z-index`**，不要只看定位层。
+ *
+ * 所以**层级一律挂在材质板与内容层上**（`--gs-z`，定义与数值见 §四），
+ * 定位层只负责铺满视口。各档 `--gs-z` 的数值与原层级数值逐位相同，绘制顺序不变。
+ *
+ * ── 机制（仍未定论，别当结论引用）
+ *
+ * Filter Effects 2 明确写着 backdrop root 只由 `filter` / `opacity<1` / `mask` /
+ * `clip-path` / `backdrop-filter` / `mix-blend-mode` / `will-change`(上述之一) 形成，
+ * 并特别注明「**a Backdrop Root is not formed by elements with z-index applied,
+ * fixed or sticky-positioned elements, and elements with transforms applied**」。
+ * 所以上面这张表**不是 backdrop root 语义造成的**，更像 Chromium 合成层边界对
+ * 背景回读的限制。**别再往"backdrop root"上解释，也别去猜是哪一条属性** ——
+ * 按上表在真实渲染里量一遍是唯一可靠的办法。
+ *
+ * ── 取证工具（本轮把两条旧结论推翻了，先读这里再动手）
+ *
+ * ① **无头浏览器是可信的**：按"条纹 + 材质开/关各一张 + 两个互不相交的采样盒"
+ *    来量，无头与真实屏幕在菜单上同向、同量级（原样 0.66 ／ 78.4 锐利）。
+ *    本文件早前记过一条"无头全穿透、不能用来验证" —— 那是因为当时用的是
+ *    **元素级** `locator().screenshot()`：它连 `opacity:0.95` 这种规范正对照
+ *    都读成"穿透"，本身就不忠实。换成页面级 `page.screenshot({ clip })` 即可。
+ * ② 判据必须是**对比度保留率**，不是绝对清晰度：同一状态各抓"材质开"与
+ *    "材质关（`backdrop-filter:none` + 背景透明）"两张，用 `std(开)/std(关)` 判定。
+ *    只看绝对值会把"染色把对比度压暗"误读成"糊了"。
+ * ③ **采样盒必须躲开文字**：弹窗的"取消/确认"两个按钮足以把保留率从 0.07 抬到 0.84，
+ *    让一个正常的弹窗看起来像坏的一样。量材质时把 `.gs-content` 设
+ *    `visibility:hidden`（不影响材质本身）。
+ * ④ 采样必须在几何**稳定后**取：入场动画期间材质板是 `scale(0.94)`，
+ *    按动画中的矩形取样会溢出板外、读到板后的页面。
+ *
+ * 工具与命令见 `docs/probes/liquid-glass.md`；本轮的对照脚本是
+ * `tmp/menu-truth.mjs`（菜单）、`tmp/dialog-oracle.mjs`（弹窗）、
+ * `tmp/zrule-dialog.mjs`（定"是不是定位层自己的 z-index"）。
+ *
+ * `absolute` 为什么等价安全：本层只被挂在两种父节点下 ——
+ *   · 弹窗：**父链上没有定位祖先**（页面 → .app → 初始包含块；`.modal-mask` 已不在祖先链上，
+ *     它现在是这一层**内部**的一块漆，见 §四 `.gs-layer--dialog`），
+ *     文档本身不滚动（应用是定高外壳 + 内部滚动容器），故坐标与视口一致（手机档实测板心
+ *     与视口中心逐像素重合）；
+ *   · 菜单：同上，父链全是 `position: static`。
+ * 若要给本层加父级，**必须确认该父级的 padding box 与视口重合、且文档不可滚动**，
+ * 并且该父级不能带非 auto 的 z-index 或 fixed —— 否则材质会死在一个看不见的地方。
+ *
+ * ⚠️ `.modal-mask`（弹窗遮罩，`fixed` + `z-index: 60`）**曾经是本层的父节点**，
+ * 那正是弹窗"看着不像玻璃"的元凶：遮罩为了压过事件卡必须带 z-index，于是它自己是一张
+ * **合成面**，把材质板的背景采样截在它内部 —— 保留率只有 0.30、板内亮度 24.9，
+ * 而菜单（采样直通页面）是 0.02 / 76.2。修法是把遮罩搬进本层当**兄弟**（`layerPrefix`），
+ * 不再当祖先。细节与数据见 §四 `.gs-layer--dialog` 与 `GlassModal.tsx` 的文件头。
+ *
+ * 注意 `.gs-layer--dock`（手机 dock）与 `.gs-layer--preview` 本来就已经是 absolute，
+ * 所以上面这条修正只影响弹窗与菜单两类宿主；而 `--dock` 的 `z-index: 0` 是同一个坑
+ * （0 与 50 同病），已一并改成 `--gs-z`。
+ */
+.gs-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * ⭐ 视口盒（GlassModal 里 portal 的根，2026-09-26 第十四轮补）
+ *
+ * 为什么需要它：定位层是 `absolute; inset: 0`，它的包含块是**初始包含块**（布局视口），
+ * 而遮罩原来是 `position: fixed`（挂在**可见视口**）。手机浏览器里这两个视口常常**不重合**
+ * （地址栏 / 系统栏的高度差），于是"面板"和"挖掉的洞"用的是两套坐标 ——
+ * 用户看到的就是"所有面板和挖洞大小都不匹配"（其实是整体错位）。
+ * 给弹窗套一层视口盒之后，两者都相对它定位 ⇒ **永远同一个基准**。
+ * （第十四轮同时把遮罩改成 `absolute`，见 theme.css 的 `.modal-mask`；
+ *   真正解决错位的是那一条，本层只是把基准固定下来。）
+ *
+ * ── ⛔ 本层是 `absolute`，**不能**改回 `fixed`，也**不能**给它 `z-index`
+ *    （2026-09-27 第十七轮定案，改动前后都有实测） *
+ * 症状：桌面端（Electron 31 / Chromium 126）与网页端（Edge）的**弹窗整块透明**，
+ * 身后四象限的卡片与文字原样可读，只剩 0.34 的染色糊一点暗 —— 用户描述为
+ * 「全效果档窗口背景为透明，弹窗只有折射，菜单栏无影响」。
+ *
+ * 取证（`tmp/desk-probe-{C,D,E}.mjs`、`tmp/web-viewport-ab.mjs`，同一组条纹、
+ * "材质开/关"两张、页面级截图、页面内算 std）：
+ *
+ *   宿主                          保留率        判定
+ *   平凡 div（祖先链干净）          0.206  活   ← 证明这个渲染栈能糊
+ *   菜单材质板                     0.261  活   ← 用户说"菜单栏无影响"是对的
+ *   弹窗材质板（现状 fixed+z70）    0.662  死   ← 0.662 正好 = 1 − 染色 0.34，即"只剩染色"
+ *   弹窗材质板（视口盒改 absolute）  0.134  活
+ *   弹窗材质板（视口盒 z-index:auto）0.074  活
+ *
+ * 机制是**两个前提同时成立**才会发生（各去掉一个都能复活，都实测过）：
+ *   ① 祖先链里出现**合成面**：`position: fixed`，或**非 auto 的 `z-index`**
+ *      （`relative` 同样中招 —— 只要它带着 z-index）。这与本文件 §一 那条
+ *      「定位层自己不能 fixed / 不能带 z-index」是**同一条规则**，只是那次量的是
+ *      定位层自己，这次量的是它的祖先。⚠️ 第七轮记的「更外层祖先的 z-index/fixed
+ *      不影响」**已作废**：当时那个结论是在另一套结构（遮罩当祖先）下量的。
+ *   ② 同一层里还有**库那棵子树**（`.gs-anim`，含两个 `mix-blend-mode` 镜面边）。
+ *      `.gs-anim` 藏起来、或把那两个元素的 `mix-blend-mode` 改成 `normal`，
+ *      即便祖先仍是 fixed 也照样能糊（0.141 / 0.126）。
+ *
+ * 这解释了为什么**只有全效果档（chromium）**发病：降级档不渲染库、没有第②条，
+ * 同一个 fixed 视口盒下保留率是 **0.073（活）**。
+ *
+ * 所以修法是去掉第①条：本层 `absolute` + 无 `z-index`。定位层的包含块退化为
+ * 初始包含块（文档不滚动，等价视口），与本层自己 `inset: 0` 的盒子逐像素重合，
+ * 几何不变；层级改由层内的 `--gs-z`（遮罩 60/120、材质板 70/130）直接与页面其它
+ * 元素比较 —— 手机 dock 是 100、桌面图像查看器是 90，相对顺序与第十四轮一致。
+ * `pointer-events: none`：只负责定位，点击仍由遮罩与面板自己接。
+ *
+ * ── ⭐ 高度必须取 `max(100%, --app-height)`，**不能**用 `inset: 0`（2026-09-27 第十八轮）
+ *
+ * `inset: 0` 让本层的尺寸等于**包含块** —— 而它的包含块是**初始包含块（布局视口）**。
+ * 在 iOS standalone 下，布局视口比**屏幕**矮整整一个状态栏安全区高度
+ * （本文件末尾那条 `--app-height: 100lvh` 的注释记过这件事：实测 iPhone 14 Pro
+ * 报 793px、真实屏高 852px，差 59px）。于是：
+ *
+ *   · **遮罩少盖了底部一条**：实测截图（402×874 的 iPhone，safe-top ≈ 62px）
+ *     遮罩的压暗与 20px 虚化在 CSS y=812 处整齐结束，下方 62px 的导航 dock
+ *     连一个字都没被糊到 —— 用户原话「下方一小截变透明」。
+ *   · **面板整体高了 31px**：外观面板高 720、在 812 的盒子里居中 ⇒ 顶边 y=46，
+ *     而状态栏安全区要到 62 ⇒ 面板顶部（含标题）钻到状态栏下面 ——
+ *     用户原话「外观菜单上方被遮挡」。两个症状同一个根因，改一处一起好。
+ *
+ * `--app-height` 正是这个项目里"应用有多高"的**唯一真源**（`.app { height: var(--app-height) }`），
+ * standalone 下是 `100lvh` = 整屏。取 `max(100%, --app-height)` 的含义是
+ * 「**至少盖满应用盒，也不小于布局视口**」：
+ *   · iOS standalone：max(812, 874) = 874 = 整屏 ✓ 遮罩盖到底、面板回到屏幕中心；
+ *   · 桌面 / 浏览器标签页：两者相等 ⇒ 与改前逐像素相同（无回归）；
+ *   · `--app-height` 万一取不到（老引擎）：`0px` ⇒ 退回 100%（旧行为，安全降级）。
+ * 刻意**不**用 `100lvh` 写在这里：那是"视口尺寸的第二处定义"，而 `--app-height`
+ * 已经把 standalone / 标签页、iOS / 桌面这几档的差异收在一处了。
+ */
+.gs-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: max(100%, var(--app-height, 0px));
+  pointer-events: none;
+}
+
+/*
+ * 零尺寸锚点 —— 这是接进本项目最关键的一处适配。
+ *
+ * 库的 `transform` 硬编码为 `translate(calc(-50% + …), calc(-50% + …))`
+ * 且**不可通过 props 覆盖**（它先展开 style 再写入自己的 transform），
+ * 也就是说传进去的 top/left 是元件的**中心点**而不是左上角。
+ *
+ * 把 0×0 的锚点放在目标中心、让库取 top:0/left:0，两个问题一起解决：
+ *   · 中心点对齐不再需要知道元件尺寸（尺寸是内容决定的，事先算不出）；
+ *   · 面板的绝对定位包含块是锚点，`top:0/left:0` 就是锚点**原点** ——
+ *     所以锚点必须死守 0×0，一旦有尺寸，面板就会落到它的左上角而不是中心。
+ *
+ * 锚点自己**不带 transform、也不带动画**：它是材质板唯一的祖先，
+ * 一旦带上 transform，材质板的 backdrop 会被抽干（见文件头）。
+ * 入场动画因此挂在材质板上。
+ */
+.gs-anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/*
+ * 材质板 —— 玻璃材质与染色**唯一的定义处**（两档共用）。
+ *
+ * 几何：绝对定位 + 负边距居中（不用 transform，见下）。
+ *   · **必须是面板的兄弟，不能是它的祖先**：带 backdrop-filter 的元素同时也是
+ *     后代的包含块（与 filter 同规则），套在面板外面会把面板的 top:0/left:0
+ *     从"锚点原点"改解释成"材质板左上角"，整块面板朝左上偏半格；
+ *     而且尺寸会成回路 —— 材质板尺寸取自可见面，可见面宽度又取决于包含块宽度。
+ *   · 负边距是"绕锚点原点居中"的手段，且不要用 transform：元素自己的 transform
+ *     虽然不影响自己的 backdrop-filter（已实测），但没有必要引入这条依赖。
+ *   · 尺寸来自 JS 实测（`--gs-panel-w/h`，见 GlassSurface.tsx）。
+ *     CSS 里算不出来：面板是 shrink-to-fit，高度由内容决定。
+ *
+ *   · **层级也在这块板上**（`z-index: var(--gs-z, auto)`）。
+ *     玻璃层的层级不能挂在定位层上（会让材质采不到背景，见 §一），于是搬到这里：
+ *     材质板自己带 z-index 实测无害。内容层必须给**同一个数**（不是 +1），
+ *     两者同在后代树序里、材质板在前 ⇒ 内容照样盖在材质之上；
+ *     若给内容 +1，它会多跳一层正 z，压过原本压在它上面的同级元素
+ *     （手机 dock 的按钮就是这么被盖住并吞掉点击的）。
+ */
+.gs-plate,
+.gs-tint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--gs-panel-w, 0px);
+  height: var(--gs-panel-h, 0px);
+  margin-left: calc(var(--gs-panel-w, 0px) * -0.5);
+  margin-top: calc(var(--gs-panel-h, 0px) * -0.5);
+  z-index: var(--gs-z, auto);
+  border-radius: var(--gs-radius, 32px);
+  pointer-events: none;
+}
+
+.gs-plate {
+  /* 染色是"永远不会失效"的那一层：backdrop-filter 不被支持时，靠它保住对比度 */
+  background: var(--gs-tint);
+  backdrop-filter: blur(var(--gs-blur, 6px)) saturate(var(--gs-sat, 140%));
+  -webkit-backdrop-filter: blur(var(--gs-blur, 6px)) saturate(var(--gs-sat, 140%));
+}
+
+/*
+ * Chromium 折射开启时：
+ * - `backdrop-filter: blur() saturate()` 先生成磨砂背景，再由同元素的
+ *   `filter: url(#fid)` 在局部坐标系中完成位移与色差（与 liquid-glass-react
+ *   原生管线一致，避免 `backdrop-filter: url()` 的星形/色块伪影与硬切环）；
+ * - 本层必须透明且无投影，半透明染色与边框投影改由同级 `.gs-tint` 绘制，
+ *   否则位移滤镜会把本层的底色向中心挤压成暗块；
+ * - 库的 filter 区域外扩至 -35%..170%，用 `clip-path` 按当前圆角裁回边界。
+ */
+.gs-plate.gs-refract-split {
+  background: transparent;
+  box-shadow: none;
+}
+
+.gs-plate.gs-refract-active {
+  background: transparent;
+  box-shadow: none;
+  filter: var(--gs-fid, none);
+  clip-path: inset(0 round var(--gs-morph-corner, var(--gs-morph-base-corner, var(--gs-radius, 32px))));
+}
+
+.gs-tint {
+  background: var(--gs-tint);
+}
+
+.gs-anim {
+  position: static;
+  width: 0;
+  height: 0;
+}
+
+/*
+ * 降级档把染色压重：没有折射时，染色是可读性的主要来源。
+ * `.gs-layer` 带着 `data-glass-engine`，所以这里不需要第二处引擎判定。
+ */
+.gs-layer[data-glass-engine='fallback'] .gs-plate {
+  background: var(--gs-tint-opaque);
+}
+
+.gs-panel,
+.gs-content {
+  pointer-events: auto;
+}
+
+/*
+ * 内容层与材质板**共用同一个 z**（见 `.gs-plate` 的注释）。
+ *
+ * 两档的面板都已经是绝对定位（库根节点是内联 `position:absolute`，
+ * 降级档写在 `.gs-fallback` 上），所以 z-index 对它们有效。
+ * 没定义 `--gs-z` 的宿主（弹窗、设置预览）取 `auto`，与改动前完全一致。
+ */
+.gs-panel,
+.gs-fallback {
+  z-index: var(--gs-z, auto);
+}
+
+/*
+ * 内容层。
+ *
+ * `width` 必须显式给：库的 glassSize 量的是根节点矩形，而根节点是绝对定位的
+ * shrink-to-fit，尺寸完全由内容决定。内容宽度一旦漂移，根节点就与 .glass
+ * 不等宽，边框层（按根节点尺寸画）会与玻璃体错位。写死宽度让面板尺寸可预期。
+ *
+ * `font` 也必须显式重置：库在内容层内联了 `font: 500 20px/1 system-ui`，
+ * 那是给它的 demo 卡片准备的，直接继承会把弹窗里的 13~15px 正文全部顶成 20px。
+ */
+.gs-content {
+  box-sizing: border-box;
+  width: var(--gs-content-w, min(372px, calc(100vw - 96px)));
+  font: 400 14px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--text);
+}
+
+/*
+ * 库自己那层材质（`span.glass__warp`）**显式关掉**。
+ *
+ * 它挂在库根节点（带 transform）内部，backdrop 已被抽干 —— 实测给它加
+ * `backdrop-filter: invert(1)` 的像素差是 0.19/255，等于完全没有输出。
+ * 留着它只剩代价：一条完整的 SVG 滤镜链（feImage + 三个 feDisplacementMap +
+ * feBlend + feGaussianBlur）每次合成都得估一遍，画出来还是零。
+ *
+ * 关掉它同时杜绝了另一种隐患：哪天浏览器改了 backdrop root 的判定规则，
+ * 材质会画两遍（我们的材质板 + 库的 warp），叠加后的观感没人验过。
+ * 材质的所有权就此唯一：`.gs-plate` 负责画，库只负责滤镜定义与几何。
+ */
+.gs-panel .glass__warp {
+  display: none;
+}
+
+/* ==========================================================================
+ * 二、降级档（WebKit / Firefox）：纯 CSS 镜面边，材质由材质板统一提供
+ * ========================================================================== */
+
+/*
+ * 材质变量总表。**这是唯一的定义处**，消费方一律 `var()` 引用，不要再写死第二份。
+ *
+ *   --gs-radius   圆角，由外观设置驱动（glassSettings.syncGlassCssVars 写在 <html> 上）
+ *   --gs-blur     实际模糊像素 = 4 + blurAmount × 32，同上
+ *   --gs-sat      饱和度百分比，同上
+ *   --gs-tint          折射档染色：压轻，让折射看得出来（材质板）
+ *   --gs-tint-opaque   降级档染色：压重，没有折射时它是对比度的唯一来源（材质板）
+ *   --gs-tint-strong   抽屉等"重材质"元素的染色（非玻璃层，theme.css 消费）
+ *   --gs-dock-floor    手机底栏的**保底底色**（glass.css 消费，画在 `.gs-layer--dock`
+ *                      内的 `.gs-dock-floor` 上，在材质板之下、材质失败时仍存在）。
+ *                      刻意取固定值、与引擎无关：
+ *                      两档染色（折射 0.34 / 降级 0.62）是会随引擎变薄的那一层，
+ *                      保底不能建在它上面，否则"某天引擎判成 chromium 且
+ *                      backdrop-filter 无输出"时，底栏会只剩 0.34 的底而变薄。
+ *                      ⭐ R3-F2（2026-10-03）把它从 `.sidebar` 搬进玻璃层 ——
+ *                      原因与三层定案见 `.gs-layer--dock .gs-plate` 上方那段。
+ *   --gs-mask-blur     弹窗遮罩的背景虚化半径（theme.css 的 `.modal-mask` 消费）。
+ *                      它**不是**材质：材质只在 `.gs-plate` 上。这一条虚化的是
+ *                      "面板以外的整片背景"（用户的 iOS 参考图就是这个效果），
+ *                      所以挂在遮罩上而不是材质板上。见 theme.css 的 `.modal-mask`。
+ *   --gs-shadow / --gs-shadow-strong  降级档的镜面高光与投影
+ *
+ * 另有一个**不属于材质、但必须与材质同处一处**的变量：
+ *
+ *   --gs-z   浮层层级。**必须定义在 `.gs-layer--*` 上、由`.gs-plate` 与
+ *            `.gs-panel`/`.gs-fallback` 消费，绝不能改成那一层自己的 z-index**
+ *            （会让材质采不到背景，见 §一）。数值与原层级数值一致：
+ *            菜单 50 / 手机菜单 110 / 手机 dock 0；未定义的宿主取 auto。
+ *
+ * 注意前三个变量由 JS 内联写在 <html> 的 style 上，优先级高于本表 —— 改默认值
+ * 要改 `glassSettings.ts` 的 GLASS_DEFAULTS，改这里只影响 JS 未生效前的首屏。
+ * 后者（tint/shadow 系列）是纯 CSS 的，改这里就是唯一改动点。
+ */
+:root {
+  --gs-tint: rgba(20, 23, 29, 0.34);
+  --gs-tint-opaque: rgba(26, 29, 35, 0.62);
+  --gs-tint-strong: rgba(31, 34, 40, 0.9);
+  --gs-dock-floor: rgba(26, 29, 35, 0.5);
+  --gs-mask-blur: 20px;
+  --gs-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 12px 40px rgba(0, 0, 0, 0.42);
+  --gs-shadow-strong:
+    0 12px 36px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/*
+ * 降级档的**可见面**。材质与染色不在这里（在 `.gs-plate`），此处只剩：
+ *   高光层  内顶亮 + 内底暗，做出"有厚度的一块"
+ *   边界层  1.5px 渐变描边 + 外投影
+ *
+ * 渐变描边沿用与库相同的 mask 挖空手法（双层 linear-gradient + xor 合成），
+ * 目的是让两档的切边观感一致——它们应该是同一种材质的两个版本，
+ * 而不是两套不相干的视觉语言。Chromium 档的同类元素由库自己渲染。
+ */
+.gs-fallback {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  border-radius: var(--gs-radius, 32px);
+  box-shadow: var(--gs-shadow);
+}
+
+/*
+ * 降级档面板的圆角与投影 —— 钉在 (0,2,0) 的这一份才是**有决定性的那一份**。
+ *
+ * 面板同时带着 `.modal`（theme.css 里也写了 `border-radius` / `box-shadow`），
+ * 而 `.gs-fallback` 单写时与它同权重 (0,1,0)：谁赢只由打包后的源序决定。
+ * 2026-09-25 第十三轮实测就是在这里翻的车 —— 面板与镜面描边一起变直角，
+ * 用户描述为"弹窗边框有一圈方形白色"。带上 `data-glass-engine` 前缀之后
+ * 权重稳定压过 `.modal`，且与 §二里 `.gs-plate` 的降级染色用的是同一种写法。
+ */
+.gs-layer[data-glass-engine='fallback'] .gs-fallback {
+  border-radius: var(--gs-radius, 32px);
+  box-shadow: var(--gs-shadow);
+}
+
+/*
+ * 镜面描边。用 mask 挖空做出"只有边、没有面"的一圈渐变，
+ * 高光集中在左上、随角度衰减——真实玻璃的切边就是这样一段亮弧，
+ * 而不是均匀的一圈线。
+ */
+.gs-fallback::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.5px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.14) 33%,
+    rgba(255, 255, 255, 0.42) 66%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/*
+ * 没有位移贴图时，边缘会显得"平"。用一圈极淡的内侧渐暗把视线的中心收回来，
+ * 近似位移贴图造成的边缘聚集感。刻意压得很轻：这一层是代偿，不是模拟，
+ * 用力过猛会变成廉价的内阴影。
+ */
+.gs-fallback::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 120% at 50% 50%,
+    rgba(255, 255, 255, 0) 62%,
+    rgba(255, 255, 255, 0.07) 88%,
+    rgba(255, 255, 255, 0.13) 100%
+  );
+}
+
+/* ==========================================================================
+ * 四、玻璃化的具体浮层
+ * ========================================================================== */
+
+/*
+ * 弹窗。**定位层必须是遮罩的兄弟（同层内、树序在前），不能是它的后代。**
+ *
+ * 遮罩为了压过事件卡带 `z-index: 60`，那是**合成面**；材质板若在它内部，
+ * 背景采样就被截在这张面里。单变量实测（同一组条纹、同一块材质板）：
+ *
+ *   层在遮罩里  保留率 0.30  板内亮 24.9  ← 只糊到一点
+ *   层在遮罩外  保留率 0.02  板内亮 45.1  ← 与菜单同质量（菜单 0.00）
+ *
+ * 层级 70（手机 130）：必须高于本层内的遮罩（桌面 60 / 手机 120），
+ * 且**不写在这一层自己的 `z-index` 上**（那会让材质采不到背景，见 §一）。
+ *
+ * 已知边界：**玻璃弹窗套玻璃弹窗**时，内层遮罩（60）压不住外层的材质板（70）。
+ * 当前没有这种用法（唯一嵌套是"事件表单 + 确认框"，事件表单还是老壳、不在玻璃层里）。
+ * 若将来真出现，给内层更高的 `--gs-z` 即可，不要动定位层的 z-index。
+ */
+.gs-layer--dialog {
+  --gs-z: 70;
+}
+
+@media (max-width: 767px) {
+  /* 手机档遮罩是 120，弹窗必须再高一层 */
+  .gs-layer--dialog {
+    --gs-z: 130;
+  }
+}
+
+/*
+ * 右键菜单的层级。
+ *
+ * 原来这个值挂在 `.context-menu` 上，而 `.context-menu` 同时带着
+ * `animation: pop-in`（动画 transform scale）。玻璃化之后动画必须移到锚点上，
+ * 所以类名也跟着分成两处：定位/层级留在这一层，视觉全部交给玻璃层。
+ * 若继续复用 `.context-menu`，那段的 scale 动画会绕视口中心缩放整层，
+ * 菜单会从屏幕另一侧飞过来。
+ *
+ * **`z-index` 不能写在这一层**（写在这里会让材质采不到背景，菜单的磨砂就是这么
+ * 死的；单变量实测：定位层 z 50 保留率 0.66，改成 auto 后 0.00）。改用 `--gs-z`，
+ * 由 `.gs-plate` 与 `.gs-panel` 消费 —— 数值不变，绘制顺序逐像素不变，
+ * 但材质活了（`tmp/menu-fix-verify.mjs`，板外整页 Δ 0.03/0.1%）。
+ */
+.gs-layer--menu {
+  --gs-z: 50;
+}
+
+/*
+ * ⭐ 材质板与「保底底 / 导航文字」三者**分居三层**（2026-10-03 R3-F2 定案，改前务必先读）。
+ *
+ * 本节记录两次相邻的翻车，**两次的教训方向相反**，所以两段都要读。
+ *
+ * ---------- R3-F（缺陷三）：板在 `.sidebar` 之下，糊不到东西 ----------
+ *
+ * 背景：`--gs-z` 的语义原本是「这一层里的所有东西共用的层级」，板与可见面
+ * 始终取同一个数。手机 dock 当初就是按这个语义写 `--gs-z: 0` 的 ——
+ * 0 与 auto 在绘制顺序里同一步，而玻璃层在 `.app` 里排在 `<Sidebar>` 之前，
+ * 于是**材质板画在 .sidebar 的 50% 保底底之下**（`.sidebar` 是 `fixed; z-index:100`）。
+ *
+ * 后果（R3-F 缺陷三实测，`scripts/paint-order-ablation.mjs`，视口 375×667 DPR 2）：
+ * `.money-trend` 那根「时币趋势」荧光条落在 dock 区域内时，读到的
+ * **峰值蓝 94、FWHM 4 设备像素 = 2.0 CSS 像素**，恰好等于它自己的
+ * `stroke-width: 2` ⇒ **一点都没被糊**，看着是一条锐利的亮线压在磨砂底栏上。
+ * 单变量对照（同一帧、同一 x 列、只动绘制顺序）：
+ *
+ *   A base（板在 `.sidebar` 之下）    峰值蓝  94   FWHM  4   ← 没糊（缺陷三）
+ *   B 板抬到 `.sidebar` 之上(300)     峰值蓝  17   FWHM 130   ← 糊了，但盖住导航文字
+ *   C `.sidebar` 降 z:auto（板在上）  峰值蓝 178   FWHM  11   ← 糊了，且底变亮
+ *   D `.sidebar` 底透明（板仍在下面） 峰值蓝 178   FWHM   4   ← 仍然没糊
+ *
+ * D 是关键：把保底底拿掉，板依然没输出到这条线上 ⇒ 不是"被底盖住的错觉"，
+ * 而是**板画的整块（含它糊出来的那份）都在 .sidebar 之下**。
+ *
+ * ---------- R3-F2（新缺陷）：照 B 修，板又压住了导航文字 ----------
+ *
+ * R3-F 取了 B 的思路（`.gs-layer--dock .gs-plate { z-index: 103 }`），
+ * 材质确实活了，但**用户随即报"底栏遮罩挡住底栏文字"** —— 因为 `.sidebar` 是
+ * `z-index: 100` 的堆叠上下文，**保底底与五个导航项的文字同在里面**；
+ * 板在外面，103 > 100 就压过**整棵** `.sidebar`，文字当然一起被盖住。
+ *
+ *   实测（`scripts/dock-label-order-probe.mjs`，量导航标签笔画对比度，材质开/关两态：
+ *   开态显著变低 ⇒ 文字被板糊掉）：
+ *     板 z:103（R3-F 修法）  开 1.28 / 关 2.38   Δ−1.10  ← 文字被压
+ *     板 z:auto              开 6.51 / 关 6.51   Δ 0.00  ← 文字好，但缺陷三复发
+ *     底搬进本层 + 板 z:50    开 5.93 / 关 5.90   Δ+0.03  ← 两全
+ *
+ * ---------- 定案结构 ----------
+ *
+ * 病根是**底与文字挤在同一个堆叠上下文里**，任何外部 z 都无法插进两者之间。
+ * 所以把**底搬出 `.sidebar`**，做成玻璃层内、材质板**之前**的兄弟
+ * （`.gs-dock-floor`，见 `DockGlass.tsx` 的 `layerPrefix`），`.sidebar` 手机档
+ * 底色置 transparent，于是三层变成：
+ *
+ *   ① 保底底    `.gs-dock-floor`   z:0    —— 在板之下，板够得着糊它
+ *   ② 材质板    `.gs-plate`        z:50   —— 夹在中间
+ *   ③ 导航文字  `.sidebar`         z:100  —— 在板之上，不被压
+ *
+ * ⚠️ **不能靠调 `.sidebar` 的 z-index 或那层保底底来修**：`.sidebar` 的 100 是
+ * 手机档全局层级的一环（菜单 110、遮罩 120 都要压它），动它就会连带改菜单与
+ * 弹窗的层级关系；把保底底调淡更是反效果（底越淡，未糊的内容越显眼）。
+ * ⚠️ 底的**不透明度别动**（0.5）：它同时是首帧可读性的下限，探针
+ * `scripts/dock-glass-retention.mjs` 的"材质关"一列就是它的守门人。
+ * ⚠️ 这条**只对 chromium 档有意义**：降级档不渲染库那棵子树，两档读数都在噪声内
+ * （R3-F2 复量见 `docs/probes/trend-glass/`）。
+ */
+.gs-layer--dock :is(.gs-plate, .gs-tint) {
+  z-index: 50;
+}
+
+/*
+ * dock 的保底底（R3-F2 从 `.sidebar` 搬来）。
+ *
+ * 它是材质板**之前**的兄弟（`layerPrefix` 插在锚点之前）⇒ 板能糊到它；
+ * 又因为它在本层内、本层在 `.app` 里是 `z:auto`，整层仍在 `.sidebar`(100) 之下
+ * ⇒ 导航文字不受影响。几何必须与 `.gs-layer--dock` 严格一致（本层就是 dock 的盒子，
+ * 底直接 `inset: 0` 即可，不再重复 12/10/66 那组常量）。
+ *
+ * 为什么是 `inset: 0` 而不是再写一遍定位：本层的框已经由 `.gs-layer--dock` 的
+ * `left/right/bottom/height` 定好，底只需铺满它 —— 常量只留一个真源。
+ */
+.gs-layer--dock .gs-dock-floor {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--gs-radius, 32px);
+  background: var(--gs-dock-floor);
+  pointer-events: none;
+}
+
+/*
+ * 手机上必须压过底部 dock。
+ *
+ * `.sidebar`（手机档）是 z-index 100，而菜单在窄屏下是"贴底弹出"或被钳在
+ * 视口下部，50 会让它藏到 dock 后面——看得见顶部两行、点不到。
+ * 110 是改动前 `.context-menu` 手机档用的同一个数字，此处沿用：
+ * 高于 dock(100)，低于 `.modal-mask` 手机档(120)，保证确认弹窗仍压在菜单之上。
+ */
+@media (max-width: 767px) {
+  .gs-layer--menu {
+    --gs-z: 110;
+  }
+}
+
+/* ==========================================================================
+ * 五、移动端底部 dock
+ * ========================================================================== */
+
+/*
+ * 桌面端隐藏这条玻璃层。
+ *
+ * 桌面端的 `.sidebar` 是 flex 兄弟而不是浮层，身后只有纯色底——模糊与折射
+ * 都没有对象可作用，最终只剩一圈镜面边。为一个满高的 SVG 位移滤镜
+ * 换一条亮边，性能与收益完全不成比例，所以桌面端保留原来的实色侧栏。
+ *
+ * 用 CSS 隐藏而不是 JS 断点条件渲染：媒体查询在 CSS 里已经存在一份，
+ * 再在 TS 里写一个 767 就成了同一个数字的第二处定义。
+ * 代价是桌面端多一个 display:none 的子树，可忽略。
+ */
+.gs-layer--dock {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /*
+   * dock 玻璃层的定位。
+   *
+   * ⭐ 它现在挂在 `.app` 上（`App.tsx` 的直接子节点），**不是** `.sidebar` 的子节点
+   *   —— 这是 R2-K2 的核心修法，别改回去。理由：手机档 `.sidebar` 是
+   *   `fixed + z-index: 100`，两个前提同时成立就是一张**合成面**，会把材质板的
+   *   背景采样截断在它内部 ⇒ chromium 档只剩染色（保留率 0.33 ≈ 1 − 0.34 的读数
+   *   被保底底稀释后仍远不达标）。搬出来后祖先链是
+   *   `.gs-plate → .gs-anchor → .gs-layer--dock → .app(relative/auto) → body → html`，
+   *   全链无合成面，材质才活。
+   *
+   * 定位常量**必须与 theme.css 手机档的 `.sidebar` 严格一致**（12 / 10 / 66）：
+   * 一条是 `left: 12px; right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); height: 66px`，
+   * 镜像到这里就是同样的 12 / 10 / 66。两处对不上，玻璃就会与导航项错位
+   * ——深色底上很难一眼看出，只会觉得"哪里不太对"。改一处必须改另一处。
+   *
+   * 也可以用 `inset: 0` + 在 `.gs-anchor` 上另写几何，但那样会把同一组数字
+   * 拆到两个元素上；这里直接给层本身定尺寸，只有一个真源。
+   *
+   * ⚠️ **`top: auto` 不能省**：基类 `.gs-layer` 带 `inset: 0`，其中的 `top: 0`
+   * 与这里的 `bottom` 是过约束对，**`top` 优先** ⇒ 层会被钉在 `.app` 顶部
+   * （实测 y=0，而不是期望的 768），玻璃整块跑到屏幕上方。三边（left/right/bottom）
+   * 加一个显式 `top: auto` 才构成"贴底、左右留 12px、定高"的完整约束。
+   */
+  .gs-layer--dock {
+    position: absolute;
+    display: block;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    height: var(--mobile-nav-height);
+    /*
+     * 同样是 `--gs-z` 而不是这一层的 z-index（0 与 50 同病，都会让 dock 的
+     * 磨砂采不到背景 —— 因为 dock 身后就是时间轴画布）。
+     *
+     * 数值保持 0：搬出 `.sidebar` 之后，本层不再与 `.nav` 共享 `.sidebar` 这个
+     * stacking context，而与 `.sidebar` 一起在 `.app` 的树序里比较 ——
+     * 本层排在 `<Sidebar>` **之前**，两者都是 z:auto，所以材质照旧在导航项**下面**
+     * （材质是背景，按钮在它上面）。0 与 auto 在绘制顺序里同一步，逐像素不变。
+     */
+    --gs-z: 0;
+  }
+
+  /*
+   * dock 玻璃的内容盒尺寸。
+   *
+   * 必须与 .sidebar 的盒模型严格对应：sidebar 是「100vw − 24」宽、66 高、
+   * padding 5px 8px（无描边），所以内容盒 = (100vw − 24 − 16) × (66 − 10)。
+   * 玻璃体尺寸 = 内容盒 + 2 × 内边距，两边对不上就会出现玻璃与导航项
+   * 各偏几像素的"错版"观感——这类错位在深色底上很难一眼看出，只会觉得
+   * "哪里不太对"。
+   */
+  .gs-dock-plate {
+    width: calc(100vw - 40px);
+    height: 56px;
+  }
+}
+
+/* ==========================================================================
+ * 五之二、四象限计费气泡（R3-D）
+ * ========================================================================== */
+
+/*
+ * ⭐ **本层的宿主是 `.quadrant-viewport`，不是 `.event-layer`**（R3-D，2026-10-03）。
+ * `.event-layer` 恒带 `transform`，而 Chromium 里祖先的 `transform` 就是合成面
+ * ⇒ 材质只剩染色（实测保留率 0.659；把 transform 去掉则 0.111 活）。
+ * 所以玻璃层挂在 `.event-layer` 的**兄弟**位置、`.quadrant-viewport` 的直接子节点下，
+ * 祖先链全程无 transform。详见 `QuadrantCostBubble.tsx` 的头注释。
+ *
+ * `--gs-z: 7`：压过事件卡片的 6（气泡要盖在卡片之上）。层级写在材质板/内容层上
+ * （`--gs-z`），**不写在这一层的 z-index 上** —— 那会让材质采不到背景（见 §一）。
+ *
+ * ⭐ `inset: auto` **不可省**：`.gs-layer` 基类带 `inset: 0`，本层虽在
+ * `.quadrant-viewport`（有尺寸）里，但自身不需要尺寸（几何全在锚点上）。
+ * 更关键的是同类的另一半坑见 §五 dock：`.gs-layer` 的 `inset: 0` 会让 `top:0`
+ * **赢过** `bottom`，任何按 `bottom` 定位的层都会被钉在顶部。
+ */
+.gs-layer--bubble {
+  inset: auto;
+  --gs-z: 7;
+}
+
+/* ==========================================================================
+ * 六、设置面板与折射预览条
+ * ========================================================================== */
+
+.gs-layer--preview {
+  position: absolute;
+  inset: 0;
+}
+
+/* ==========================================================================
+ * 七、旧壳交还给玻璃层
+ * ========================================================================== */
+
+/*
+ * 弹窗内容的限高与滚动。
+ *
+ * 这一条是替补：删除的 `.modal` 手机档原本带 `max-height: 86dvh; overflow-y: auto`，
+ * 而玻璃面板是 shrink-to-fit —— 内容多高就多高，没有上限。事件表单这类
+ * 字段多的弹窗在小屏上会直接超出视口，**上下两端都被切掉且无法滚动**。
+ *
+ * 减 96px 的来历（`.gs-content` 的位置实测确认过）：库把 `padding` 加在
+ * `.gs-content` **外面**的一层包装上，所以面板总高 = 内容高 + 2×24(内边距)，
+ * 而面板还要在视口里上下各留 24 的呼吸位 —— 24×4 = 96。
+ * 上限取 `min(100svh, --app-height)` 而不是只看 `--app-height`：
+ * `--app-height` 在 standalone 下是 100lvh（大视口），可能大于可见高度，
+ * 于是面板比屏幕还高（上下都被切）。`svh` 是三者里最小的那个，用它兜底最稳。
+ * 各档的来历见 theme.css 末尾的 PWA 章节（standalone 下 iOS 会把安全区从 dvh 里减掉）。
+ */
+.gs-dialog-body {
+  max-height: calc(min(100svh, var(--app-height, 100dvh)) - 96px);
+  overflow-y: auto;
+  /* 内容比面板窄时不该出现横向滚动条（长英文/URL 靠换行处理） */
+  overflow-x: hidden;
+}
+
+/* The library caches the size of its decorative layers on mount and window resize.
+   Follow the actual face measured by GlassSurface, including capped menu heights. */
+:is(.gs-layer--dialog, .gs-layer--menu)[data-glass-engine='chromium'] .gs-anim > :is(div.pointer-events-none, span) {
+  width: var(--gs-panel-w) !important;
+  height: var(--gs-panel-h) !important;
+  transition-property: transform, opacity !important;
+}
+
+/*
+ * 滤镜所在的 <svg> 也按可见面定尺寸（2026-12-14，长菜单下半截失去磨砂）。
+ * 库把 svg 设成 glassSize，初值是 270×69，挂载后才量成真实尺寸。
+ * 位移图 feImage 的 100% 宽高按这个 svg 视口解析。Electron 31（Chromium 126）
+ * 在材质板首次引用滤镜时缓存了 69px 高的结果，svg 后来改尺寸也不重建：
+ * 69px 以下 EDGE_MASK 为空，`in` 合成把整块输出清成透明，磨砂与折射一起消失。
+ * 新版 Edge 会重建，所以网页探针抓不到。材质板在 box 量到后才挂滤镜，
+ * 这里让 svg 从那一刻起就是可见面的尺寸；后续尺寸变化由 GlassSurface 触发重建。
+ */
+.gs-layer[data-glass-engine='chromium'] .gs-panel > svg {
+  width: var(--gs-panel-w) !important;
+  height: var(--gs-panel-h) !important;
+}
+
+/*
+ * `.modal` 这个类必须留在玻璃根节点上，因为 `.modal h3` / `.modal-actions`
+ * / `.modal-btn` 等一批后代选择器都挂在它下面；但它自带的
+ * **背景、描边、宽度、动画**不能留：
+ *   · 背景会在玻璃之上再糊一层实色面板；
+ *   · 描边会变成面板外的一圈 1px 线；
+ *   · `width: 420px` 会破坏"绝对定位 shrink-to-fit"这一尺寸契约，
+ *     让根节点与 .glass 不等宽、边框层随之错位；
+ *   · `animation: pop-in` 会与材质板上的入场动画各跑一遍。
+ * 这几条**两档都要清**，所以这一段刻意不加面板类型限定。
+ */
+.modal.glass-host {
+  width: auto;
+  max-width: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  animation: none;
+}
+
+/*
+ * ⚠️ 圆角与投影**只能清库面板那一档**（Chromium 的 `.gs-panel`）—— 它们由库的
+ * 内联样式接管。降级档的面板（`.gs-fallback`）**没有库**，圆角与镜面投影正是
+ * `.gs-fallback` 自己画的；被这里清掉就只剩一个**直角**方块。
+ *
+ * 2026-09-25 第十三轮实测踩过（402×874 手机视口，`forceEngine=fallback`）：
+ * 合并写法下 `.gs-fallback` 的计算圆角是 **0px**（应为 32px），面板与它
+ * `::after` 的镜面描边一起变成直角 —— 用户看到的就是"弹窗四周一圈方形白线"。
+ *
+ * 同源的第二条坑：`.gs-fallback` 的选择器权重 (0,1,0) 与 `.modal` **相等**，
+ * 而 `.modal` 里也有 `border-radius` / `box-shadow` / `width` / `padding` /
+ * `box-sizing` 这些几何属性。所以降级档自己的几何**必须**写成
+ * `.gs-layer[data-glass-engine='fallback'] .gs-fallback`（权重 0,2,0，见 §二），
+ * 否则胜负只由打包后的源序决定 —— 改一次 import 顺序就会静默翻面。
+ */
+.modal.glass-host:not(.gs-fallback) {
+  border-radius: 0;
+  box-shadow: none;
+}

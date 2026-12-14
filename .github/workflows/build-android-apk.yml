@@ -1,0 +1,74 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：构建完成后上传到指定 GitHub Release（例如 v1.9.0）'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: 安装依赖并同步 Android 资源
+        run: |
+          npm ci
+          npm run build:android:web
+          npx cap sync android
+
+      - name: 构建 APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 重命名 APK 产物
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          APK_NAME="quadrant-${VERSION}.apk"
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/${APK_NAME}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/象限-${VERSION}.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=release-assets/象限-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          ls -lh release-assets/
+
+      - name: 上传工作流产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: quadrant-android-apk
+          path: release-assets/
+
+      - name: 附加到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          gh release upload "$TAG" "${{ steps.pkg.outputs.apk_path }}" --clobber

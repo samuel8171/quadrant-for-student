@@ -1,0 +1,79 @@
+.value-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin-inline: 11px;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+.value-slider[data-disabled] { opacity: .45; cursor: default; }
+.value-rail, .value-fill {
+  height: 6px;
+  border-radius: 99px;
+}
+.value-rail { position: relative; flex: 1; background: color-mix(in srgb, var(--text) 21%, transparent); }
+.value-fill { position: absolute; background-color: var(--slider-color); }
+.value-slider--metric .value-rail, .value-slider--metric .value-fill { height: 8px; }
+/* Cancel Radix's edge inset so that the thumb centre tracks the full rail. */
+.value-thumb {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  translate: calc(var(--slider-position) - 50%) 0;
+  outline: none;
+}
+.value-window {
+  position: absolute;
+  inset: -4px -22px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.value-visual { position: absolute; inset: 50% 22px auto; }
+.value-knob {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / .89);
+  background: linear-gradient(155deg, #fff, rgb(255 255 255 / .56)), var(--slider-color);
+  box-shadow: 0 2px 6px #07172f40, inset 0 -2px 3px #35507922, 0 0 0 1px #20365c22;
+}
+.value-fill, .value-knob { transition: background-color .14s linear; }
+.value-slider, .value-slider > span, .value-thumb { transition-property: none; }
+.value-slider:has(.value-thumb:focus-visible) .value-knob { outline: 2px solid var(--slider-color); outline-offset: 3px; }
+.value-tip {
+  position: absolute;
+  bottom: calc(50% + 14px);
+  translate: -50% 0;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 9px;
+  font: 600 12px/14px system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The theme shortens all transitions to .01ms. Even that defers position by one frame. */
+  .value-slider * { transition-property: none !important; }
+}
+@media (prefers-color-scheme: light) {
+  .value-knob { box-shadow: 0 2px 5px #15284438, inset 0 -1px 2px #37497324, 0 0 0 1px #20365c38; }
+  .value-tip { background: #f6f8fc; color: #192536; border-color: #19253624; }
+}
+@media (forced-colors: active) {
+  .value-rail { outline: 1px solid CanvasText; }
+  .value-fill, .value-knob { forced-color-adjust: none; background: Highlight; }
+}

@@ -1,0 +1,5592 @@
+:root {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --panel: #1a1d23;
+  --card: #1f242c;
+  --border: #2c3036;
+  --text: #ffffff;
+  --text-secondary: #b0b5c0;
+  --accent: #4da3ff;
+  --selection-slide: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --success: #66bb6a;
+  --danger: #e5484d;
+  /*
+   * 娱币荧光折线的**淡粉色**（spec R2 §7 第 3 项：「蓝色荧光 + 淡粉色荧光折线趋势图」）。
+   * 设计令牌里没有粉色、也造不出一档「淡粉」的既有色，所以这是 R2-I 唯一新增的字面色 ——
+   * 只给这一条趋势线用，不扩散成新色板。
+   */
+  --money-trend-lt: #ff9ecb;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --mobile-nav-height: 78px;
+
+  /*
+   * 右键菜单行高。**这是唯一的定义处**，各断点各给一次（见下文的移动端块）。
+   *
+   * 为什么不能只写在 CSS、还要让组件读它：玻璃体的位置由
+   * 「行数 × 行高 + 内边距」推出中心点（库的 top/left 是中心点语义，
+   * 而尺寸由内容决定，渲染前拿不到）。行高若与组件侧不一致，
+   * 菜单整体就会偏移——实测漏掉移动端的 48px 那次，菜单顶部偏了 49px。
+   *
+   * 也不要反过来在 TS 里写常量：`min-height` 大于 `height` 时会胜出，
+   * 移动端为了触摸目标另行放大过，写死一定对不上。
+   */
+  --gs-menu-row: 34px;
+
+  /*
+   * 顶部安全区（状态栏 / 灵动岛）。
+   *
+   * 为什么必须有：viewport-fit=cover 让内容延伸到状态栏下方（这是 iOS
+   * 全屏的前提），代价是页面自己要把内容避让出来——否则标题会被状态栏
+   * 盖住。实测 iPhone 14 Pro 的 inset-top 是 59px（灵动岛高度），
+   * 不避让时「长期目标」这类页头会被吃掉上半截。
+   *
+   * Safari 标签页里该值为 0（不侵入安全区），所以这条对非全屏场景无影响，
+   * 不需要额外判据去区分标签页与 standalone。
+   *
+   * 抽成变量是为了集中管理：页面容器、四象限悬浮页头、日视图顶栏
+   * 三处都要用它，各写一遍 env() 容易漏。
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  /*
+   * 底部安全区（Home Indicator）。与 `--safe-top` 一起构成"安全区"这一对：
+   * **玻璃弹窗要按两者的差来居中**（见 GlassModal 的 center 注释）——
+   * 只按 50% 居中时，矮屏 + 高面板会让面板顶边钻到状态栏下面（用户报过"上方被遮挡"）。
+   * 抽成变量是为了不再各处写 `env(safe-area-inset-bottom)`（本文件里已经有 5 处内联）。
+   */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /*
+   * 应用视口高度。默认 100dvh（Safari 标签页里它是唯一正确的「可视区」单位）。
+   *
+   * 但 PWA standalone 模式下 100dvh 是错的：iOS 会在冷启动时把
+   * env(safe-area-inset-top) 从 dvh/svh 里减掉（实测 iPhone 14 Pro
+   * 报 793px，真实屏高 852px，差 59px，正好等于灵动岛高度），
+   * 于是布局比屏幕矮一截，底部露出一条缝。此时正确单位是 100lvh/100vh——
+   * standalone 下没有地址栏，「大视口」就等于全屏。
+   *
+   * 覆盖规则见文件末尾的 @media (display-mode: standalone)。
+   */
+  --app-height: 100dvh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app {
+  display: flex;
+  height: var(--app-height);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background:
+    radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--bg) 84%, var(--accent)), transparent 62%),
+    var(--bg);
+}
+
+.sidebar-bottom { margin-top: auto; }
+/* 侧栏底部布局：有云同步按钮时由按钮组吃掉剩余空间、寄语紧随其下 30px；
+   纯网页端没有这两个按钮，此时寄语自己撑到底部（否则它会浮在导航下方）。 */
+.upload-button,
+.login-button { margin-top: auto; }
+/*
+ * 两个手动同步按钮（上传 / 恢复）在语义上是**一组**动作，它们之间的间距不该沿用
+ * 侧栏的分区间距（--sidebar-gap，宽屏 24px / 中屏 18px）—— 那样两个按钮会被读成
+ * 两个互不相干的条目。取 8px：比上方五个导航项自身的 6px 略大一档，使这一对仍
+ * 自成一个小簇、不至于并进导航；又远小于与下方寄语之间的 30px 固定间距。于是
+ * 纵向节奏是「导航 6 / 按钮对 8 / 寄语 30」，同类相吸、异类相隔。
+ *
+ * 父容器已经按 --sidebar-gap 贡献了一个 gap，这里用负 margin 把差额补回去，
+ * 净间距恰好 = 8px，无需求改 --sidebar-gap（那会连带改掉品牌/导航/寄语的落位）。
+ *
+ * 只限定在 ≥768px 的桌面侧栏：窄屏（≤767px）下 .sync-button 是绝对定位的悬浮
+ * 入口（见文件末尾的移动端媒体查询），此时 margin-top 会直接挪动它的 top，
+ * 必须排除在外。
+ */
+@media (min-width: 768px) {
+  .sync-button { margin-top: calc(8px - var(--sidebar-gap, 24px)); }
+}
+.tagline { margin-top: auto; }
+.sidebar:has(.upload-button) .tagline,
+.sidebar:has(.login-button) .tagline {
+  /* 与上方按钮组的视觉间距固定 30px；父容器已贡献一个 gap，这里只补差额。 */
+  margin-top: calc(30px - var(--sidebar-gap, 24px));
+}
+.sync-message { color: var(--text-secondary); font-size: 12px; padding: 0 8px; }
+.login-shell { min-height: 100%; display: grid; place-items: center; background: var(--bg); }
+.login-card { width: min(380px, calc(100vw - 40px)); padding: 34px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.login-card .brand-name { font-size: 28px; }
+.login-subtitle { text-align: center; color: var(--text-secondary); margin: 8px 0 26px; }
+.login-card label { display:block; color:var(--text-secondary); font-size:13px; margin-top:14px; }
+.login-card input { display:block; width:100%; margin-top:7px; padding:11px 12px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:var(--radius-sm); font:inherit; }
+.primary-button { width:100%; margin-top:24px; padding:11px; border:0; border-radius:var(--radius-sm); background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+.login-error { color:var(--danger); font-size:13px; margin-top:14px; }
+
+.mobile-only { display: none; }
+.desktop-only { display: initial; }
+
+.sidebar {
+  --sidebar-gap: 24px;
+  width: 220px;
+  min-width: 220px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  gap: var(--sidebar-gap);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+}
+
+.brand-logo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 20px;
+  height: 20px;
+}
+
+.brand-logo i {
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.brand-logo i:nth-child(2),
+.brand-logo i:nth-child(3) {
+  opacity: 0.55;
+}
+
+.brand-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #2d3748, #3a4a5a);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 12px rgba(77, 163, 255, 0.35);
+  /*
+   * 位移由 --nav-index 驱动，桌面端一个项 40px 高 + 6px gap = 46px。
+   * 手机端在各自的媒体查询里把同一变量解释成横向步长。
+   */
+  transform: translateY(calc(var(--nav-index, 0) * 46px));
+  transition: transform var(--selection-slide);
+  pointer-events: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  z-index: 1;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.nav-item.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tagline {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tagline span:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.page {
+  flex: 1;
+  padding: 28px 32px;
+  overflow: auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+/*
+ * 标题旁的强调条。必须 `align-self: center` 而不是随容器 align-items 走：
+ * 移动端 `.review-header` 是 flex-start（为了让操作按钮换行后靠上），
+ * 这时 3px 高的强调条会贴到标题**上沿**，实测垂直中心比标题低 11.5px，
+ * 看着就是"没对齐"。固定自居中后，无论容器怎么设都跟标题中线齐平。
+ */
+.title-underline {
+  width: 44px;
+  height: 3px;
+  flex: none;
+  align-self: center;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.goal-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.goal-column {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+
+.goal-column-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+
+.accent-blue .goal-column-title {
+  color: #9ec7ff;
+}
+
+.accent-green .goal-column-title {
+  color: #9be0a0;
+}
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  /*
+   * 间距用 `gap`（主页面与历史页共用同一条）。上一版把间距挪到「卡片槽位」的
+   * margin 上，是因为槽位要用 `grid-template-rows: 1fr → 0fr` 折掉高度 ——
+   * 那条是**布局动画**，每帧重算轨道 + 重排整列，用户实测卡顿（2026-10-10）。
+   * 现在移出动画交给 auto-animate（WAAPI 的 transform/opacity，不触发布局），
+   * 间距就回归最简单也最省的一条 `gap`。
+   */
+  gap: 8px;
+  /*
+   * 显式给定位上下文：auto-animate 在父元素计算样式为 `static` 时**会自己往内联样式
+   * 里塞 `position: relative`**（它要把被删卡片临时改成 `absolute` 覆盖层，需要一个
+   * 确定的参照物）。与其被它悄悄改，不如这里写清楚。副作用是它也成为本列表内绝对
+   * 定位后代的包含块 —— 卡片里没有这类元素，安全。
+   */
+  position: relative;
+}
+
+/*
+ * 列标题右侧的「历史」入口。
+ * 列标题是 flex 容器，`margin-left: auto` 即可靠右，无需再包一层。
+ * 字号显式压到 12px：`.goal-column-title` 是 16px，继承下来会盖过标题本身。
+ */
+.goal-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.goal-history-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.goal-history-empty {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.goal-card,
+.subtask-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.goal-card.done .goal-title,
+.subtask-card.done .goal-title {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+/*
+ * 卡片右侧的操作区。宽屏三个图标平铺即可；窄屏放不下——曾经四个 44px 图标加勾选框
+ * 吃掉 220px，把 .goal-title 挤成 25px 宽、95px 高的竖排（实测见
+ * docs/probes/mobile-density.md），所以窄屏改由 "…" 收进底部菜单。
+ */
+.goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.goal-more {
+  /* 必须带祖先选择器：`.icon-btn` 的 display 定义在本文件更后面（第 356 行），
+     同为单类选择器时后者胜出，只写 `.goal-more { display: none }` 会被它盖掉。 */
+  display: none;
+}
+
+.goal-card .goal-more,
+.subtask-card .goal-more {
+  display: none;
+}
+
+.goal-check {
+  position: relative;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  cursor: pointer;
+}
+
+.goal-check input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+/*
+ * 勾选框：圆形「实心核 + 浅色间隙 + 细环」。
+ *
+ * 几何取自设计参考图（@3x 量测）：实心核 r=22.5、间隙 4px、环厚 6px、
+ * 外径 r=32.5 → 换算 CSS 为 外径 21.7px / 核 15px / 间隙 1.3px / 环 2px。
+ * 落到 20px 的盒子里就是：border 撑起圆环，inset 阴影撑起间隙+实心核。
+ * 未勾选时只有一圈细描边（环），勾选后填满。
+ */
+.checkmark {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid var(--text-secondary);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.goal-check input:checked + .checkmark {
+  background: var(--accent);
+  border-color: var(--accent);
+  /* 间隙用页面底色而非白色：参考图的间隙是"透出背景"，不是白圈。 */
+  box-shadow: inset 0 0 0 1.5px #0f1115;
+}
+
+.goal-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.goal-progress {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.icon-btn.danger:hover {
+  color: var(--danger);
+}
+
+.add-goal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.accent-green .add-goal-btn {
+  color: var(--success);
+}
+
+.add-goal-row,
+.add-subtask-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.add-goal-row input,
+.add-subtask-row input,
+.goal-edit-input,
+.group-title-input {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+  outline: none;
+}
+
+.add-goal-row .add-goal-btn,
+.add-subtask-row .add-goal-btn {
+  margin-top: 0;
+  flex: none;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  margin-bottom: 18px;
+}
+
+.subtask-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.subtask-header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.subtask-progress {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.subtask-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.subtask-topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.subtask-topbar .back-btn {
+  margin-bottom: 0;
+  flex: none;
+}
+
+.subtask-topbar .subtask-header {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.add-group-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.add-group-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.add-group-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.subtask-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+}
+
+.group-grid {
+  display: grid;
+  gap: 16px;
+  margin: auto;
+}
+
+.group-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  overflow: hidden;
+}
+
+.group-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  flex: 1;
+  cursor: default;
+  overflow-wrap: anywhere;
+}
+
+.group-title-input {
+  flex: 1;
+  width: auto;
+  margin-bottom: 0;
+  border-color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.group-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex: none;
+}
+
+.group-delete-btn {
+  flex: none;
+}
+
+.group-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.group-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 8px 2px;
+}
+
+.group-card .add-subtask-row {
+  margin-top: 10px;
+  flex: none;
+}
+
+.lock-icon {
+  flex: none;
+  color: #d3a54c;
+}
+
+.goal-check.locked {
+  cursor: not-allowed;
+}
+
+.goal-check.locked .checkmark {
+  opacity: 0.45;
+}
+
+.goal-detail-title {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+/*
+ * 确认类弹窗的外宽（原为 360px）已改为组件侧的 `contentWidth`
+ * （ConfirmDialog / AlertDialog / LeaveConfirmDialog 传 312px = 360 − 2×24 内边距）。
+ * 宽度不能再由 CSS 决定：玻璃根节点是绝对定位的 shrink-to-fit，
+ * 尺寸完全由内容宽度推出，CSS 再写一个 width 会与玻璃体错开。
+ * `.confirm-modal` 类本身保留在玻璃根节点上，供将来挂样式。
+ */
+
+.confirm-message {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+/* 同步差异摘要：保留换行，等宽数字便于比对条数 */
+.confirm-detail {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-dim, #9aa1ad);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.confirm-detail.warning {
+  background: rgba(232, 160, 160, 0.12);
+  border-color: rgba(232, 160, 160, 0.4);
+  color: #f0c4c4;
+}
+
+.quadrant-page {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 32px;
+  min-height: 0;
+}
+
+.quadrant-header {
+  margin-bottom: 16px;
+}
+
+.hint-pill {
+  margin-left: auto;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.quadrant-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #0c0e12;
+  cursor: default;
+  touch-action: none;
+}
+
+.quadrant-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.event-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.event-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 14px;
+  border: 1px solid var(--quadrant-ink, var(--border));
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--quadrant-text, var(--text));
+  font-size: 13px;
+  line-height: 1.35;
+  cursor: default;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  /* 触屏手势全部由指针事件自管：禁掉浏览器滚动/双击缩放，避免 pointercancel 打断拖动。 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.event-card.overdue {
+  border-color: var(--danger);
+  box-shadow: 0 0 8px rgba(229, 72, 77, 0.4);
+}
+
+.event-card.selected {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 长按就绪 / 拖动中：抬起反馈，抬起手指即打开菜单或提交落点。 */
+.event-card.armed,
+.event-card.dragging {
+  transform: scale(1.04);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+
+.event-handle {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translateY(-50%);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  cursor: grab;
+}
+
+/* 触屏没有 hover，把手既不可见也不可用：整卡拖动取代它。 */
+@media (hover: none) {
+  .event-handle {
+    display: none;
+  }
+}
+
+.event-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.event-deadline {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+/* ------------------------------------------------------------ 事件照片 */
+
+/*
+ * 缩略图角标：不展开时也能一眼看出"这个块上有照片"。
+ * 用绝对定位压在右上角，不参与卡片的纵向排版——事件块只有 1.6 单位高，
+ * 任何进入文档流的元素都会改变卡片高度、进而与相邻事件重叠。
+ */
+.event-photo-badge {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #0f1115;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+/*
+ * 缩略图条。**故意溢出卡片下沿**（卡片有固定几何，不能撑高），
+ * 因此需要 overflow: visible 与足够高的 z-index——它必须盖在相邻事件之上。
+ */
+.event-photos {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: 5px;
+  /* 堆叠叠进量：由 EventCard 以内联 marginLeft 引用，便于按断点调整。 */
+  --photo-overlap: -14px;
+  display: flex;
+  align-items: flex-start;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.72);
+  border: 1px solid var(--border);
+  z-index: 6;
+  animation: photo-strip-in 0.16s ease-out;
+}
+
+@keyframes photo-strip-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 堆叠感靠负 margin 与递减 z-index 做出来（见 EventCard 的内联样式）。 */
+.event-photo-slot {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.event-photo {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 6px;
+  background: #1a1d23;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: transform 0.14s ease-out;
+  /* 缩略图自身的指针事件全部自己管（见 EventCard 的 stopPropagation），
+     别让画布把它当成拖动起点。 */
+  touch-action: none;
+}
+
+.event-photo:hover {
+  transform: translateY(-3px);
+}
+
+/*
+ * 单张照片的删除按钮。
+ *
+ * 定位在缩略图右上角、**稍微外溢**——缩略图本身只有 46px（手机 56px），
+ * 把 16px 的叉完全放在内部会盖住画面中心，看起来像"图的一部分"。
+ *
+ * 平时 `pointer-events: none` 且半透明不可见：它和"点缩略图看大图"抢同一个
+ * 区域，如果常驻可点，用户在手机上想放大会频繁误删。
+ * 露出条件有两条，分别对应两种输入设备：
+ *   · 桌面 → `.event-photo-slot:hover`
+ *   · 触屏 → 在缩略图条上长按（父级加 `.delete-revealed`，见 EventCard）
+ */
+.event-photo-delete {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(24, 26, 32, 0.92);
+  color: #e6e8ec;
+  cursor: pointer;
+  z-index: 3;
+  opacity: 0;
+  transform: scale(0.7);
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.14s ease-out, transform 0.14s ease-out, background 0.14s ease-out;
+}
+
+.event-photo-slot:hover .event-photo-delete,
+.event-photos.delete-revealed .event-photo-delete {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+/*
+ * 触屏下把命中区放大到 28px：16px 的圆点比指尖（约 40px）小太多，
+ * 用户会点空。用伪元素撑开热区而不改视觉尺寸——视觉上仍是一个小叉。
+ */
+@media (hover: none) {
+  .event-photo-delete::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+}
+
+/* 第一下点击进入"确认删除"态：变红、放大，明确提示"再点一下就真删"。 */
+.event-photo-delete.armed {
+  opacity: 1;
+  transform: scale(1.25);
+  pointer-events: auto;
+  background: var(--danger);
+  color: #fff;
+}
+
+.event-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 实体尚未就绪（IndexedDB 读取中）时的占位。 */
+.event-photo-empty {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.06) 0px,
+    rgba(255, 255, 255, 0.06) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+/* ------------------------------------------------------------ 大图查看器 */
+
+.image-viewer {
+  --fullscreen-morph-fill: rgba(0, 0, 0, 0.94);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 触屏自己处理缩放与平移，别让浏览器抢走手势去滚页面。 */
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+.fullscreen-morph-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--fullscreen-morph-fill);
+}
+
+.fullscreen-morph-content {
+  position: relative;
+  display: flex;
+  flex-direction: inherit;
+  align-items: inherit;
+  justify-content: inherit;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * 右上角退出按钮。
+ * 位置必须走 `calc(12px + var(--safe-top))`：PWA standalone 下状态栏会向下
+ * 虚化约 8-14px，贴边放置会让按钮落进毛玻璃带里被糊掉（项目里踩过一次）。
+ */
+.image-viewer-close {
+  position: absolute;
+  top: calc(12px + var(--safe-top));
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s;
+}
+
+.image-viewer-close:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.image-viewer-counter {
+  position: absolute;
+  top: calc(20px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.image-viewer-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.image-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  /* 缩放由我们自己用 transform 驱动，禁用浏览器的过渡以免拖影。 */
+  transition: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.image-viewer-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 14px;
+}
+
+.image-viewer-missing span {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.image-viewer-dots {
+  position: absolute;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px);
+}
+
+.image-viewer-dot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+.image-viewer-dot.active {
+  background: #fff;
+}
+
+.event-input {
+  position: absolute;
+  background: #000000cc;
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 13px;
+  outline: none;
+  min-height: 32px;
+  height: 32px;
+  line-height: 1.35;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.quadrant-label {
+  position: absolute;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.55);
+  animation: label-in 0.2s ease-out;
+  pointer-events: none;
+}
+
+.quadrant-label.q1 {
+  top: 16px;
+  right: 16px;
+  color: #ff8c00;
+  border: 1px solid #ff8c00;
+}
+
+.quadrant-label.q2 {
+  top: 16px;
+  left: 16px;
+  color: #ffa500;
+  border: 1px solid #ffa500;
+}
+
+.quadrant-label.q3 {
+  bottom: 16px;
+  left: 16px;
+  color: #008b8b;
+  border: 1px solid #008b8b;
+}
+
+.quadrant-label.q4 {
+  bottom: 16px;
+  right: 16px;
+  color: #483d8b;
+  border: 1px solid #483d8b;
+}
+
+@keyframes label-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Four-quadrant workspace controls and group actions. */
+.quadrant-header { display: flex; align-items: flex-start; gap: 14px; }
+.quadrant-header h1 { display: flex; align-items: center; flex: none; min-height: 40px; white-space: nowrap; }
+.quadrant-toolbar { display: flex; align-items: flex-start; flex: 1; min-width: 0; gap: 8px; }
+.quadrant-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+}
+.quadrant-toolbar-actions > button,
+.quadrant-view-toggle button {
+  min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border);
+  color: var(--text-secondary); background: rgba(255,255,255,.045); font: inherit; cursor: pointer;
+}
+.quadrant-toolbar-actions > .quadrant-tool-primary { color: #eaf2ff; background: #243553; border-color: #395477; }
+.quadrant-toolbar-actions[data-view='list'] .quadrant-canvas-tool { visibility: hidden; }
+.quadrant-toolbar button:hover { color: var(--text-primary); border-color: rgba(138,180,248,.65); }
+.quadrant-view-toggle {
+  --toggle-inset: 3px;
+  --toggle-gap: 3px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: var(--toggle-gap);
+  padding: var(--toggle-inset);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(0,0,0,.18);
+}
+.quadrant-view-indicator {
+  position: absolute;
+  inset-block: var(--toggle-inset);
+  left: var(--toggle-inset);
+  width: calc((100% - 2 * var(--toggle-inset) - var(--toggle-gap)) / 2);
+  border: 1px solid rgba(77, 163, 255, .28);
+  border-radius: 9px;
+  background: rgba(77, 163, 255, .12);
+  transform: translateX(0);
+  transition: transform var(--selection-slide);
+  pointer-events: none;
+}
+.quadrant-view-toggle[data-mode='list'] .quadrant-view-indicator {
+  transform: translateX(calc(100% + var(--toggle-gap)));
+}
+.quadrant-view-toggle button { position: relative; min-height: 32px; border: 0; padding-inline: 12px; background: transparent; }
+.quadrant-view-toggle button[aria-pressed='true'] { color: #dceaff; }
+
+.quadrant-view-snapshot {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+.quadrant-view-snapshot > :is(.quadrant-viewport, .quadrant-list-view) {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.event-card.group-drop-target,
+.quadrant-list-event.group-drop-target { outline: 2px solid #a9d2ff; outline-offset: 3px; }
+.event-group-badge {
+  position: absolute; z-index: 4; right: -2px; bottom: calc(100% - 3px);
+  max-width: min(100%, 190px); min-height: 21px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px;
+  border: 1px solid #516883; border-radius: 5px;
+  color: #ebf2ff; background: #243143; font: inherit; font-size: 11px; cursor: pointer;
+}
+.event-card.stacked::before,
+.event-card.group-drop-target::before {
+  content: '';
+  position: absolute;
+  inset: 4px 4px -5px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  opacity: .45;
+  pointer-events: none;
+}
+.quadrant-group-connectors { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 0; }
+.quadrant-group-connectors path { fill: none; stroke: #a0aec2; stroke-width: 1.25px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.event-layer > .event-card { z-index: 1; }
+.event-layer > .event-card:focus-within, .event-layer > .event-card.selected { z-index: 2; }
+.event-layer > .event-card.dragging { z-index: 6; transform: none; pointer-events: none; }
+.event-layer > .event-card.dragging * { pointer-events: none; }
+.event-layer > .event-input { z-index: 5; }
+.quadrant-page .q1 { --quadrant-ink: var(--quadrant-one); --quadrant-text: #ffd9ad; }
+.quadrant-page .q2 { --quadrant-ink: var(--quadrant-two); --quadrant-text: #ffe2ad; }
+.quadrant-page .q3 { --quadrant-ink: var(--quadrant-three); --quadrant-text: #a9e2e2; }
+.quadrant-page .q4 { --quadrant-ink: var(--quadrant-four); --quadrant-text: #c7c0ea; }
+.quadrant-compass { position: absolute; color: var(--quadrant-text); font-size: 12px; font-weight: 600; pointer-events: none; padding: 4px 6px; }
+.quadrant-compass.q1 { top: 8px; right: 8px; }
+.quadrant-compass.q2 { top: 8px; left: 8px; }
+.quadrant-compass.q3 { bottom: 8px; left: 8px; }
+.quadrant-compass.q4 { bottom: 8px; right: 8px; }
+.quadrant-drop-ghost { position: absolute; height: 32px; border: 1px dashed var(--quadrant-ink); border-radius: 7px; pointer-events: none; }
+.quadrant-group-anchor {
+  position: absolute; width: 160px; min-height: 32px; padding: 4px 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 1px dashed var(--quadrant-ink); border-radius: 6px;
+  background: #1c2028; color: var(--quadrant-ink); font: inherit; cursor: pointer;
+}
+.quadrant-overview-marker {
+  position: absolute; transform: translate(-50%, -50%);
+  display: grid; place-items: center; width: 28px; height: 28px;
+  padding: 0; border: 0; border-radius: 5px; background: none; color: var(--quadrant-text); cursor: zoom-in;
+}
+.quadrant-overview-marker::before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: currentColor; box-shadow: 0 0 0 1px #0c0e12; }
+.quadrant-overview-marker:hover::before, .quadrant-overview-marker.selected::before, .quadrant-overview-marker:focus-visible::before { outline: 2px solid #e9eff8; outline-offset: 3px; }
+.quadrant-overview-marker.group-anchor::before { background: #1c2028; border: 1px solid currentColor; }
+.quadrant-overview-title,
+.quadrant-drop-instruction {
+  position: absolute; z-index: 7; bottom: 34px; left: 50%; transform: translateX(-50%);
+  color: var(--text-primary); background: #1e2939; border: 1px solid #3f536e;
+  border-radius: 6px; max-width: calc(100% - 24px); padding: 5px 10px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; font-size: 12px; pointer-events: none;
+}
+.quadrant-list-view { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: start; gap: 14px; padding: 2px 2px 20px; }
+.quadrant-list-column { min-width: 0; min-height: 190px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--quadrant-ink) 40%, var(--border)); border-radius: 14px; background: var(--panel); }
+.quadrant-list-column > header { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--quadrant-ink) 12%, transparent); color: var(--quadrant-ink); font-weight: 650; }
+.quadrant-list-column > header strong { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.quadrant-list-items { display: grid; gap: 7px; padding: 9px; }
+.quadrant-list-event { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 3px 6px; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; background: rgba(255,255,255,.035); }
+.quadrant-list-copy { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.quadrant-list-copy small { color: var(--text-secondary); font-size: 11px; }
+.quadrant-list-title { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; color: var(--text-primary); background: none; font: inherit; text-align: left; text-overflow: ellipsis; cursor: pointer; }
+.quadrant-list-drag { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; color: #b9c7da; background: transparent; font-size: 20px; touch-action: none; cursor: grab; }
+.quadrant-list-drag:active { cursor: grabbing; }
+.quadrant-group-move select { max-width: 150px; min-height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 7px; color: var(--text-primary); background: #171b22; font: inherit; }
+.quadrant-list-group { width: fit-content; padding: 2px 7px; border: 1px solid rgba(180,205,240,.22); border-radius: 99px; color: #c9d8ec; background: rgba(138,180,248,.08); font-size: 11px; }
+.quadrant-list-event.is-list-dragging { opacity: .35; }
+.quadrant-list-drag-preview { position: fixed; z-index: 1000; max-width: 240px; padding: 9px 13px; border: 1px solid rgba(168,201,244,.62); border-radius: 10px; color: #ecf3ff; background: rgba(25,34,47,.96); box-shadow: 0 8px 28px rgba(0,0,0,.4); pointer-events: none; }
+.quadrant-list-drag-preview.is-grouping { border-color: #c4e7b8; box-shadow: 0 0 0 5px rgba(174,220,153,.18); }
+.quadrant-dialog { display: grid; gap: 14px; color: var(--text-primary); min-width: 0; outline: none; }
+.quadrant-dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.quadrant-dialog > header h2 { margin: 0; font-size: 18px; }
+.quadrant-dialog-close {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); background: rgba(255,255,255,.05); cursor: pointer;
+}
+.quadrant-dialog .modal-field { margin: 0; }
+.quadrant-dialog select { min-width: 0; }
+.quadrant-group-members { max-height: min(42dvh, 360px); overflow: auto; }
+.quadrant-group-members article { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.quadrant-group-member-label { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.quadrant-group-member-label small { color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quadrant-group-member-actions, .quadrant-group-add, .quadrant-group-move { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.quadrant-group-member-actions > button,
+.quadrant-group-member-actions > select,
+.quadrant-group-add select {
+  min-height: 38px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px;
+  color: var(--text-primary); background: #20262f; font: inherit; cursor: pointer;
+}
+.quadrant-group-add select { flex: 1; }
+.quadrant-group-member-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 26px;
+  border: 0; padding: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer;
+}
+.quadrant-group-member-title:hover { text-decoration: underline; }
+.quadrant-cross-description { margin: 0; color: var(--text-secondary); line-height: 1.65; }
+.quadrant-cross-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.quadrant-create-form { display: grid; gap: 12px; }
+
+@media (max-width: 767px) {
+  .quadrant-header { gap: 8px; }
+  .quadrant-header h1 { min-height: 52px; }
+  .quadrant-toolbar, .quadrant-toolbar-actions { gap: 6px; }
+  .quadrant-toolbar-actions { min-height: 52px; align-content: center; }
+  .quadrant-toolbar-actions > button,
+  .quadrant-toolbar .quadrant-view-toggle button { min-height: 44px; padding-inline: 8px; font-size: 12px; }
+  .quadrant-toolbar-actions > button { white-space: nowrap; }
+  .quadrant-list-view { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .quadrant-list-column { min-height: 120px; }
+  .quadrant-list-column > header { gap: 4px; padding: 9px 8px; font-size: 12px; }
+  .quadrant-list-view .quadrant-list-items { padding-inline: 6px; }
+  .quadrant-group-members article { flex-wrap: wrap; }
+  .quadrant-group-member-label { flex-basis: 100%; }
+  .quadrant-dialog-close, .quadrant-dialog .modal-btn, .quadrant-group-member-actions > button,
+  .quadrant-dialog select { min-height: 44px; }
+  .quadrant-dialog .modal-field input, .event-input { font-size: 16px; }
+}
+
+/*
+ * 右键菜单的外壳（背景 / 描边 / 圆角 / 内边距 / 投影 / 定位 / 入场动画）
+ * 已全部交给液态玻璃层，见 components/glass/glass.css。
+ * 这里只留菜单项的排版——`.context-item` 同时被
+ * 四象限画布的菜单与日视图的菜单复用。
+ */
+
+.context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /*
+   * 行高必须**确定**：玻璃体的位置由「行数 × 行高 + 内边距」算出中心点，
+   * 算错一行就会与玻璃错位（库的 top/left 是中心点语义，而且尺寸由内容决定，
+   * 渲染前拿不到）。行高从组件经 --gs-menu-row 下发，保持单一来源——
+   * 不要在这里写死一个 34px，那就是同一个数字的第二份定义。
+   */
+  height: var(--gs-menu-row, 34px);
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.nav-item:focus-visible,
+.icon-btn:focus-visible,
+.modal-btn:focus-visible,
+.back-btn:focus-visible,
+.day-nav-btn:focus-visible,
+.day-add-btn:focus-visible,
+.day-done-btn:focus-visible,
+.review-btn:focus-visible,
+.streak-value:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.context-item:hover:not(:disabled) {
+  background: rgba(77, 163, 255, 0.15);
+}
+
+.context-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/*
+ * 弹窗遮罩。
+ *
+ * **浓度 0.55 → 0.20（2026-09-25 实测定的）**：玻璃弹窗的材质板采到的是
+ * 「遮罩 × 页面」，所以遮罩浓度**直接决定弹窗看起来有多亮**。同一组条纹、同一块材质板：
+ *
+ *   遮罩 0.55 → 板内亮度 45.1     遮罩 0.35 → 61.7
+ *   遮罩 0.20 → 74.4  ★ 菜单同口径是 76.2     遮罩 0.10 → 82.5
+ *
+ * 0.20 是"弹窗与菜单栏观感一致"的那一档（用户诉求）。代价是周围页面只被压暗 20%，
+ * 聚焦感变弱 —— 这是有意的：**与菜单一致**就意味着一层薄纱，而不是厚幕。
+ * 弹窗自身文字的可读性由材质板的染色（`--gs-tint`）保证，与菜单同一套。
+ *
+ * 另：玻璃弹窗的遮罩现在是画在**玻璃层内部**（GlassModal 的 `layerPrefix`），
+ * 不再是材质板的祖先。结构改对之后，浓度**只影响亮度、不再影响糊不糊**
+ * （遮罩 0.55/0.35/0.20/0.10 四档的保留率都是 0.02）。原因见 GlassModal 顶部注释。
+ * 也正因为它在 `pointer-events: none` 的定位层里，这里必须显式把指针事件打开
+ * ——否则"点遮罩关闭"会失效（事件会穿透到下面的页面）。
+ *
+ * ⚠️ 这个类还有第二个使用者：**周视图的「事件表单」弹窗**（`EventFormDialog`，老壳、
+ * 面板自带不透明底色，不在玻璃层里）。它跟着一起变亮了 —— 面板本身不透明，可读性没问题，
+ * 但"周围压暗"这一层比过去弱。若哪天要给非玻璃弹窗更重的幕，别再动这一个类，
+ * 加一个修饰类（如 `.modal-mask.strong`）单独覆盖。
+ */
+.modal-mask {
+  /*
+   * ⚠️ `absolute` 而不是 `fixed`（2026-09-26 第十四轮，改之前先读这条）。
+   *
+   * 遮罩必须与"面板"处在**同一个坐标系**里，否则挖出来的洞会整体偏掉：
+   *   · 面板的定位层是 `absolute`，包含块＝初始包含块（**布局**视口）；
+   *   · 遮罩若是 `fixed`，基准是**可见**视口。
+   * 手机浏览器里这两个视口常常差一个地址栏/系统栏的高度，于是"所有面板和挖洞都不匹配"
+   * （用户原话）。现在 GlassModal 外面套了一层 `.gs-viewport`（fixed; inset:0），
+   * 两者都相对它定位 ⇒ 同一个基准，洞永远跟着面板走。
+   */
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.2);
+  /*
+   * 背景虚化（2026-09-25 第十三轮，按用户的 iOS 参考图加）。
+   *
+   * 虚化的是**面板以外的整片背景**，所以挂在遮罩上、而不是材质板上：
+   * 材质板只负责面板自己那块的磨砂，面板外的背景此前只有 0.20 的暗色、
+   * 页面上的网格线与卡片边仍然一条条看得清（对照 iOS 打开文件夹时整片糊掉）。
+   *
+   * 层级上安全的前提是**遮罩是定位层内的兄弟、不是材质板的祖先**（见 GlassModal）：
+   * 带 backdrop-filter 的元素会成为其后代的 backdrop root，而材质板不在它的子树里，
+   * 所以面板自己的材质不受影响（实测保留率与虚化前同量级，见 docs/probes）。
+   *
+   * 半径由 `--gs-mask-blur` 给（glass.css 的变量总表），默认 20px：
+   * 比面板自己的 `--gs-blur`（16.8px）略大，页面上的文字到这一步已不可辨认。
+   *
+   * ⚠️ 下一条 mask 会把**面板所占的那一块挖空**，所以"面板采到的背景被预先糊了一道"
+   * 这件事只发生在没有洞的时候 —— 现在虚化与染色只作用于四周。见下面那条注释。
+   */
+  backdrop-filter: blur(var(--gs-mask-blur, 20px));
+  -webkit-backdrop-filter: blur(var(--gs-mask-blur, 20px));
+  /*
+   * ── 挖掉面板所占的那一块（2026-09-26 第十四轮）
+   *
+   * 上一条把遮罩铺满整屏并虚化它 —— 但**面板正后面也被糊了一道、还压暗了 20%**。
+   * 材质板的本职是"透过面板看背景"，中间隔着遮罩就等于给玻璃加了一层深色滤镜：
+   * 对比度掉、亮度掉，折射也没东西可搬（位移要背景有高频细节）。
+   * 实测（面板内同一片条纹、把材质板自己的材质关掉）：
+   *
+   *   遮罩铺满整屏   面板内 std 2.2（已被遮罩糊平）
+   *   遮罩挖了洞     面板内 std 95.3（原样页面）
+   *
+   * 所以用 mask 在遮罩上挖一个**与面板等大小、等圆角**的洞：虚化与染色只留在四周，
+   * 面板自己的背景回到原样页面（只经过材质板一次）。这是"增强光线透射"的直接做法，
+   * 也是物理上更对的一种：遮罩是幕布，玻璃该透的是幕布后面的东西，不是幕布。
+   *
+   * 洞 = 圆角矩形，用「十字两条带 + 四个角上的挖去四分之一圆的方块」拼出来，
+   * **八层全部 add**：两条带各自贴到视口边，四个角块用 radial-gradient 把朝向面板
+   * 那一角挖出半径 R 的圆。刻意不用 `mask-composite: subtract` 去"减"一个圆角矩形 ——
+   * Safari 对 mask-composite 的支持面更窄，八层 add 在所有目标引擎上都成立；
+   * 引擎不支持 mask 时整条声明被丢弃 ⇒ 遮罩退化成"铺满整屏"，与加这条之前一模一样（安全降级）。
+   *
+   * 几何全部读 `.gs-layer` 上的 `--gs-panel-w/h` 与 `--gs-cx/--gs-cy`（GlassSurface 写入），
+   * 所以洞永远跟着面板走，含将来非居中的浮层。`--gs-hole-*` 只是本地别名，别在别处用。
+   */
+  --gs-hole-w: var(--gs-panel-w, 0px);
+  --gs-hole-h: var(--gs-panel-h, 0px);
+  --gs-hole-r: var(--gs-radius, 32px);
+  --gs-hole-cx: var(--gs-cx, 50%);
+  --gs-hole-cy: var(--gs-cy, 50%);
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    radial-gradient(circle at 100% 100%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 0% 100%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 100% 0%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 0% 0%, transparent var(--gs-hole-r), #000 var(--gs-hole-r));
+  -webkit-mask-size:
+    /* ① 上带 */ 100% calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2),
+    /* ② 下带 */ 100% calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2),
+    /* ③ 左带 */ calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2) 100%,
+    /* ④ 右带 */ calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2) 100%,
+    /* ⑤ 左上角块 */ calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    /* ⑥ 右上角块 */ calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    /* ⑦ 左下角块 */ calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    /* ⑧ 右下角块 */ calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r));
+  -webkit-mask-position: 0 0, 0 100%, 0 0, 100% 0, 0 0, 100% 0, 0 100%, 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-image:
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    linear-gradient(#000 0 0),
+    radial-gradient(circle at 100% 100%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 0% 100%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 100% 0%, transparent var(--gs-hole-r), #000 var(--gs-hole-r)),
+    radial-gradient(circle at 0% 0%, transparent var(--gs-hole-r), #000 var(--gs-hole-r));
+  mask-size:
+    100% calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2),
+    100% calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2),
+    calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2) 100%,
+    calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2) 100%,
+    calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    calc(var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r)),
+    calc(100% - var(--gs-hole-cx) - var(--gs-hole-w) / 2 + var(--gs-hole-r))
+      calc(100% - var(--gs-hole-cy) - var(--gs-hole-h) / 2 + var(--gs-hole-r));
+  mask-position: 0 0, 0 100%, 0 0, 100% 0, 0 0, 100% 0, 0 100%, 100% 100%;
+  mask-repeat: no-repeat;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal {
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.modal h3 {
+  margin: 0 0 16px;
+}
+
+.event-detail-photos { display: grid; gap: 8px; margin: 14px 0; }
+.event-detail-photo-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.event-detail-photo-add { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.event-detail-photo-status { margin: 0; color: var(--danger); }
+.event-detail-photo-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-detail-photo-list li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.event-detail-photo-list img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.event-detail-photo-placeholder { display: grid; height: 100%; place-items: center; color: var(--text-secondary); }
+.event-detail-photo-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fff;
+  background: rgba(0, 0, 0, .65);
+  border: 0;
+  border-radius: 0 7px 0 8px;
+  cursor: pointer;
+}
+.event-detail-photo-delete:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.modal-field select,
+.modal-field input,
+.modal-field textarea {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+  outline: none;
+  resize: vertical;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.modal-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.modal-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b1020;
+  font-weight: 600;
+}
+
+.tick-sink {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ---------- weekly planner ---------- */
+
+.weekly-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 32px;
+  min-height: 0;
+}
+
+.weekly-header {
+  margin-bottom: 10px;
+}
+
+.week-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 10px;
+}
+
+.streak {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.streak-value {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.streak-value:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.streak-input {
+  width: 82px;
+  background: var(--card);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 4px 8px;
+  font-size: 12px;
+  outline: none;
+}
+
+.week-range {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.week-board {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #0c0e12;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.week-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 52px repeat(7, minmax(0, 1fr));
+  overflow: auto;
+}
+
+.week-gutter {
+  border-right: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.week-gutter-head {
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+}
+
+.week-hour-label {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-size: 11px;
+  color: #8b919c;
+  transform: translateY(-6px);
+}
+
+.week-col {
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+
+.week-col-head {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+}
+
+.week-col-head:hover {
+  background: rgba(77, 163, 255, 0.08);
+  color: var(--text);
+}
+
+.week-col-head.today {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.week-col-head.today .week-col-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.week-today-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px rgba(77, 163, 255, 0.2);
+}
+
+.week-col-weekday {
+  font-size: 12px;
+}
+
+.week-col-date {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.week-col-body {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.day-event {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 1;
+  border-radius: 6px;
+  border: 1px solid;
+  overflow: hidden;
+  padding: 2px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: #ffffff;
+  min-height: 4px;
+  /*
+   * 关键修复：事件块自身的 touch-action 覆盖 .day-canvas 的 pan-y。
+   * 有效值 = 交集(none, pan-y) = none → 从块体起手的纵向拖动不再触发容器滚动，
+   * 浏览器也就不会派发 pointercancel。空白区与时间标尺仍可滚动。
+   */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.day-event:not(.read-only) {
+  cursor: grab;
+}
+
+.day-event.read-only {
+  pointer-events: none;
+}
+
+.day-event.compact {
+  padding: 0 4px;
+  justify-content: center;
+}
+
+.day-event.overview {
+  padding: 1px 4px;
+}
+
+.day-event.overview .day-event-title {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* 拖动中的块体跟随指针，吸附结果由独立的落点轮廓表示。 */
+.day-event.dragging {
+  opacity: 0.8;
+  z-index: 4;
+  cursor: grabbing;
+}
+
+.day-event.armed {
+  transform: scale(1.03);
+  z-index: 3;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+/*
+ * 移动端：armed 意为「已长按解锁，可以拖动」。
+ * 缩放+投影在深色小屏上不够醒目，补一圈高亮描边，让"按住 0.4 秒"
+ * 这个动作有明确的成功反馈——否则用户不知道何时可以松手拖。
+ */
+@media (max-width: 767px) {
+  .day-event.armed {
+    transform: scale(1.04);
+    outline: 2px solid rgba(77, 163, 255, 0.9);
+    outline-offset: 1px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* 落点预览：显示吸附后的位置与时间区间。 */
+.day-event-ghost {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  z-index: 4;
+  border-radius: 6px;
+  border: 1.5px dashed;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  padding: 1px 5px;
+  overflow: hidden;
+}
+
+.day-event-ghost-time {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.day-event-title {
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-event-title.short {
+  font-size: 8px;
+  line-height: 1.1;
+}
+
+/*
+ * 标题行 = 标题（可省略号收缩）+ 预估时币。
+ *
+ * 估值**挂在标题行尾而不是另起一行**：事件块是绝对定位 + 固定高度，
+ * 多一行不会被撑开、只会被 `overflow: hidden` 裁掉 —— 被裁掉的信息等于没有。
+ * 标题 `flex: 1 1 auto` + `min-width: 0` 才能在窄列里让省略号生效，
+ * 估值 `flex: none` 保证它永远完整可见。
+ */
+.day-event-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.day-event-head .day-event-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/*
+ * 预估时币。**刻意让它读起来像估值而不是结算额**（spec §7 第 2 项）：
+ * 带 `≈` 前缀、降透明度、并挂 title 说明「结算时按实际时长与深夜占比重算」。
+ * 颜色沿用 `var(--text)` 再降透明度，不新造颜色。
+ */
+.day-event-cost {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 极短块（< 22.5 分钟）标题会缩到 8px，估值跟着缩，免得比标题还大。
+ * ⚠️ 这里的字号/行高决定「估值行有多高」，进而决定 EventBlock 的 `COST_MIN_BLOCK_H`
+ * （装不下就不画）：改这里要一并复核那个阈值（阈值 = 本行高 + 块体上下描边）。
+ */
+.day-event.compact .day-event-cost {
+  font-size: 9px;
+}
+
+.day-event-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.day-event-time {
+  flex: none;
+}
+
+.day-event-quadrant {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quad-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+
+.day-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 28px;
+  min-height: 0;
+}
+
+.day-topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.day-topbar .back-btn {
+  margin-bottom: 0;
+  flex: none;
+}
+
+.day-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.day-nav-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.day-title {
+  margin: 0 12px 0 2px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.day-add-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: var(--accent);
+  color: #0b1020;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  padding: 7px 14px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.day-add-btn:hover {
+  filter: brightness(1.08);
+}
+
+/*
+ * 日结分支 B 的「完成」按钮（无计划之日去时间轴补计划时的出口，用户指定放右上角）。
+ * 相邻的「添加」已占实心 accent，再做一颗实心会互相抢注意力：一个说「再加一块」，
+ * 一个说「这一步做完了」。所以完成用描边式的次要形态。
+ */
+.day-done-btn {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.day-done-btn:hover {
+  background: var(--card);
+}
+
+.day-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+}
+
+.day-scroll {
+  /*
+   * 时间轴的两个几何常量在这里定义一次。它们必须与 src/renderer/src/lib/weekRules.ts
+   * 的 DAY_HOUR_PX / DAY_PAD_PX 保持一致，改一处就要改两处（TS 里改、这里同步）。
+   * 画布总高不在这里写死，由 DayView 用 CONTENT_H（= 2×DAY_PAD_PX + 17×DAY_HOUR_PX）内联给出。
+   */
+  --day-hour: 48px;
+  --day-pad: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #0c0e12;
+}
+
+.day-gutter {
+  width: 52px;
+  flex: none;
+  /*
+   * 必须显式 flex-start。默认的 stretch 会把这个「没有自身高度」的列拉伸到
+   * 容器的**内容盒高度**（= 可视高 − padding），而 .day-canvas 有确定高度、可以
+   * 溢出滚动。结果就是滚动到底部时标尺底色提前断掉：桌面 1440×900 少 25px、
+   * 手机 390×844 少 180px（缺口大小 = 内容高 − 可视内容盒高，所以两端不一样）。
+   * 改用 flex-start 后高度回归内容自身（padding-top + 17×48 + 10 = 836px），
+   * 与 .day-canvas 的 CONTENT_H 完全相等。
+   * 复现与量化：node scripts/axis-geometry-probe.mjs
+   */
+  align-self: flex-start;
+  border-right: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.015);
+  padding-top: var(--day-pad);
+}
+
+.day-hour-label {
+  height: var(--day-hour);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-size: 11px;
+  color: #8b919c;
+  transform: translateY(-6px);
+}
+
+.day-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  /* 高度由 DayView 内联给出（CONTENT_H），不再在这里写死。 */
+  touch-action: none;
+}
+
+/* 预设拖入时的可放置反馈（仅桌面端 HTML5 DnD 会触发） */
+.day-canvas.drop-active {
+  outline: 1px dashed rgba(138, 180, 248, 0.55);
+  outline-offset: -3px;
+}
+
+.day-event-ghost.drop-preview {
+  border-style: solid;
+}
+
+.day-grid-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid var(--danger);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.now-label {
+  position: absolute;
+  left: 5px;
+  top: -10px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 10px;
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.preset-panel {
+  width: 280px;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  overflow: hidden;
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  flex: none;
+}
+
+.preset-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/*
+ * 桌面端的标题是纯标题，不是折叠控件：面板在侧栏里不遮挡任何东西，列表常显。
+ * 写成 .preset-toggle.static（两个类）把优先级抬到 (0,2,0)，才能压过上面那条
+ * cursor: pointer——同一元素上的单类选择器同权重时是按源序决胜负的，
+ * 直接再写一条 .preset-toggle 会输。
+ */
+.preset-toggle.static {
+  cursor: default;
+}
+
+.preset-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 折叠外层：只管高度与伸缩，排列交给里面的 .preset-list。 */
+.preset-collapse {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preset-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+  /*
+   * 显式给定位上下文：`@formkit/auto-animate` 在父元素计算样式为 `static` 时会
+   * **自己往内联样式里塞 `position: relative`**，与其被它悄悄改，不如这里写清楚。
+   */
+  position: relative;
+  /*
+   * ⭐⭐ **关掉浏览器的滚动锚定**（2026-10-10 实测）。
+   *
+   * 拖动期间我们**自己**在重排 DOM（按草稿顺序渲染，让位动画的前提）。而 Chrome 的
+   * 滚动锚定会在内容变化时"帮你"调 `scrollTop` 以保持视觉稳定 —— 两套机制争同一个
+   * 滚动位置，结果是列表在用户指尖下自己跳一段。
+   *
+   * 实测（`tmp/diag-scroll-anchor.mjs`，矮视口 + 已滚到底 + 拖动跨中线触发一次重排）：
+   *   overflow-anchor: auto（默认）→ scrollTop 195 → **105**，位移 **−90px**
+   *   overflow-anchor: none        → scrollTop 195 → 195，位移 **0px**
+   *
+   * 关掉之后不仅不跳，落点判定也少了一个变数：产品侧每次都现读 `scrollTop`
+   * （见 `PresetPanel` 的 `listOrigin`），滚动位置由手指与滚动条说了算。
+   */
+  overflow-anchor: none;
+}
+
+.preset-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 18px 2px;
+  text-align: center;
+}
+
+.preset-card {
+  position: relative;
+  flex: none;
+  border-radius: var(--radius-md);
+  border: 1px solid;
+  padding: 10px 12px;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.preset-card:active {
+  cursor: grabbing;
+}
+
+.preset-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.preset-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 46px;
+}
+
+.preset-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.preset-duration {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.preset-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: none;
+  gap: 2px;
+  background: rgba(15, 17, 21, 0.82);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.preset-card:hover .preset-actions {
+  display: flex;
+}
+
+/* ---------- 预设「调整顺序」模式 ---------- */
+
+/*
+ * 面板工具条上的两个按钮（「调整顺序」+「新建预设」）。
+ * `.preset-head` 是 `space-between`，把两个按钮包成一组才不会把标题顶到中间。
+ */
+.preset-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.icon-btn.active {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/*
+ * 排序模式下卡片退化为「纯容器」：不响应指针、不飘起来。
+ * `transform` 尤其要压掉——桌面端 hover 会把卡片上移 3px，而排序时用户正盯着
+ * 卡片之间的间隙判断落点，卡片在手下游走会让判断失真。
+ */
+.preset-card.reordering {
+  cursor: default;
+  /* 给左侧的拖柄让位，否则手柄会盖在标题上。 */
+  padding-left: 26px;
+}
+
+.preset-card.reordering:hover {
+  transform: none;
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/*
+ * 被拖的那张卡片：**留在原位占着槽位**（`visibility: hidden` 不脱流），
+ * 它自己就是"让位之后的那个空位"。真正跟手抬起的是挂在 body 上的幽灵副本
+ * （见下面的 `.preset-drag-ghost`）。
+ *
+ * 为什么不让它直接跟着手指走：让位动画由 auto-animate 用 WAAPI 播，
+ * 而 CSS 动画/WAAPI 的层叠优先级**高于内联样式**，会盖掉我们写在这张卡片上的
+ * transform —— 同一张元素上二者只能留一个。所以拆成"隐身本体 + 幽灵副本"。
+ */
+.preset-card.is-drag-source {
+  visibility: hidden;
+}
+
+.preset-grip {
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 40px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  cursor: grab;
+  /*
+   * 必须在 `pointerdown` 之前就声明：`touch-action` 在指针按下那一刻被锁存，
+   * 整段手势期间再改类不生效（见 AGENTS.md 的移动端手势结论）。手机上缺了它，
+   * 手指在把手上滑动会被抽屉的横向滚动抢走，排序根本起不来。
+   * 拖拽期间本元素虽然不可见，但锁存的判定仍然有效，整段手势不会退化成滚动。
+   */
+  touch-action: none;
+}
+
+.preset-grip:active {
+  cursor: grabbing;
+}
+
+.preset-grip:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.preset-grip:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/*
+ * 跟手抬起的幽灵卡片（portal 到 body）。复用 `.preset-card` 的外观。
+ *
+ * 选择器写成两个类（`.preset-card.preset-drag-ghost`）是**必须的**：手机档那条
+ * `.preset-card { margin: 10px 0 12px }` 在文件更后面，同权重下后写的赢，
+ * 单个类压不住它，幽灵会被那 10/12px 外边距顶偏。
+ */
+.preset-card.preset-drag-ghost {
+  position: fixed;
+  margin: 0;
+  /* 盖过手机 dock 的 100、抽屉的 90、以及手机全屏排序面板的 210（幽灵要浮在它之上）。 */
+  z-index: 220;
+  pointer-events: none;
+  cursor: default;
+  /* 抬升：与 `.preset-card:hover` 同族（同样上移 3px），但阴影更重，表示"拿在手里"。 */
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  will-change: transform;
+  /* 跟手阶段绝不能有过渡（会慢半拍）；落位阶段的过渡由内联样式给（见组件里的 ghost 样式）。 */
+  transition: none;
+}
+
+/*
+ * 拖拽期间关掉横向吸附。
+ * 手机档 `.preset-list` 的 `scroll-snap-type: x proximity` 会把让位后的卡片
+ * 吸回原位，与让位动画直接打架；类一移除即恢复（松手就恢复）。
+ * 桌面档本来就没有 scroll-snap，这条对它是空操作。
+ */
+.preset-list.is-dragging {
+  scroll-snap-type: none;
+}
+
+/* 排序模式下的上移/下移按钮：桌面端也要常显，不能等 hover。 */
+.preset-card.reordering .preset-actions {
+  display: flex;
+}
+
+/* ---------- 手机档「调整顺序」全屏面板 ---------- */
+
+/*
+ * 抽屉最高只有 `min(300px, 46dvh)`，列表还是横向单行的：在 390px 宽里排 5~8 张
+ * 卡片要反复横滑，而排序恰恰是"来回比较"的操作，在抽屉里非常难受。
+ * 所以手机档一进排序模式就换成**全屏面板**，列表回到纵向 —— 与桌面端同一套排布、
+ * 同一个轴向判定（`PresetPanel` 里没有一行逻辑是手机专属的）。
+ *
+ */
+@media (max-width: 767px) {
+  .preset-sort-sheet {
+    --fullscreen-morph-fill: var(--bg);
+    position: fixed;
+    inset: 0;
+    /* 盖过抽屉的 90 与手机 dock 的 100；幽灵卡片按 220 再压一层（见上）。 */
+    z-index: 210;
+    display: flex;
+    flex-direction: column;
+    padding: calc(12px + var(--safe-top)) 14px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .preset-sort-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 46px;
+    flex: none;
+  }
+
+  .preset-sort-head h3 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .preset-sort-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 14px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  /*
+   * 全屏面板里的列表**回到纵向**，把手机档那条 `flex-direction: row` + 横向吸附
+   * 一并覆盖掉（两个类压过单类）。`scroll-snap-type: none` 在这里是常驻的，
+   * 不需要拖拽期临时切换 —— 面板里本来就没有"横向吸附"这回事。
+   */
+  .preset-list.preset-sort-list {
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    gap: 10px;
+    padding: 0;
+    scroll-snap-type: none;
+  }
+
+  /*
+   * 卡片恢复"块状"形态：抽屉里那条 `flex: 0 0 136px` 是给横排用的，
+   * 在纵向 flex 里它会变成**固定高度** 136px，把卡片撑成一块死板的方块。
+   *
+   * ⭐⭐ 下面这一组覆盖是 2026-10-10 修的"事件名称看不见 + 箭头不居中"：
+   *
+   * **① 标题被压成 0 高**（实测 h=0，2.5 小时那张剩 8px 于是与 meta 糊成重影）。
+   *   链条是：卡片高度是**内联写死的**（随预设时长伸缩，20 分钟=64px、2.5 小时=116px）
+   *   而内容有 19+15+15+行距+内边距 ≈ 77px ⇒ flex 列里的子项按 `flex-shrink` 被压缩。
+   *   正常情况下 `min-height: auto` 会兜住，但 **`.preset-title` 带 `overflow: hidden`**，
+   *   按 Flexbox 规范这类元素的"自动最小尺寸"退化为 **0**，于是它被压得比一行字还矮。
+   *   修法两条腿：文字块 `flex: none` 不参与收缩，卡片给一个装得下文字的最小高度。
+   *
+   * **② 箭头落到卡片底部、还被裁掉一截**。`.preset-actions` 在抽屉里被改成
+   *   `position: static`（横排窄条 136px 放不下浮动按钮），这条规则同时命中了排序面板，
+   *   于是 44px 的按钮组混进纵向流、顶到卡片下沿（实测 top=53 + h=44 > 卡高 80）。
+   *   修法是把它按回浮动并**垂直居中**（需求：「箭头应居中事件块」），右侧留给它一条
+   *   `padding-right` 通道，标题的省略号在通道之前就结束，不会钻到按钮底下。
+   */
+  .preset-sort-list .preset-card {
+    flex: none;
+    width: auto;
+    margin: 0;
+    scroll-snap-align: none;
+    /* 文字栈（19+15+15）＋两处行距 4×2 ＋上下内边距 10×2 = 77 ⇒ 取 78 留 1px 余量。 */
+    min-height: 78px;
+    /* 内容在卡片里垂直居中：卡片高度仍随时长伸缩，不居中就会"字顶在上沿、箭头飘在中间"。 */
+    justify-content: center;
+    /* 右侧按钮通道：两个 44px 按钮 + 间隙 2 + 右偏移 10 + 余量 6。 */
+    padding-right: 106px;
+  }
+
+  .preset-sort-list .preset-card .preset-title,
+  .preset-sort-list .preset-card .preset-meta,
+  .preset-sort-list .preset-card .preset-duration {
+    /* 见上①：不参与收缩，否则固定高度不够时标题会被压成 0 高。 */
+    flex: none;
+  }
+
+  .preset-sort-list .preset-card .preset-actions {
+    /* 见上②：按回浮动，并相对卡片**垂直居中**。 */
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    display: flex;
+    gap: 2px;
+    padding: 0;
+    background: none;
+  }
+
+  /*
+   * 幽灵是面板里那张卡片的**副本**，几何必须逐项对齐（内容居中 + 右侧按钮通道），
+   * 否则起拖/落位的那一刻文字会跳一下（本体已经居中、副本还顶在上沿）。
+   * 它挂在 `document.body` 上，没有 `.preset-sort-list` 祖先，只能靠 `sheet` 类认亲。
+   */
+  .preset-card.preset-drag-ghost.sheet {
+    justify-content: center;
+    padding-right: 106px;
+  }
+
+  /* 抽屉的 ::before/::after 是给横滑留首尾余量的，纵向里没有意义。 */
+  .preset-sort-list::before,
+  .preset-sort-list::after {
+    content: none;
+  }
+}
+
+.weekly-dialog {
+  width: 460px;
+}
+
+.color-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.color-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.color-dot.selected {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 0 0 2px rgba(77, 163, 255, 0.35);
+}
+
+.quad-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quad-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.quad-option.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.duration-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.duration-chip {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.duration-chip.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.duration-custom {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.duration-select,
+.time-row select {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 13px;
+  outline: none;
+}
+
+.duration-select {
+  flex: 1;
+}
+
+.time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.time-label {
+  width: 32px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.time-row select {
+  flex: 1;
+}
+
+.toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.toggle-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.create-mode-toggle {
+  display: flex;
+  gap: 8px;
+}
+
+.create-mode-toggle button {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.create-mode-toggle button.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.preset-select {
+  margin-top: 8px;
+}
+
+.time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog-error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: -4px 0 10px;
+}
+
+.modal-spacer {
+  flex: 1;
+}
+
+.modal-btn.danger {
+  color: var(--danger);
+  border-color: rgba(229, 72, 77, 0.5);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-btn.danger:hover {
+  background: rgba(229, 72, 77, 0.12);
+}
+
+.context-item.danger:hover {
+  background: rgba(229, 72, 77, 0.15);
+  color: var(--danger);
+}
+
+/* ---------- sunday review ---------- */
+
+.review-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 32px 20px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.review-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.review-header {
+  flex: none;
+}
+
+.review-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-back {
+  margin-bottom: 0;
+}
+
+.review-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.review-btn.ghost {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+}
+
+.review-btn.ghost:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.review-btn.primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0b1020;
+  font-weight: 600;
+}
+
+.review-btn.primary:hover {
+  filter: brightness(1.08);
+}
+
+.review-sliders {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin: 8px 0 26px;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.review-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.review-slider-label {
+  flex: none;
+  width: 92px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.review-slider-readout {
+  min-width: 4ch;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-textarea,
+.review-text-mirror {
+  flex: none;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  padding: 14px 16px;
+  font-size: 16px;
+  line-height: 1.65;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  font-family: inherit;
+}
+
+.review-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.review-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 80;
+  animation: toast-in 0.2s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.review-records {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+}
+
+.review-records-empty {
+  margin: auto;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.review-records-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.review-record-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  cursor: default;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.review-record-row:hover {
+  border-color: var(--accent);
+  background: #1d222a;
+}
+
+.review-record-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(43, 124, 211, 0.16);
+  color: #4da3ff;
+}
+
+.review-record-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.review-record-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-record-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.review-record-date {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.review-record-size {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  min-width: 64px;
+  text-align: right;
+}
+
+/* ---------- page / day transitions ---------- */
+
+.page-enter-right {
+  animation: page-in-right 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.page-enter-left {
+  animation: page-in-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes page-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes page-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.day-open {
+  animation: day-open 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.day-close {
+  animation: day-close 0.24s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes day-open {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes day-close {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- main page vertical switch ---------- */
+
+.page-switch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-switch-up {
+  animation: page-switch-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.page-switch-down {
+  animation: page-switch-down 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes page-switch-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes page-switch-down {
+  from {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------- week / day horizontal shift ---------- */
+
+.week-slide-left {
+  animation: shift-left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.week-slide-right {
+  animation: shift-right 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.day-slide-left {
+  animation: shift-left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.day-slide-right {
+  animation: shift-right 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes shift-left {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes shift-right {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ---------- mine page ---------- */
+
+/*
+ * 页面骨架：分组标题 + 分组容器 + 行。
+ * 刻意只给"一列卡片"的最低限度版式 —— 金钱组的卡片栅格是 Task 7 的事，
+ * 在这里预设 12 栏会与那边打架。
+ */
+.mine-group {
+  margin-bottom: 24px;
+}
+
+.mine-group-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mine-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.mine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 12px 16px;
+}
+
+.mine-row-label {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.mine-row-value {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 可点击的整行入口（「外观」）。
+ *
+ * 复用 .mine-row 的排布，只补三件事：抹掉 button 的默认外观、给整行一个
+ * 52px 的触摸目标（min-height 来自 .mine-row）、悬停给一点反馈。
+ * 整行使用透明底色，材质由所在卡片提供。
+ *
+ * 圆角是为了让悬停底色收进卡片（--radius-lg）的圆角里：这张卡片里它正好是最后一行，
+ * 方角会在卡片两个下角戳出小方块。减 1px 是卡片自身的 1px 描边。
+ */
+.mine-row-action {
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
+.mine-row-action:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* 同一卡片内的第二行起画分隔线；首行不画，免得贴着卡片顶边多出一条。 */
+.mine-card > .mine-row + .mine-row {
+  border-top: 1px solid var(--border);
+}
+
+/*
+ * 开关：button[role=switch]，轨道 + 滑块。
+ * 46 × 26 是轨道尺寸，滑块 18px、四周各留 3px（46 − 2×1 边框 − 2×3 − 18 = 20，
+ * 正是位移量），所以开态的 translateX 必须与这几个数字同改。
+ */
+.mine-switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  cursor: pointer;
+  transition: background-color var(--selection-slide), border-color var(--selection-slide);
+}
+
+.mine-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mine-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .18);
+  transition: transform var(--selection-slide), width var(--selection-slide);
+}
+
+.mine-switch.on .mine-switch-knob {
+  transform: translateX(20px);
+}
+
+.mine-switch:enabled:active .mine-switch-knob { width: 22px; }
+.mine-switch.on:enabled:active .mine-switch-knob { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) {
+  .mine-switch, .mine-switch-knob { transition: none; }
+}
+
+.mine-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 80;
+  animation: toast-in 0.2s ease-out;
+}
+
+/* ---------- mine page: money widgets ---------- */
+
+/*
+ * 12 栏基准栅格：两个 hero 各跨 6 栏（一行两个），四个小卡各跨 3 栏（一行四个）。
+ *
+ * 跨栏数不写在 CSS 里，而由组件通过 `--money-span` 传进来 —— 因为内联样式的
+ * 优先级高于媒体查询，若在组件里内联 `grid-column`，下面的手机档规则就盖不掉了。
+ * `minmax(0, 1fr)` 而不是 `1fr`：前者允许列被压缩到内容宽度以下，图表才不会把
+ * 栅格顶出横向滚动条。
+ */
+.money-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/*
+ * 小组件卡片布局。Dashboard 的玻璃材质由 DashboardGlass 提供。
+ */
+.money-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  grid-column: span var(--money-span, 12);
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.money-widget-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.money-widget-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.money-widget-subtitle,
+.money-widget-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-widget-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---- 货币小图标（MoneyIcon，spec R2 §7 第 1 项）---- */
+
+/*
+ * 颜色一律由 `currentColor` 承接外层文字色，**这里不写 fill / stroke** ——
+ * 图标会落在余额卡（var(--text) 白）、日结行（var(--text-secondary) 灰）、
+ * 事件块（事件色半透明底）三种底色上，硬编码一种颜色必然有一处看不清。
+ *
+ * `vertical-align` 只作用于**行内排版**（日结页脚那种 inline 上下文）：
+ * 在 flex 容器里它是 flex 项，由 align-items 决定对齐，不受这条影响。
+ */
+.money-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+/* ---- 双币余额 ---- */
+
+.money-balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+.money-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 图标与金额同一行（`MoneyIcon` 是 flex 项，纵向居中于 30px 的大数字）。 */
+.money-balance-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.money-balance-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-balance-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-balance-value.neg {
+  color: var(--danger);
+}
+
+/* ---- 进度条 / 占比条 / 堆叠条共用的底槽 ---- */
+
+/*
+ * 圆角交给底槽：里面的 SVG 用 `preserveAspectRatio="none"` 横向拉满，
+ * 拉伸会歪掉 rx，所以矩形本身不画圆角。
+ *
+ * **这里不写 `flex: 1`**：执行质量那张卡里的底槽是 column flex 的直接子项，
+ * `flex: 1` 会把 `flex-basis` 变成 `0%` 从而接管**高度**（而不是宽度），
+ * 底槽会被压成 0 高。要横向撑满的是「底槽 + 文字」那一行里的底槽，
+ * 所以那条规则写在 `.money-meter-row .money-track` 上。
+ */
+.money-track {
+  min-width: 0;
+  height: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.money-meter-row .money-track {
+  flex: 1;
+}
+
+.money-track-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.money-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.money-meter-note {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-fill-accent {
+  fill: var(--accent);
+}
+
+.money-fill-danger {
+  fill: var(--danger);
+}
+
+.money-fill-night {
+  fill: var(--accent);
+}
+
+/* ---- 手写图表：荧光折线趋势（spec R2 §7 第 3 项）---- */
+
+/*
+ * 荧光 = **双层描边**：下面一条更宽、半透明、被 `feGaussianBlur` 糊开的线做光晕，
+ * 上面压一条细实线保证锐利。**不用渐变**（项目禁用）、**不用 `box-shadow`**
+ * （折线不是矩形元素，`box-shadow` 无从谈起）。颜色由 `--trend` 承接：
+ * tc = 蓝（既有令牌 `--accent`），lt = 淡粉（新增令牌 `--money-trend-lt`）。
+ *
+ * 光晕**显式裁在 SVG 框内**（下面那行 `overflow: hidden` 不是 UA 默认，实测是 `visible`）：
+ * `TrendChart` 又把绘图区上下各留了内边距、光晕半径只有几像素，所以裁边不会切到光晕；
+ * 而 SVG 框本身离卡片外沿还有 16px 内边距，荧光因此渗不到相邻卡片（验收实测缝里零线色）。
+ */
+.money-trend {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+
+.money-trend-tc {
+  --trend: var(--accent);
+}
+
+.money-trend-lt {
+  --trend: var(--money-trend-lt);
+}
+
+.money-trend-glow,
+.money-trend-line {
+  fill: none;
+  stroke: var(--trend);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 光晕层：宽、半透明、被 filter 糊开。 */
+.money-trend-glow {
+  stroke-width: 5;
+  stroke-opacity: 0.5;
+}
+
+/* 实线层：细、不透明，压在光晕之上，保证线本身不被光晕洗掉。 */
+.money-trend-line {
+  stroke-width: 2;
+}
+
+/* 顶点小圆点：帮读者数清七天，不参与光晕。 */
+.money-trend-dot {
+  fill: var(--trend);
+}
+
+/* 日额度基准线：虚线，与趋势线区分开。 */
+.money-trend-cap {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/*
+ * 入场只做透明度淡入，**不做描边描线动画**：`polyline` 的 `pathLength` 并非所有
+ * 引擎都让 `stroke-dasharray` 尊重，画错会得到一条断线 —— 宁可要一个稳的淡入。
+ *
+ * **整块包在 `no-preference` 里**：系统开了「减弱动态效果」时一行动画都不挂。
+ */
+@keyframes money-trend-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .money-trend {
+    animation: money-trend-in 0.5s ease-out both;
+  }
+}
+
+/*
+ * 文字轴与图表的 7 等分对齐：图表里每天的点都居中于 viewBox 的 1/7，
+ * 这里也用 7 等分网格，两边因此天然对齐，不靠手算留白。
+ */
+.money-axis {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.money-axis span {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ---- 执行质量 ---- */
+
+/* 各段颜色只在这里定义一次：SVG 段取 fill，HTML 图例色块取 background */
+.money-seg-efficient {
+  --seg: var(--success);
+}
+
+.money-seg-normal {
+  --seg: var(--accent);
+}
+
+.money-seg-inefficient {
+  --seg: var(--text-secondary);
+}
+
+.money-seg-missed {
+  --seg: var(--danger);
+}
+
+.money-seg {
+  fill: var(--seg);
+}
+
+.money-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--seg);
+}
+
+.money-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-legend b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 惩罚预告 ---- */
+
+.money-penalty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/*
+ * 档位徽标：圆底 + 白色档位数字。四档用 success → 强化色的两档透明度 → danger 递进，
+ * 不新造颜色（设计令牌里没有琥珀色）。数字画在圆之后，所以不受圆的 fill-opacity 影响。
+ */
+.money-tier-badge {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+
+.money-tier-0 {
+  fill: var(--success);
+}
+
+.money-tier-1 {
+  fill: var(--accent);
+  fill-opacity: 0.45;
+}
+
+.money-tier-2 {
+  fill: var(--accent);
+  fill-opacity: 0.8;
+}
+
+.money-tier-3 {
+  fill: var(--danger);
+}
+
+.money-tier-num {
+  fill: var(--text);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.money-penalty-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.money-penalty-head {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.money-penalty-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-penalty-rates li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.money-rate-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-rate-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-rate-quota {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 手机档：单列堆叠，顺序就是 DOM 顺序（两个 hero 在最上面）。
+ * `1 / -1` 而不是 `span 12`：栅格列数若将来变了，这条规则不用跟着改。
+ */
+@media (max-width: 767px) {
+  .money-grid {
+    gap: 10px;
+  }
+
+  .money-widget {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- 日结卡片与结算面板 ---------- */
+
+/*
+ * 卡片与面板的宿主：包住周视图与日视图，让日结卡片在两种视图下都常驻页顶。
+ * 与 `.page-switch` 同构（纵向 flex），否则两个视图的 `flex: 1` 会失去参照。
+ */
+.weekly-shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/*
+ * 日结卡片：**主动提请**的那一个元素，只在有逾期未结算日时出现。
+ * 普通面板色 + 强调色描边，不做玻璃化（理由同 `.money-widget`）。
+ */
+.settle-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 32px 0;
+  padding: 12px 16px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.settle-card:hover {
+  background: var(--card);
+}
+
+.settle-card-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.settle-card-text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settle-card-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 日结面板已玻璃化（R3-E，2026-10-03）：`.settle-overlay`（旧 `fixed + z-index:130` 的
+ * 遮罩祖先）与 `.settle-panel`（旧实色面板）两个元素都不再存在 —— 它们分别被
+ * `GlassModal` 的 `.modal-mask`（材质板的兄弟）与玻璃内容层接管。
+ *
+ * `.settle-panel` 这个类仍会挂到**玻璃根节点**上（`GlassModal` 的 `className`），
+ * 但只作为「这是日结」的钩子；它的旧壳属性（背景/描边/宽度/圆角/限高）全部作废、
+ * 由玻璃层与 `.gs-dialog-body` 提供 —— 留在这里会叠一层实色面板把材质盖死。
+ *
+ * ⚠️ 旧值是 `max-height: min(84vh, 760px)`。玻璃版的限高改用
+ * `.gs-dialog-body` 的 `calc(min(100svh, var(--app-height,100dvh)) - 96px)`
+ * （`selectDay` 的既有口径，见 glass.css §七），不再需要这里另写一个数。
+ */
+.settle-panel {
+  display: flex;
+  flex-direction: column;
+  /* 玻璃内容层本身就是这个 flex 列；让它撑满可用高度以便内部分段滚动。 */
+  width: 100%;
+  min-height: 0;
+}
+
+.settle-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settle-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settle-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.settle-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-close {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/*
+ * `DayForm` 生成的主体。玻璃化前它自己是滚动区（`overflow: auto`），
+ * 现在**滚动交给外层的 `.gs-dialog-body`**（`GlassModal` 统一给的限高滚动区）——
+ * 两层滚动容器会打架（内层滚动时外层不动、滚轮被吃掉）。
+ * 故这里只保留排版，`overflow` 放开。头部固定、主体滚动的效果由
+ * `.settle-panel`（flex 列）+ `.gs-dialog-body`（限高 overflow）共同给出：
+ * `.settle-head` 是 flex 的非滚动项，`.settle-day` 撑满剩余并随外层一起滚。
+ */
+.settle-day {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 20px 20px;
+}
+
+.settle-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.settle-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.settle-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 三问的说明文字：解释「只扣娱币 / 扣次日」以及两个深夜追问的区别。 */
+.settle-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* 底部总账里的连带扣款来源说明，跟在总数后面，字号更小。 */
+.settle-carry {
+  color: var(--text-secondary);
+}
+
+/* 免费的无计划日被挡住时的说明：用危险色，指明这不是可忽略的提示。 */
+.settle-guard {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--danger);
+}
+
+/*
+ * 无计划之日的两条路（spec R2 §4.3）：休息日 / 去这天的时间轴补计划。
+ * 用虚线边框把它和「①②③ 三问」区分开 —— 它不是一问，而是这一天在问之前先要选的路。
+ */
+.settle-branch {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-branch-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.settle-branch-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settle-rest {
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-rest:hover {
+  filter: brightness(1.08);
+}
+
+.settle-gobackfill {
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-gobackfill:hover {
+  background: var(--panel);
+}
+
+.settle-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-row.missed {
+  opacity: 0.72;
+}
+
+.settle-row-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.settle-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settle-quad {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.settle-row-input {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.settle-row-input input {
+  width: 62px;
+  padding: 5px 7px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-unit,
+.settle-plan {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.settle-miss {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.settle-row-cost {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 96px;
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-row-cost b {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.settle-row-cost em {
+  font-style: normal;
+}
+
+.settle-row-remove {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.settle-add-title {
+  flex: 1;
+  min-width: 120px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add-min {
+  width: 66px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add select,
+.settle-backfill-answer select {
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add-button {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-backfill {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-backfill-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settle-backfill-item + .settle-backfill-item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.settle-backfill-date {
+  margin-right: 6px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-backfill-q {
+  margin: 0;
+  font-size: 13px;
+}
+
+.settle-backfill-answer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.settle-backfill-answer label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.settle-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.settle-total {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-total b {
+  font-size: 15px;
+  color: var(--text);
+}
+
+/*
+ * 「那天我什么都没做」是次要动作，但文案里必须把后果（娱币惩罚）写出来：
+ * 它是不可逆的结算，用户需要在按下之前就看到代价。
+ */
+.settle-nothing {
+  margin-left: auto;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-nothing:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.settle-commit {
+  padding: 9px 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/*
+ * 无计划之日没有「那天我什么都没做」按钮，提交按钮得自己顶上右侧的位置
+ * （`:first-of-type` 只在它前面没有同类按钮时命中，所以有计划的日子布局逐字节不变）。
+ */
+.settle-commit:first-of-type {
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  /*
+   * ⭐ 日结栏（R3-F 缺陷一/二，2026-10-03）。
+   *
+   * 它是**唯一一个自己写顶部安全区的页面元素**：宿主 `.weekly-shell` 是
+   * `flex: 1` 的纵向 flex，本身没有内边距；而 `.weekly-page`（下面的兄弟）
+   * 已经吃到 `calc(24px + var(--safe-top))`。两者各自为政 ⇒
+   *   ① 卡片自己的 14px 顶部外边距直接顶在屏顶（含状态栏区）；
+   *   ② 卡片与下面那个 `.weekly-page` 之间**没有任何间距**，
+   *      因为 `.weekly-page` 的内边距是「面板到它自己内容的距离」，
+   *      不是「上一个兄弟到面板的距离」。
+   *
+   * 实测（`node scripts/statusbar-clearance-probe.mjs`，视口 390×844 DPR 3，
+   * 把 `--safe-top` 钉成真机值；探针同时打印三档机型 20/47/59）：
+   *   · 改前：卡片盒顶 y=73，而状态栏羽化带下沿 = 59 + 14 = 73 ⇒
+   *     **墨迹余量 0px**，卡片上边框正好压在羽化带的最后一行像素上。
+   *     对照 `.weekly-page` 的 24px 余量，卡片明显比同页其它内容更靠上。
+   *   · 卡片底 y=118 之后是 `.weekly-page` 的 padding-top（也就是 73+45=118），
+   *     标题「周计划」要到 y=201 才出现 ⇒ **视觉上空出 64px**，
+   *     用户看到的「与下方间隔」就是这个空档。
+   *
+   * 修法：底部外边距与 `.weekly-page` 的**内容起点**对齐成同一套节律，
+   * 顶部改成 `calc(24px + var(--safe-top))` —— 与 `.page` 系列那条
+   * 「12 + safe-top + 12」的余量口径统一（这里直接把 24 写成一个数，
+   * 不再拆成 12+12，避免同一含义出现两处算式）。实测墨迹余量 0 → 24px。
+   *
+   * ⚠️ 底部的 `24px` 与 `.weekly-page` 的 padding-top 是**两个不同的量**：
+   * 前者是「卡片 → 面板」的间隔，后者是「面板 → 面板内标题」的间隔。
+   * 二者都取 24，是因为它们在这条纵向节律里扮演同一个角色（同为"区块之间的呼吸"），
+   * 不是为了相互抵消。改 `.weekly-page` 的 padding-top 不会连带影响卡片。
+   */
+  .settle-card {
+    margin: calc(24px + var(--safe-top)) 20px 24px;
+  }
+
+  /*
+   * ⭐⭐ 日结卡片在场时，它下面的页面**不许再避让一次顶部安全区**（2026-10-10 修）。
+   *
+   * 安全区已经在卡片上面消化掉了（卡片的 `margin-top` 就是 `24px + safe-top`），
+   * 而 `.weekly-page` / `.day-page` 的 `calc(24px + var(--safe-top))` 是给
+   * "页面直接顶到屏幕顶"那种情形准备的。两者叠加的后果：
+   *   ① **安全区被避让两次**；
+   *   ② 卡片底边与「周计划」标题之间凭空多出 `24 + (24 + safe-top)` ——
+   *      safe-top 取真机常见的 47 时就是 **95px** 的空档（用户报的"空隙非常大"）。
+   *
+   * `.weekly-page` 自己没有背景也没有边框（`theme.css:1554`），它的内边距纯粹是间距，
+   * 所以这里把**上内边距整个让出去**，由卡片的 `margin-bottom: 24px` 充当唯一的区块间隔，
+   * 回到全站统一的 24px 节律。（`.weekly-shell` 是纵向 flex，外边距不折叠，24 就是 24。）
+   *
+   * 选择器用相邻兄弟：`SettleCard` 在 `count <= 0` 时返回 `null`，此时没有
+   * `.settle-card` 元素、这条规则不命中，页面照常自己避让安全区。左右内边距不动。
+   */
+  .settle-card + .weekly-page,
+  .settle-card + .day-page {
+    padding-top: 0;
+  }
+
+  /*
+   * 旧的 `.settle-overlay{padding:12px}` 与 `.settle-panel{max-height:88vh}` 随玻璃化作废：
+   * 遮罩由 `GlassModal` 铺满、限高由 `.gs-dialog-body` 统一给（两处的口径见 glass.css §七）。
+   * 这里只保留手机档特有的**内边距收紧**（窄屏上 20px 太奢侈）。
+   */
+  .settle-head {
+    padding: 14px 16px 12px;
+  }
+
+  .settle-day {
+    padding: 14px 16px 16px;
+  }
+
+  .settle-row {
+    flex-wrap: wrap;
+  }
+
+  /* 手机档标题独占一行并允许折行：窄屏上截断成「周六写」比换行更难读。 */
+  .settle-row-done {
+    flex: 1 1 100%;
+  }
+
+  .settle-row-title {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .settle-row-cost {
+    min-width: 0;
+  }
+
+  .settle-commit {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  /* 手机档是纵向铺满的列，上面那条「顶到右侧」的规则在这里没有意义（且特异性更高，必须显式压回）。 */
+  .settle-commit:first-of-type {
+    margin-left: 0;
+  }
+
+  .settle-branch-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settle-rest,
+  .settle-gobackfill {
+    width: 100%;
+    text-align: center;
+  }
+
+  .settle-nothing {
+    width: 100%;
+    margin-left: 0;
+    text-align: center;
+  }
+
+  .settle-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .sidebar {
+    --sidebar-gap: 18px;
+    width: 176px;
+    min-width: 176px;
+    padding: 16px 10px;
+    gap: var(--sidebar-gap);
+  }
+
+  .brand {
+    gap: 8px;
+    padding: 0 4px;
+  }
+
+  .brand-name {
+    font-size: 16px;
+  }
+
+  .nav-item {
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .tagline {
+    padding: 10px;
+    font-size: 11px;
+  }
+
+  .page,
+  .quadrant-page,
+  .weekly-page,
+  .review-page,
+  .day-page {
+    /* 平板横竖屏同样避让顶部安全区（iPad 无灵动岛时该值为 0，无副作用）。 */
+    padding: calc(22px + var(--safe-top)) 20px 22px;
+  }
+
+  .goal-columns {
+    gap: 16px;
+  }
+
+  .goal-column {
+    padding: 14px;
+  }
+
+  .week-grid {
+    grid-template-columns: 46px repeat(7, minmax(88px, 1fr));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+  }
+
+  .week-gutter-head {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+  }
+
+  .week-col-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: rgba(12, 14, 18, 0.94);
+  }
+
+  .preset-panel {
+    width: 220px;
+    min-width: 220px;
+    padding: 12px;
+  }
+
+  .day-body {
+    gap: 12px;
+  }
+
+  .day-gutter {
+    width: 46px;
+  }
+
+  .day-hour-label {
+    padding-right: 6px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    /*
+     * 底部导航条高。
+     *
+     * 高度沿革 78 → 58 → 66。78px 时圆角与内边距吃掉太多，收到 58px 是为
+     * 给内容区省 20px；但 58 减去内边距 6×2 与边框 1×2 后内容高只剩 44px，
+     * 而「图标 20 + 间距 3 + 文字 11」实需 34px，上下仅余 5px，视觉上很局促。
+     *
+     * 定 66px：内容高 = 66 − 5×2(内边距) = 56px（描边已随玻璃化移除，原为 54），
+     * 图标+文字 34px 居中后上下各留 11px 呼吸；单个入口高 56px，
+     * 远高于 44px 触摸下限。代价是内容区少 8px。
+     */
+    --mobile-nav-height: 66px;
+
+    /*
+     * 菜单行高在手机端放大到 48px（触摸目标）。
+     * 组件侧的 useMenuRowHeight 会把这个值读回去算玻璃中心点，
+     * 所以这里改了行高，菜单定位也跟着走，不需要去改 TS。
+     */
+    --gs-menu-row: 48px;
+  }
+
+  body {
+    overflow: hidden;
+  }
+
+  .app {
+    display: block;
+    position: relative;
+    height: var(--app-height);
+  }
+
+  .content {
+    height: 100%;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 100;
+    left: 12px;
+    right: 12px;
+    /*
+     * 安全区只在 bottom 这里避让一次。
+     *
+     * 曾经在 padding-bottom 里又叠了一遍 env(safe-area-inset-bottom)，
+     * 属双重计算：bottom 已经把整条导航抬到安全区之上，padding 再加一次
+     * 纯属白挤内容。Safari 标签页下 inset-bottom 只有 ~8px 不易察觉，
+     * 但 PWA standalone 下是 34px，会把本来就紧的内容区再削掉一层。
+     * 规则：定位负责避让，padding 不叠加。
+     */
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    min-width: 0;
+    height: var(--mobile-nav-height);
+    /* 内边距收到 5px，把省下的 2px 让给内容（见 --mobile-nav-height 的推导）。 */
+    padding: 5px 8px;
+    display: block;
+    /*
+     * 底栏的**保底底色**已搬到玻璃层里（R3-F2，2026-10-03）—— 这里**置为透明**。
+     *
+     * 原本这层 50% 不透明的底画在 `.sidebar` 上。问题在于 `.sidebar` 是
+     * `z-index: 100` 的堆叠上下文，**保底底与五个导航项的文字同在里面**；
+     * 而材质板在它外面（挂在 `.app` 上，见 App.tsx 与 glass.css §五），
+     * 只要板压过 100 就把**整棵** `.sidebar` 一起压过 —— 包括文字。
+     *
+     *   实测（`scripts/dock-label-order-probe.mjs`，导航标签笔画对比度，材质开/关）：
+     *     板 z:103（曾用修法）  开 1.28 / 关 2.38   Δ−1.10  ← 文字被玻璃盖住
+     *     底搬进玻璃层 + 板 z:50 开 5.93 / 关 5.90  Δ+0.03  ← 文字清楚，材质也活
+     *
+     * 病根是底与文字挤在同一个堆叠上下文，外部任何 z 都插不进两者之间。
+     * 所以底搬到 `.gs-layer--dock` 内、材质板**之前**（`.gs-dock-floor`，
+     * 见 DockGlass.tsx 的 `layerPrefix`），层级变成
+     *   底(z:0) → 材质板(z:50) → 本层(z:100, 只剩导航)
+     * 板夹在中间：够得着糊底，又压不到文字。
+     *
+     * ⚠️ 本层置透明后，**首帧的可读性由玻璃层里那层底兜住**（它是无条件渲染的，
+     * 不像 `panel` 那样等 `laid`）—— 别把 `.gs-dock-floor` 也删了，否则首帧
+     * 导航文字会直接落在页面内容上。不透明度仍由 `--gs-dock-floor`（0.5）管。
+     *
+     * ---------- 以下为搬迁前的原文（保留作为"为什么当初要有这层底"的记录）----------
+     *
+     * 桌面基类给 .sidebar 的 `background: var(--panel)` 是**不透明**的，必须换掉：
+     * 那层实色底会把玻璃本来要采的身后内容整条挡死（2026-10-02 R2-K 实测：
+     * 不换时 dock 区域条纹 std(开)=std(关)=0，是纯实心条；换掉后材质才采得到东西）。
+     * 实测数字与复跑命令见 docs/probes/dock-glass/ 与 scripts/dock-glass-retention.mjs。
+     */
+    background: transparent;
+    /*
+     * ---------- 材质已交给液态玻璃 ----------
+     *
+     * 原来的实色底（0.78）+ 24px 模糊 + 描边 + 投影全部移除：这些由
+     * components/glass 的玻璃层接管。而且**必须**移除——留着的话玻璃之上
+     * 会再压一层 0.78 不透明的底，折射与被模糊的内容全被盖住，观感与
+     * 改造前几乎一样，那层滤镜就是白付的开销。
+     *
+     * 这里只留几何（位置、尺寸、内边距）与上面那层保底底。
+     * 描边一并去掉，因此内容盒高度由 54 变成 56，
+     * 与 glass.css 里 `.gs-dock-plate` 的 56px 严格对应，改一处必须改另一处。
+     *
+     * 圆角仍需保留：玻璃层的圆角由外观设置驱动（--gs-radius），
+     * 这条让 .sidebar 自身跟着走，指示块再用 calc 减一圈。
+     */
+    border-radius: var(--gs-radius, 32px);
+  }
+
+  .brand,
+  .tagline {
+    display: none;
+  }
+
+  /* 这两个按钮只在桌面外壳（window.quadrantApi）下渲染，此处为触屏外壳兜底。
+     内边距收到 5px 后 top 同步下移，保证与导航项垂直居中对齐。 */
+  .sync-button,
+  .login-button { position: absolute; right: 8px; top: 5px; height: 54px; min-width: 44px; width: 44px; padding: 4px 2px; flex-direction: column; font-size: 10px; }
+  .upload-button { display: none; }
+  .sync-message { position: fixed; right: 14px; bottom: calc(var(--mobile-nav-height) + 18px); z-index: 110; }
+
+  .nav {
+    height: 100%;
+    display: grid;
+    /* 五列：五个页面项。外观入口已移入「我的」的设置组，不再占这里的格子。 */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  /*
+   * 底部栏沿用与左侧栏**同一个**指示块和同一条 transition，只是把滑动轴从纵向
+   * 换成横向。translateX 里的百分比相对元素自身宽度，所以「自身宽 + gap」正好
+   * 等于 grid 一格的步长，等分时不需要知道任何像素值——换列数只需改这里的分母。
+   * 五列时 4 个间隙共 8px。
+   *
+   * --nav-index 由页面项给出（0~4），桌面端与手机端都由它驱动指示块。
+   */
+  .nav-indicator {
+    display: block;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    height: auto;
+    width: calc((100% - 8px) / 5);
+    /*
+     * 与容器圆角同步。容器圆角由外观设置驱动（--gs-radius），内层比外层
+     * 小一圈才贴合；减 11px 使默认设置（32px）下正好得到原来的 21px。
+     */
+    border-radius: calc(var(--gs-radius, 32px) - 11px);
+    background: rgba(77, 163, 255, 0.18);
+    background-image: none;
+    border: 1px solid rgba(77, 163, 255, 0.55);
+    box-shadow: 0 0 18px rgba(77, 163, 255, 0.14);
+    transform: translateX(calc(var(--nav-index, 0) * (100% + 2px)));
+  }
+
+  .nav-item {
+    min-width: 0;
+    min-height: 44px;
+    height: 100%;
+    padding: 5px 2px;
+    gap: 3px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 21px;
+    font-size: 11px;
+    line-height: 1.15;
+    text-align: center;
+    color: #b8bdc8;
+  }
+
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /*
+   * 高亮完全交给指示块（与桌面端同一套逻辑），激活项本身交回透明：
+   * 否则两层高亮叠在一起，指示块滑走之后旧项还会留一圈残留底色。
+   */
+  .nav-item.active {
+    color: #fff;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .page,
+  .quadrant-page,
+  .weekly-page,
+  .review-page,
+  .day-page {
+    /*
+     * 上内边距必须叠加顶部安全区，并且要**多留 12px 余量**。
+     *
+     * 第一轮只写到 `calc(12px + var(--safe-top))`，探针量「盒顶 top」达标
+     * （恰好 = safe-top），但真机上标题仍被状态栏虚化一部分。原因是
+     * `env(safe-area-inset-top)` 给的是**安全区的硬边界**，而 iOS 状态栏那层
+     * 毛玻璃在边界之下还有 8~14px 的渐变羽化带。盒顶贴在边界上，标题墨迹
+     * （实测从盒顶再往下 12px 才开始）正好落进羽化区。
+     *
+     * 所以这里写成 12 + safe-top + 12：第一个 12px 是原有的版式留白，
+     * 后面独立的 12px 专门用来把墨迹推出羽化带。实测墨迹余量 12.3 → 24.3px。
+     *
+     * 避让只做一次：这里负责把内容推到安全区之下，页面内部不再叠加
+     * env(safe-area-inset-top)。左右不涉及安全区（竖屏不裁切），
+     * 横屏的左右安全区由 .app 的溢出裁切兜住，本项目只支持竖屏。
+     */
+    padding: calc(24px + var(--safe-top)) 12px calc(16px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+
+  .review-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .review-header-actions {
+    width: 100%;
+    margin-left: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .review-btn {
+    justify-content: center;
+    min-width: 0;
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+
+  .review-sliders {
+    gap: 8px;
+    margin: 4px 0 8px;
+    padding: 8px;
+  }
+
+  /*
+   * 标签与轨道同行（原先标签独占一行，行内容高约 76px 而 flex:1 只给到 44px，
+   * 每行溢出约 43px，导致标签被轨道压住、第三条轨道压到文本框）。
+   * 标签定宽 → 三条轨道必然等长。
+   */
+  .review-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.03);
+  }
+
+  .review-slider-label {
+    display: block;
+    flex: 0 0 68px;
+    width: 68px;
+    margin-bottom: 0;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .review-textarea {
+    min-height: 96px;
+    padding: 12px;
+    font-size: 16px;
+    overflow-y: auto;
+  }
+
+  .review-toast,
+  .mine-toast {
+    bottom: calc(20px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
+
+  .review-record-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 10px;
+  }
+
+  .review-record-date,
+  .review-record-size {
+    grid-column: 2;
+    font-size: 11px;
+  }
+
+  .review-record-size {
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .page-header {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .page-header h1 {
+    font-size: 19px;
+  }
+
+  .quadrant-header {
+    flex: none;
+    margin-bottom: 10px;
+  }
+
+  .event-handle {
+    width: 14px;
+    height: 14px;
+    left: 4px;
+    border-width: 2px;
+  }
+
+  /*
+   * 手机端缩略图放大到 56px：46px 在这个尺寸下比指尖（约 8-10mm ≈ 40px）
+   * 还小，加上堆叠时的负 margin，实际可点面积只剩 ~32px，很容易点错张数。
+   * 堆叠间距同步收到 -18px，保持总宽不至于溢出卡片太多。
+   */
+  .event-photos {
+    --photo-overlap: -18px;
+  }
+
+  .event-photo {
+    width: 56px;
+    height: 56px;
+  }
+
+  /*
+   * 手机端删除按钮放大到 20px（桌面 16px）。
+   *
+   * 热区靠 `.event-photo-delete::before` 的 inset 撑开，所以视觉尺寸不必大；
+   * 但 16px 的圆点在 56px 的缩略图上比例偏低，加上"确认删除"那一下需要
+   * 明确的视觉变化，放大一点更容易命中。
+   */
+  .event-photo-delete {
+    width: 20px;
+    height: 20px;
+    top: -6px;
+    right: -6px;
+  }
+
+  .image-viewer-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .page-switch-up,
+  .page-switch-down {
+    animation-duration: 0.2s;
+  }
+
+  .page-switch-up {
+    animation-name: page-switch-up-mobile;
+  }
+
+  .page-switch-down {
+    animation-name: page-switch-down-mobile;
+  }
+
+  .icon-btn,
+  .back-btn,
+  .day-nav-btn,
+  .day-add-btn,
+  .day-done-btn,
+  .review-btn,
+  .modal-btn,
+  .add-group-btn,
+  .add-goal-btn {
+    min-height: 44px;
+  }
+
+  .icon-btn {
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .day-nav-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .week-board {
+    overflow: hidden;
+    padding-bottom: 4px;
+  }
+  .week-grid {
+    grid-template-columns: 52px repeat(7, minmax(var(--mobile-week-day-min-width, 96px), 1fr));
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-col {
+    min-width: var(--mobile-week-day-min-width, 96px);
+  }
+
+  .week-col-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: rgba(12, 14, 18, 0.94);
+  }
+
+  .week-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: rgba(12, 14, 18, 0.96);
+  }
+
+  .week-gutter-head {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    background: rgba(12, 14, 18, 0.96);
+  }
+
+  /*
+   * 预设面板在手机上改为「底部悬浮抽屉」：脱离 .day-body 的纵向流（否则它会
+   * 把时间轴挤到只剩 135px，见 docs/probes/mobile-density.md），默认只露一条
+   * 46px 把手，展开时以半透明浮层**盖**在时间轴上而不是挤压它。
+   *
+   * 材质读外观设置的三个变量，**不自己写死一份**。理由有两条：
+   * ① 同一块屏幕上不该出现两套互不相干的玻璃参数——用户在设置面板里调了模糊/
+   *    饱和度，这个抽屉必须跟着变，否则「设置」只对一半的浮层生效；
+   * ② 它本来就是手搓的 `blur(24px) saturate(150%)`，改成引用变量后这两条硬编码
+   *    消失，`--gs-blur` / `--gs-sat` 回到「唯一的定义处」。
+   *
+   * 染色取「加重档」（--gs-tint-strong）：抽屉里有可点击的预设卡片，
+   * 底太透会让卡片边缘糊在时间轴上，判定不了点到哪儿。
+   *
+   * **此处刻意不上折射**，与弹窗/菜单的处置不同。它不是瞬时浮层而是
+   * 一块「工作面」：卡片是 draggable 的，拖动时折射位移会让整块面板随指针游动；
+   * 且它的展开/收起靠 `.preset-collapse` 的 `grid-template-rows: 0fr → 1fr`
+   * 过渡，需要自己是一个有真实高度的普通盒——玻璃层的根节点是
+   * `position:absolute` 的 shrink-to-fit，托不住这条高度过渡。
+   * 代价是 Android Chrome 上它是纯 CSS 材质，与桌面端时间轴的口径一致。
+   */
+  .preset-panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    z-index: 90;
+    width: auto;
+    min-width: 0;
+    max-height: min(300px, 46dvh);
+    padding: 0;
+    border-radius: var(--gs-radius, 32px);
+    background: var(--gs-tint-strong, rgba(31, 34, 40, 0.9));
+    box-shadow: var(
+      --gs-shadow-strong,
+      0 12px 36px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1)
+    );
+    backdrop-filter: blur(var(--gs-blur, 16.8px)) saturate(var(--gs-sat, 140%));
+    -webkit-backdrop-filter: blur(var(--gs-blur, 16.8px)) saturate(var(--gs-sat, 140%));
+    overflow: hidden;
+  }
+
+  .preset-head {
+    height: 46px;
+    margin-bottom: 0;
+    padding: 0 4px 0 12px;
+  }
+
+  .preset-panel.expanded .preset-head {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .preset-toggle {
+    min-height: 44px;
+  }
+
+  .preset-toggle svg {
+    transition: transform 0.15s ease;
+  }
+
+  .preset-panel.collapsed .preset-toggle svg {
+    transform: rotate(-90deg);
+  }
+
+  .day-body {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /*
+   * 390px 宽时「返回 + 两个翻页 + 日期 + 添加」正好挤爆：添加按钮被压到换行，
+   * 工具条从 44px 涨到 48px。日期让出弹性宽度并省略号截断，其余按钮一律不收缩。
+   */
+  .day-topbar {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .day-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0 4px 0 2px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .day-add-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+
+  /* 补计划期间顶栏会同时出现「添加」与「完成」：两者都压到最紧凑，把宽度留给日期。 */
+  .day-done-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+
+  .day-scroll {
+    min-height: 0;
+    width: 100%;
+    /* 收起态的把手盖在时间轴底部之上：留出等量余量让最后几条日程能滚到把手之外。 */
+    padding-bottom: calc(46px + 10px);
+  }
+
+  /*
+   * 展开/收起走 grid-template-rows 0fr → 1fr 的高度过渡。
+   * 为什么不用 max-height：max-height 的过渡是按"猜的那个上限"计时的，内容比上限矮
+   * 就会出现"先动完再干等"，且卡顿感随内容长度变化；fr 是在计算后的真实高度之间插值，
+   * 时长恒定、不需要 JS 量 scrollHeight。
+   * 内层 .preset-list 的 min-height: 0 是这套写法的前提，缺了它轨道压不到 0。
+   */
+  .preset-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+    flex: 0 0 auto;
+    transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    /*
+     * 必须裁剪：内层 .preset-list 有 10/12px 的纵向内边距，而 border-box 下 padding
+     * 是硬性的——轨道压到 0fr 只能把元素盒高变成 0，padding 仍占位，收起后会长出
+     * 22px 的残留（实测过）。在轨道外层裁一刀才是干净的零高度。
+     */
+    overflow: hidden;
+  }
+
+  .preset-panel.collapsed .preset-collapse {
+    grid-template-rows: 0fr;
+  }
+
+  /* 抽屉内预设改横向滚动条：一行铺开若干张，取代原先 260px 高的纵向列表。 */
+  .preset-list {
+    min-height: 0;
+    flex-direction: row;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 8px;
+    /*
+     * 这里**不能写 padding**。padding 属于元素自身的盒子，border-box 下哪怕高度被
+     * 0fr 轨道压成 0，这 10/12px 内边距依然是硬性的最小外尺寸，收起后会残留 22px
+     * （实测过）。留白改用下面的伪元素与卡片外边距，它们属于内容，可以被裁掉。
+     */
+    padding: 0;
+    scroll-snap-type: x proximity;
+    scroll-padding-left: 12px;
+    overscroll-behavior-x: contain;
+  }
+
+  /* 列表首尾留白：伪元素同样是 flex item，收起时随内容一起被裁剪。 */
+  .preset-list::before,
+  .preset-list::after {
+    content: '';
+    flex: 0 0 12px;
+  }
+
+  /*
+   * 收起后列表必须脱离焦点序列，否则 Tab 会走进看不见的卡片。visibility 的切换
+   * 延到过渡结束（0.28s）才发生，动画进行期间内容仍然可见，不会出现"边收边消失"。
+   */
+  .preset-panel.collapsed .preset-list {
+    visibility: hidden;
+    transition: visibility 0s linear 0.28s;
+  }
+
+  .preset-card {
+    flex: 0 0 136px;
+    min-height: 0;
+    height: auto;
+    /* 抽屉的纵向留白放在这里（而不是列表的 padding），见 .preset-list 的说明。 */
+    margin: 10px 0 12px;
+    cursor: pointer;
+    scroll-snap-align: start;
+  }
+
+  /*
+   * 触屏没有 hover，桌面端的「悬停才显示操作区」等于把编辑/删除彻底藏起来。
+   * 抽屉里把两个 44px 操作按钮常驻成一行（卡片宽 136 − 内边距 24 = 112 ≥ 44×2）。
+   */
+  .preset-actions {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    gap: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .preset-title {
+    padding-right: 0;
+  }
+
+  .goal-columns {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .goal-column {
+    padding: 14px;
+  }
+
+  .goal-card,
+  .subtask-card {
+    min-height: 56px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .goal-card .icon-btn,
+  .subtask-card .icon-btn,
+  .group-card-head .icon-btn {
+    flex: none;
+  }
+
+  /* 窄屏：三个图标收进 "…"（点击后从底部弹出），只在卡片上留一个 44px 控件。 */
+  .goal-actions {
+    display: none;
+  }
+
+  .goal-card .goal-more,
+  .subtask-card .goal-more {
+    display: inline-flex;
+  }
+
+  /*
+   * 只给外层触摸区 44px。可见圆环的尺寸由后面的规则单独给定，
+   * 不跟着放大——否则描边会被撑到 44px 粗得离谱。
+   */
+  .goal-check {
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .add-goal-row,
+  .add-subtask-row {
+    flex-wrap: wrap;
+  }
+
+  .add-goal-row input,
+  .add-subtask-row input {
+    min-width: 0;
+    min-height: 44px;
+    /*
+     * 16px 是 iOS 的分水岭：聚焦时如果输入框计算字号 < 16px，
+     * Safari/standalone 会自动把页面放大到一眼能看清的程度，
+     * 而 blur 之后**不会**自动缩回去——表现为"点一下输入框，整页就变大了"。
+     * 桌面端该行是 14px，移动端必须抬到 16px 才能挡住这个自动缩放。
+     */
+    font-size: 16px;
+  }
+
+  .subtask-topbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .subtask-topbar .subtask-header {
+    min-width: 0;
+    flex-basis: calc(100% - 56px);
+  }
+
+  .subtask-topbar .add-group-btn {
+    margin-left: auto;
+  }
+
+  .subtask-area {
+    overflow-y: auto;
+  }
+
+  .group-grid {
+    width: 100% !important;
+    max-width: 1000px;
+    height: auto !important;
+    margin: 0;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+
+  .group-card {
+    min-height: 0;
+    height: max-content;
+    overflow: visible;
+  }
+
+  .group-card-body {
+    overflow: visible;
+    flex: none;
+  }
+
+  .goal-check { width: 44px; height: 44px; align-items: center; justify-content: center; }
+  /*
+   * 可见尺寸由 10px 提到 20px：10px 的圆放不下「环 2px + 间隙 1.5px」这层细节，
+   * 会糊成一坨。触摸区仍是外层 .goal-check 的 44px，不受影响。
+   */
+  .goal-check .checkmark { width: 20px; height: 20px; border-radius: 50%; }
+  .goal-title { flex: 1; min-width: 0; text-align: left; }
+  .review-sliders { flex: 0 0 auto; }
+  .review-sliders { height: 150px; box-sizing: border-box; gap: 0; }
+  .review-slider-row { flex: 1; min-height: 0; }
+  /* 行内不再需要竖向压缩，沿用移动端 44px 触摸目标（原 30px 覆盖已移除）。 */
+  .review-textarea { flex: 1; min-height: 0; max-height: none; }
+
+  /*
+   * `.context-menu` 的定位与材质块**已整体删除**：三处菜单（四象限画布、
+   * 日视图、目标卡溢出）现在都走玻璃层，定位与背景由 glass.css 负责。
+   * 手机档原来是「贴底弹出 + z-index 110」，其中贴底形态只属于目标卡菜单，
+   * 现在由 GoalsPage 的 OverflowMenu 自己算底部锚点；z-index 110 搬到了
+   * glass.css 的 `.gs-layer--menu` 手机档（dock 是 100，菜单必须压过它）。
+   * 保留下来的只有下面的 `.context-item` 排版。见 components/glass/glass.css。
+   */
+
+  .context-item {
+    /*
+     * 行高改用变量统一给出。原来是 `min-height: 48px`——它大于 `.context-item`
+     * 的 `height` 时会胜出，于是菜单行高在桌面是 34、手机是 48，
+     * 而组件侧按 34 推中心点，菜单整体偏移了 49px。
+     * 现在两边读同一个 `--gs-menu-row`（手机 48 见 :root 覆盖）。
+     */
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .context-item.danger {
+    color: #ff7b80;
+  }
+
+  /*
+   * 手机端的弹窗从「贴底抽屉」改为「居中卡片」，**这是本轮的一次有意的版式变更**，
+   * 不是顺手改的，理由如下：
+   *
+   * 原实现靠 `.modal-mask { align-items: flex-end }` + `.modal { width: min(100%,560px);
+   * border-radius: 22px 22px 0 0 }` 把它压到屏幕底部。但玻璃层的定位不参与
+   * 父容器的 flex 排布 —— 它是 `.gs-layer`（满视口定位层）里的绝对定位锚点，
+   * 遮罩的 align-items 对它完全没有作用。
+   *
+   * 想恢复贴底也不是改几行 CSS 能做到的：库的根节点 transform 硬编码
+   * `translate(-50%,-50%)`，它的 top/left 是**中心点**语义，因此"底边贴屏幕底"
+   * 需要先知道面板高度（内容决定，渲染前拿不到）。要么加 ResizeObserver
+   * （首帧会闪），要么引入一套抵消用的补偿变换 + 专用关键帧。
+   * 收益与代价不成比例，尤其是居中卡片天然免疫 iOS 的
+   * `env(safe-area-inset-bottom)` 与 dvh 那堆坑 —— 贴底方案当年正是为此打了补丁。
+   *
+   * 高弹窗（事件表单）靠下面的 `.gs-dialog-body` 限高滚动兜住，不会溢出屏幕。
+   * 若哪天想把抽屉形态找回来，改这里 + glass.css 的定位层，不要再动 `.modal`。
+   */
+  .modal-mask {
+    /*
+     * padding 归零仍然要保留：遮罩原本给贴底面板留了 0 内边距，居中之后
+     * 由玻璃层自己去留边（视觉上左右各 24px），若这里补 padding 会二次缩进。
+     */
+    padding: 0;
+    /* 必须高于底部 dock(100) 与菜单(110)；改动前就是这个值 */
+    z-index: 120;
+  }
+
+  /*
+   * `.modal` 手机档与 `.modal-actions` 手机档**已整体删除**。
+   *
+   * `.modal` 那几条（width/max-height/border-radius/padding）现在全部无效：
+   * 尺寸与内边距由玻璃层决定，`.modal.glass-host` 已把旧壳属性清零。
+   *
+   * `.modal-actions` 那条不只是失效，**而且有害**：它是为旧的 16px 弹窗内边距
+   * 设计的，用 `margin: 20px -16px -16px` 让按钮行向两侧出血、贴住面板底边。
+   * 玻璃版内边距是 24px，负外边距抵消不掉 24 —— 实测按钮行比正文宽 32px、
+   * 左侧错位 16px、底边只剩 8px（正文侧是 24px），标题与按钮两边不齐。
+   * 按钮的触摸高度（min-height: 44px）与等分宽度仍由下面的 `.modal-btn` 保留。
+   */
+
+  .modal-btn {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .modal-field select,
+  .modal-field input,
+  .modal-field textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .day-canvas {
+    touch-action: pan-y;
+    min-height: 370px;
+  }
+
+  /*
+   * 事件块的手势分配（移动端）。
+   *
+   * 目标两个，且互斥：
+   *   ① 未长按解锁时，块上的纵向滑动必须是**滚动时间轴**；
+   *   ② 长按 0.4 秒解锁后，块上的移动必须是**拖动块体**。
+   *
+   * 为什么这里是 none 而不是 pan-y（实测结论，别改回去）：
+   * touch-action 在 `pointerdown` 那一刻就**锁存**了，整段手势期间改类无效。
+   * 实测隔离实验：按下时 pan-y、中途把类改成 none，移动仍照样触发原生滚动
+   * 并派发 pointercancel（记录为 `pointermove → pointercancel → SCROLL`）。
+   * 所以想靠 ".armed 时切 none" 来区分两种手势是行不通的。
+   *
+   * 既然 CSS 无法中途切换，就必须**从一开始就拿走浏览器的默认滚动**
+   * （none = 浏览器完全不介入），改用 JS 自己实现滚动：
+   * 未解锁的纵向位移由 useEventBlockScroll 手动写进 .day-scroll 的 scrollTop，
+   * 解锁后的位移交给状态机做拖动。实测确认这条路径两端都成立：
+   * 手指上移 90px → scrollTop +90；下移 80px → scrollTop -80。
+   *
+   * 代价是必须自己维护滚动，收益是两种手势的判定权完全归我们，
+   * 不再有"浏览器先抢走、状态机只能等 pointercancel"的竞态。
+   */
+  .day-event {
+    touch-action: none;
+  }
+
+  /*
+   * 兜底：移动端所有可输入控件一律不低于 16px。
+   * 单条规则写在各组件里容易被后续改动漏掉（本文件里就有 14px/15px 的多处
+   * 输入框），这条放在媒体查询最末尾，用属性选择器一次盖住全部，
+   * 免去每加一个输入框都要记得加字号。
+   * 只影响字体渲染尺寸，不改布局高度（min-height 已单独给到 44px）。
+   */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  .desktop-only { display: none !important; }
+  .mobile-only { display: initial !important; }
+}
+
+@keyframes page-switch-up-mobile {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hint-fade {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes page-switch-down-mobile {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 768px) {
+  .mobile-only { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quadrant-view-indicator { transition: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+  .day-event, .event-card {
+    transition-property: none !important;
+  }
+}
+
+/* ---------- 象限计费气泡（spec 7.4 / R3-D 玻璃化）---------- */
+
+/*
+ * 非模态内联气泡：挂在 `.event-layer` 内、事件卡片之上，随画布平移缩放一起走。
+ *
+ * ── **现已玻璃化**（R3-D，2026-10-03）
+ *
+ * 材质与外形由 `.gs-layer--bubble` 那一层承载（材质板 `.gs-plate` + 库的镜面边
+ * 或降级档的 `.gs-fallback`）。因此这里**去掉**背景、边框、圆角与投影 ——
+ * 它们会压在材质之上，把玻璃挡得看不出来（与 dock 改造同理）。
+ *
+ * ⚠️ **本类现在挂在「内容层」上**（`GlassSurface` 的 `contentClassName`），
+ * 不再是自成一块的绝对定位浮层。这是 R3-D 探针逼出来的改法：
+ * 旧写法把 `position:absolute` + `transform: translateY(-100% - 8px)` 的整块气泡
+ * 塞进玻璃内容层，于是在玻璃看来内容高为 0（绝对定位子节点不撑高），
+ * 材质板量成 256×24；而气泡自己的 transform 又让它相对材质板上移一整块。
+ * 实测两档保留率 0.461 / 0.656（后者 ≈ 1−染色，是"只剩染色"的指纹）。
+ *
+ * 现在：**玻璃体就是气泡**。本类只负责排版、字号与指针行为；
+ * 定位（贴到卡片上方 8px）由 `QuadrantCostBubble.tsx` 的锚点表达式承担，
+ * 用 `--gs-panel-h` 算中心点 ⇒ 高度变化时也不会错位。
+ *
+ * `pointer-events: auto` 是硬要求：气泡必须自己接住指针，否则事件会穿透到下层画布、
+ * 被手势内核当成拖动或平移（JS 侧另有 stopPropagation，两道一起守）。
+ * 玻璃层自己 pointer-events: none，不参与命中测试 ⇒ 玻璃化不改变任何指针行为。
+ */
+.quadrant-cost-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: default;
+}
+
+.qcb-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qcb-label {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-toggle {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.qcb-opt {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.qcb-opt.active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.qcb-hours {
+  width: 84px;
+  margin-left: auto;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-align: right;
+}
+
+.qcb-hours:disabled {
+  opacity: 0.45;
+}
+
+.qcb-unit {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-preview {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-preview strong {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.qcb-night {
+  color: var(--money-trend-lt);
+}
+
+.qcb-warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.qcb-hint {
+  color: var(--text-secondary);
+}
+
+.qcb-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qcb-btn {
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.qcb-btn--primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.qcb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+  /* 窄屏下可输入控件已被全局规则抬到 16px（防 iOS 聚焦缩放），气泡随之放宽以免挤爆。 */
+  .quadrant-cost-bubble {
+    width: 260px;
+    font-size: 14px;
+  }
+  .qcb-opt,
+  .qcb-btn,
+  .qcb-preview,
+  .qcb-warn {
+    font-size: 13px;
+  }
+}
+
+/*
+ * PWA standalone（添加到主屏幕后全屏打开）的高度修正。
+ *
+ * 成因：iOS 在 standalone 冷启动时把 env(safe-area-inset-top) 从
+ * dvh/svh 里减掉了。实测 iPhone 14 Pro：100dvh 报 793px、真实屏高
+ * 852px、差 59px（= 灵动岛高度），于是布局比屏幕矮一截，底部露缝。
+ * standalone 下没有地址栏，「大视口」就等于全屏，所以 100lvh 才对；
+ * 100lvh 不被支持的旧引擎回落到 100vh（同一语义）。
+ *
+ * 注意：iOS 有个未公开的「docking」行为——滚动/旋转/切后台之后它会
+ * 自行重算成正确值，所以这个缺陷表现为「老安装正常、新安装露缝」，
+ * 靠现象很难复现。这里显式兜住，不依赖那次重算。
+ *
+ * 用 display-mode 与 navigator.standalone 双判据：Safari 对
+ * display-mode: standalone 的支持曾出现过与实际状态不一致的情况，
+ * 故 JS 侧（main.tsx）也会补一个 class，两者取或。
+ */
+@media (display-mode: standalone) {
+  :root {
+    --app-height: 100lvh;
+  }
+}
+
+/* JS 兜底：命中 navigator.standalone === true 时挂上 */
+html[data-standalone='true'] {
+  --app-height: 100lvh;
+}
+
+/*
+ * 兜底顺序说明：100lvh 若不被解析，上面两条声明会整条失效、回落到
+ * :root 的 100dvh。所以此处再补一层 vh 声明，保证至少等于全屏高。
+ */
+@supports not (height: 100lvh) {
+  @media (display-mode: standalone) {
+    :root { --app-height: 100vh; }
+  }
+  html[data-standalone='true'] {
+    --app-height: 100vh;
+  }
+}
+
+.storage-notice {
+  padding: 0.6rem 1rem;
+  color: #ffdb99;
+  background: #34291b;
+}

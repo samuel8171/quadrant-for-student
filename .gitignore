@@ -1,0 +1,19 @@
+node_modules/
+out/
+dist/
+# 网页端构建产物目录（vite.web.config.ts 的 outDir 是 ../../dist-web）
+dist-web/
+dist-android-web/
+# 历史遗留目录：早期配置曾把产物写到这里，保留忽略以免误提交旧构建
+web-dist/
+*.log
+.worktrees/
+# QA 用的浏览器 profile（可再生产生，体积大）
+docs/.qa-*/
+# 会话本地的助手工作区（记忆、任务快照等），不属于产品源码
+.workbuddy/
+# 探针/取证脚本的临时产物（截图、中间报告等）
+tmp/
+
+# electron-vite 构建时的临时配置副本（构建被中断时会残留）
+electron.vite.config.*.mjs

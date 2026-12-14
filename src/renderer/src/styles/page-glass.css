@@ -1,0 +1,182 @@
+:root {
+  --page-glass-background: linear-gradient(140deg, rgb(190 214 248 / .08), transparent 65%),
+    rgb(20 25 34 / .50);
+  --page-glass-filter: blur(calc(var(--gs-blur, 16.8px) * .6)) saturate(var(--gs-sat, 140%));
+}
+
+.page-glass-material {
+  background: var(--page-glass-background);
+}
+
+html[data-desktop-wallpaper] {
+  --wallpaper-shade: linear-gradient(rgb(10 12 17 / .36), rgb(10 12 17 / .53));
+}
+
+html[data-desktop-wallpaper] body {
+  background: var(--wallpaper-shade), var(--desktop-wallpaper) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat, var(--bg);
+}
+
+/* Static dashboard cards and the stationary desktop sidebar share the pre-frosted wallpaper texture. */
+html[data-desktop-wallpaper-frosted] .page-glass-material {
+  background:
+    linear-gradient(140deg, rgb(202 223 253 / .10), rgb(16 23 33 / .50)),
+    var(--wallpaper-shade) center / cover fixed,
+    var(--desktop-wallpaper-frosted) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat fixed;
+}
+
+@media (min-width: 768px) {
+  html[data-desktop-wallpaper-frosted] .sidebar {
+    background:
+      linear-gradient(140deg, rgb(202 223 253 / .08), rgb(14 19 28 / .58)),
+      var(--wallpaper-shade) center / cover fixed,
+      var(--desktop-wallpaper-frosted) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat fixed;
+    border: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+html[data-desktop-wallpaper]:not([data-desktop-wallpaper-frosted]) .page-glass-material {
+  backdrop-filter: blur(4px);
+}
+
+html[data-desktop-wallpaper] .content {
+  background: rgb(12 15 21 / .14);
+}
+
+/*
+ * Keep page wrappers un-transformed so descendant backdrop-filter keeps sampling body's
+ * wallpaper on every frame, while sliding each leaf panel with its own GPU-composited
+ * transform + opacity (an element's own transform never breaks its own backdrop-filter,
+ * and avoids the 80+ layout reflows per switch caused by top/left keyframes).
+ * `.settings-pane` lives inside a modal with no backdrop-filter panels and keeps theme.css's
+ * native transform + opacity transition directly.
+ */
+html[data-page-glass] :is(
+  .page-switch-up, .page-switch-down, .page-enter-right, .page-enter-left, .day-open,
+  .week-slide-left, .week-slide-right, .day-slide-left, .day-slide-right
+):not(:where(.page-switch--mine, .settings-pane)) {
+  --glass-entry-x: 0px;
+  --glass-entry-y: 0px;
+  position: relative;
+  animation: none;
+}
+
+html[data-page-glass] .page-switch-up:not(.settings-pane) { --glass-entry-y: 24px; }
+html[data-page-glass] .page-switch-down:not(.settings-pane) { --glass-entry-y: -24px; }
+
+html[data-page-glass] :is(.page-enter-right, .week-slide-left, .day-slide-left, .day-open):not(.settings-pane) {
+  --glass-entry-x: 28px;
+}
+
+html[data-page-glass] :is(.page-enter-left, .week-slide-right, .day-slide-right):not(.settings-pane) {
+  --glass-entry-x: -28px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-page-glass] :is(
+    .page-switch-up, .page-switch-down, .page-enter-right, .page-enter-left, .day-open,
+    .week-slide-left, .week-slide-right, .day-slide-left, .day-slide-right
+  ):not(:where(.page-switch--mine, .settings-pane)) :is(
+    .page-header, .subtask-topbar, .subtask-header, .goal-column, .group-card,
+    .quadrant-viewport, .quadrant-list-column,
+    .planner-header, .week-topbar, .day-topbar, .week-grid, .day-scroll, .preset-panel, .settle-card, .week-ledger,
+    .review-sliders, .review-writing-area, .review-records,
+    .empty-state, .history-list
+  ) {
+    animation: glass-panel-slide 240ms cubic-bezier(.2, .8, .2, 1);
+  }
+}
+
+html[data-page-glass] .day-close {
+  position: relative;
+  animation: glass-page-exit 200ms cubic-bezier(.4, 0, .2, 1) forwards;
+}
+
+html[data-page-glass] [data-quadrant-view] {
+  position: relative;
+}
+
+@keyframes glass-panel-slide {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--glass-entry-x, 0px), var(--glass-entry-y, 0px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes glass-page-exit {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(36px, 0, 0); }
+}
+
+/* Blur each panel once. Rows, badges and controls tint the glass already beneath them. */
+html[data-page-glass] :is(.login-card, .storage-notice),
+html[data-page-glass] .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger
+) {
+  background: var(--page-glass-background);
+  border: 0;
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+@media (min-width: 768px) {
+  html[data-page-glass]:not([data-desktop-wallpaper-frosted]) .sidebar {
+    background: linear-gradient(140deg, rgb(190 214 248 / .09), transparent 55%),
+      rgb(17 23 32 / .60);
+    border: 0;
+    -webkit-backdrop-filter: var(--page-glass-filter);
+    backdrop-filter: var(--page-glass-filter);
+  }
+}
+
+/* The dashboard cards share one filtered backdrop on the web. */
+html[data-web-glass] .mine-content {
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-web-glass] .mine-page-header {
+  --page-glass-filter: none;
+}
+
+html[data-page-glass] .content :is(
+  .page-header, .subtask-topbar, .goal-column, .week-grid, .day-scroll,
+  .review-writing-area, .review-records
+) {
+  border-radius: var(--radius-lg);
+}
+
+html[data-page-glass] .content :is(.page-header, .subtask-topbar) {
+  padding: 8px 12px;
+}
+
+html[data-page-glass] .content :is(
+  .goal-card, .subtask-card, .preset-card:not(.preset-drag-ghost), .review-record-row:not(:hover),
+  .review-btn.ghost, .storage-notice button
+) {
+  background: linear-gradient(150deg, rgb(192 216 247 / .10), transparent 70%),
+    rgb(14 19 27 / .32);
+}
+
+html[data-page-glass] .content .review-textarea {
+  background: transparent;
+}
+
+html[data-page-glass] .content .review-textarea:not(:focus) {
+  border-color: transparent;
+}
+
+html[data-page-glass] .content .review-textarea::placeholder {
+  color: var(--text-secondary);
+}
+
+html[data-page-glass] .content .quadrant-viewport {
+  background: rgb(12 14 18 / .24);
+}
