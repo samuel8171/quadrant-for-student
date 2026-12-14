@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - uses: actions/setup-java@v4
@@ -53,12 +53,11 @@ jobs:
         id: pkg
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          APK_NAME="quadrant-${VERSION}.apk"
+          APK_NAME="Quadrant-${VERSION}-android.apk"
           mkdir -p release-assets
           cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/${APK_NAME}"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/象限-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "apk_path=release-assets/象限-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_path=release-assets/${APK_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh release-assets/
 
       - name: 上传工作流产物
@@ -76,4 +75,4 @@ jobs:
           if [ -z "$TAG" ]; then
             TAG="${GITHUB_REF_NAME}"
           fi
-          gh release upload "$TAG" "${{ steps.pkg.outputs.apk_path }}" --clobber
+          gh release upload "$TAG" "${{ steps.pkg.outputs.apk_path }}#象限-${{ steps.pkg.outputs.version }}.apk (Android)" --clobber
