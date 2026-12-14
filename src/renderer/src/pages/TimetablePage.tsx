@@ -208,14 +208,20 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
         <input aria-label="课表日期" type="date" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} />
         <button className="modal-btn" type="button" onClick={() => setDate(dateKey(addDays(parseDateKey(date), 7)))}>下一周</button>
         <button className="modal-btn" type="button" onClick={() => onOpenWeek(date)}>查看周计划</button>
-        <label className={`modal-btn planner-file${progress !== null ? ' disabled' : ''}`}>
-          {progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
-          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void importImage(file)
-          }} />
-        </label>
+        <span className="planner-import-group">
+          <label className={`modal-btn planner-file${progress !== null ? ' disabled' : ''}`}>
+            {progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
+            <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void importImage(file)
+            }} />
+          </label>
+          <span className="planner-help">
+            <button type="button" className="planner-help-trigger" aria-label="导入说明" aria-describedby="timetable-import-hint">?</button>
+            <span id="timetable-import-hint" role="tooltip" className="planner-help-tip">请在i大工“我的课表”截图，图片露出8:00上的横线即可</span>
+          </span>
+        </span>
       </div>}
       {!term && <p className="planner-muted planner-card">新建学期后即可添加课程或导入课表截图。</p>}
       {error && !editor && <p role="alert" className="planner-error">{error}</p>}

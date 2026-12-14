@@ -44,12 +44,17 @@ type ColorTest = (red: number, green: number, blue: number) => boolean
 const DAYS_PER_WEEK = 7
 const MAX_IMAGE_EDGE = 3600
 const isGridLine: ColorTest = (r, g, b) => r >= 224 && r <= 249 && Math.max(r, g, b) - Math.min(r, g, b) <= 11
+// Compressed screenshots tint 1px dividers next to blue course cards light blue; exclude pure white and card interiors.
+const isTintedGridLine: ColorTest = (r, g, b) => r >= 165 && r <= 249 && g >= 205 && b >= 225 && b - r <= 95
+const isColumnLine: ColorTest = (r, g, b) => isGridLine(r, g, b) || isTintedGridLine(r, g, b)
 const isHeaderBlue: ColorTest = (r, g, b) => r <= 36 && g >= 80 && g <= 146 && b >= 155 && b - g >= 42
 const isCourseBlue: ColorTest = (r, g, b) => r >= 48 && r <= 170 && g >= 125 && g <= 219 && b >= 208 && g - r >= 30 && b - g >= 20
 const isDarkInk: ColorTest = (r, g, b) => Math.min(r, g, b) <= 165
+// The current weekday heading is highlighted in light blue, which stays lighter than dark ink.
+const isWeekdayInk: ColorTest = (r, g, b) => isDarkInk(r, g, b) || (b >= 180 && r <= 195 && b - r >= 25)
 const isDarkNeutralInk: ColorTest = (r, g, b) => Math.max(r, g, b) <= 165
 const isLightInk: ColorTest = (r, g, b) => Math.min(r, g, b) >= 175 && Math.max(r, g, b) - Math.min(r, g, b) <= 72
-const isSeparator: ColorTest = (r, g, b) => Math.min(r, g, b) >= 214 && Math.max(r, g, b) - Math.min(r, g, b) <= 55
+const isSeparator: ColorTest = (r, g, b) => Math.min(r, g, b) >= 160 && Math.max(r, g, b) >= 214 && Math.max(r, g, b) - Math.min(r, g, b) <= 95
 
 function horizontalShare(pixels: Pixels, y: number, left: number, right: number, test: ColorTest, step = 1): number {
   const data = pixels.data
@@ -79,17 +84,27 @@ function findColumns(pixels: Pixels): { left: number; width: number; days: numbe
     let count = 0
     for (let y = top; y < height; y += 3) {
       const i = (y * width + x) * 4
-      if (isGridLine(data[i], data[i + 1], data[i + 2])) count++
+      if (isColumnLine(data[i], data[i + 1], data[i + 2])) count++
     }
-    return count / Math.ceil((height - top) / 3) >= 0.48
+    return count / Math.ceil((height - top) / 3) >= 0.45
   }).map(({ start, end }) => (start + end - 1) / 2)
 
-  if (lines.length < 4 || lines.length > DAYS_PER_WEEK + 1) return null
+  if (lines.length < 3) return null
+  // The period-column divider on the left is always clean; infer pitch even if a dense middle divider is occluded.
   const left = lines[0]
-  const columnWidth = (lines[lines.length - 1] - left) / (lines.length - 1)
+  if (left < 24 || left > width / 4) return null
+  const roughTolerance = Math.max(2, left * 0.1)
+  const indexed = lines.map(line => ({ line, step: Math.round((line - left) / left) }))
+  const last = indexed.at(-1)!
+  if (last.step < 3 || last.step > DAYS_PER_WEEK) return null
+  const columnWidth = (last.line - left) / last.step
   const tolerance = Math.max(2, columnWidth * 0.07)
-  if (columnWidth < 24 || Math.abs(left - columnWidth) > tolerance) return null
-  if (lines.some((line, i) => Math.abs(line - (left + i * columnWidth)) > tolerance)) return null
+  if (columnWidth < 24 || Math.abs(left - columnWidth) > Math.max(tolerance, roughTolerance)) return null
+  const aligned = indexed.filter(({ line, step }) =>
+    step >= 0 && step <= DAYS_PER_WEEK && Math.abs(line - (left + step * columnWidth)) <= tolerance
+  )
+  const uniqueSteps = new Set(aligned.map(({ step }) => step))
+  if (uniqueSteps.size < 3 || aligned.length !== lines.length) return null
   const days = Math.min(DAYS_PER_WEEK, Math.floor((width - left + 1) / columnWidth))
   return { left, width: columnWidth, days }
 }
@@ -113,11 +128,11 @@ function hasPeriodLabel(pixels: Pixels, width: number, top: number, height: numb
 }
 
 function hasWeekdayHeading(pixels: Pixels, left: number, columnWidth: number, headingBottom: number): boolean {
-  // The second glyph in 周一 is a single short horizontal band.
+  // The second glyph in 周一 is a single short horizontal band (dark, or light blue when Monday is today).
   const dayName = bandsBetween(
     Math.max(0, Math.floor(headingBottom - columnWidth * 0.92)),
     Math.floor(headingBottom - columnWidth * 0.44),
-    y => horizontalShare(pixels, y, Math.round(left + columnWidth * 0.52), Math.round(left + columnWidth * 0.82), isDarkInk) >= 0.3
+    y => horizontalShare(pixels, y, Math.round(left + columnWidth * 0.52), Math.round(left + columnWidth * 0.82), isWeekdayInk) >= 0.3
   )
   if (dayName.length !== 1 || dayName[0].end - dayName[0].start > columnWidth * 0.085) return false
 
@@ -134,22 +149,25 @@ function hasMorningStrip(pixels: Pixels, left: number, headingBottom: number, fi
   // The template may collapse the morning strip to a short, empty spacer.
   if (height <= pitch * 0.55) return true
   const [morning, ...otherLabels] = periodLabelBands(pixels, left, headingBottom, height)
+  // A partially scrolled morning strip shifts the label upward inside the remaining height.
+  const partial = height < pitch * 0.85
   return Boolean(morning && !otherLabels.length &&
-    morning.start >= headingBottom + height * 0.33 && morning.end <= headingBottom + height * 0.76)
+    morning.start >= headingBottom + height * (partial ? 0.08 : 0.33) &&
+    morning.end <= headingBottom + height * (partial ? 0.62 : 0.76))
 }
 
 function findGrid(pixels: Pixels): TimetableGrid | null {
   const columns = findColumns(pixels)
   if (!columns) return null
 
-  const rules = bandsBetween(0, pixels.height, y => horizontalShare(pixels, y, 0, pixels.width, isGridLine, 3) >= 0.5)
+  const rules = bandsBetween(0, pixels.height, y => horizontalShare(pixels, y, 0, pixels.width, isColumnLine, 3) >= 0.5)
     .map(({ start, end }) => (start + end - 1) / 2)
   const tolerance = Math.max(2, columns.width * 0.12)
   for (const headingBottom of rules) {
     if (!hasWeekdayHeading(pixels, columns.left, columns.width, headingBottom)) continue
-    const top = rules.find(line => line > headingBottom &&
+    const top = rules.find(line => line >= headingBottom &&
       line - headingBottom <= columns.width + tolerance &&
-      hasMorningStrip(pixels, columns.left, headingBottom, line, columns.width) &&
+      (line === headingBottom || hasMorningStrip(pixels, columns.left, headingBottom, line, columns.width)) &&
       hasPeriodLabel(pixels, columns.left, line, columns.width))
     if (top === undefined) continue
     const lastRule = rules.filter(line => {

@@ -124,10 +124,63 @@ html[data-desktop-wallpaper][data-page-glass] .weekly-shell :is(.week-grid, .day
 .planner-form input[type='color'] { min-height: 36px; padding: 2px; }
 .planner-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr)); gap: 8px; }
 .planner-fields fieldset, fieldset.planner-fields { border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.planner-controls { position: relative; z-index: 2; }
+.planner-import-group { display: inline-flex; align-items: center; gap: 6px; }
 .planner-file { position: relative; overflow: hidden; }
 .planner-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .planner-file:focus-within { outline: 2px solid var(--accent); }
 .planner-file.disabled { opacity: 0.55; }
+.planner-help { position: relative; display: inline-flex; align-items: center; }
+.planner-help-trigger {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 12px/1 inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.planner-help-trigger:hover,
+.planner-help-trigger:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: none;
+}
+.planner-help-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 32px));
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .32);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
+  z-index: 20;
+}
+.planner-help:hover .planner-help-tip,
+.planner-help:focus-within .planner-help-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
 
 .planner-course-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .planner-course-day { min-width: 0; min-height: 124px; padding: 3px; border-radius: var(--radius-md); background: rgb(12 17 24 / .24); }

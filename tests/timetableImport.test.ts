@@ -12,7 +12,9 @@ function timetablePixels(
   courses: CoursePlacement[],
   {
     shownDays = 7, shownPeriods = 11, shiftedDays = false, shiftedPeriods = false,
-    narrowPeriodLabels = false, tintedSeparators = false, morningHeight = 40
+    narrowPeriodLabels = false, tintedSeparators = false, tintedVerticals = false,
+    todayBlueMonday = false, morningTopLabel = false,
+    separatorColor = [223, 240, 255] as [number, number, number], morningHeight = 40
   } = {}
 ) {
   const cell = 40
@@ -31,19 +33,29 @@ function timetablePixels(
   }
 
   const gray = [236, 236, 236] as const
+  const tintedGray = [188, 226, 252] as const
   const ink: [number, number, number] = [68, 68, 68]
   paint(0, 1, width, 70, [0, 115, 187])
-  for (let x = cell; x < width; x += cell) paint(x, top, 1, height - top, [...gray])
+  for (let x = cell; x < width; x += cell) {
+    paint(x, top, 1, height - top, [...(tintedVerticals && x > cell && x < cell * 5 ? tintedGray : gray)])
+  }
   paint(0, top, width, 1, [...gray])
   for (let y = firstPeriodTop; y < height; y += cell) paint(0, y, width, 1, [...gray])
-  paint(cell + 11, top - 31, 7, 9, ink)
-  paint(cell + 21, top - 27, 9, 1, ink)
-  if (shiftedDays) paint(cell + 21, top - 23, 9, 1, ink)
-  if (morningHeight === cell) paint(10, top + 20, 18, 8, ink)
-  if (shiftedPeriods) paint(18, top + 10, 4, 6, ink)
+  const mondayInk: [number, number, number] = todayBlueMonday ? [168, 200, 224] : ink
+  paint(cell + 11, top - 31, 7, 9, mondayInk)
+  paint(cell + 21, top - 27, 9, 1, mondayInk)
+  if (shiftedDays) paint(cell + 21, top - 23, 9, 1, mondayInk)
+  if (morningHeight === cell || morningTopLabel) {
+    paint(10, top + (morningTopLabel ? 4 : 20), 18, 8, ink)
+  }
   for (let y = firstPeriodTop; y < height; y += cell) {
     paint(18, y + 10, narrowPeriodLabels ? 1 : 4, 7, ink)
     paint(9, y + 24, 21, 6, ink)
+  }
+  if (shiftedPeriods) {
+    // Partially scrolled first period: no 08:00 top rule, only the bottom time text remains near the bottom edge.
+    paint(0, top + 1, cell, morningHeight - 1, [255, 255, 255])
+    paint(9, top + morningHeight - 10, 21, 6, ink)
   }
 
   const blue: [number, number, number] = [99, 181, 255]
@@ -53,7 +65,7 @@ function timetablePixels(
     const y = firstPeriodTop + (first - 1) * cell
     const blockHeight = (last - first + 1) * cell
     paint(x + 1, y + 1, cell - 1, blockHeight - 1, blue)
-    if (tintedSeparators) paint(x + 1, y, cell - 1, 1, [223, 240, 255])
+    if (tintedSeparators) paint(x + 1, y, cell - 1, 1, separatorColor)
     if (blockHeight >= 80) {
       paint(x + 8, y + 13, 24, 8, white)
       paint(x + 12, y + 26, 16, 8, white)
@@ -99,17 +111,42 @@ describe('timetable screenshot', () => {
     expect(result?.partial).toBe(false)
   })
 
+  it('anchors the 08:00 line when the morning row is scrolled completely out of view', () => {
+    const pixels = timetablePixels([[1, 3, 4], [3, 9, 11]], { morningHeight: 0 })
+    const result = detectTimetableBlocks(pixels)
+    expect(result?.blocks).toMatchObject([
+      { weekday: 1, firstPeriod: 3, lastPeriod: 4, top: 256 },
+      { weekday: 3, firstPeriod: 9, lastPeriod: 11, bottom: 616 }
+    ])
+    expect(result?.partial).toBe(false)
+  })
+
+  it('anchors the grid when Monday is highlighted blue and the morning label is scrolled upward', () => {
+    const pixels = timetablePixels([[1, 3, 4], [2, 7, 8]], {
+      todayBlueMonday: true,
+      morningHeight: 24,
+      morningTopLabel: true
+    })
+    const result = detectTimetableBlocks(pixels)
+    expect(result?.blocks.map(({ weekday, firstPeriod, lastPeriod }) => [
+      weekday, firstPeriod, lastPeriod
+    ])).toEqual([[1, 3, 4], [2, 7, 8]])
+  })
+
   it('anchors the grid when the period numbers have narrow strokes', () => {
     const result = detectTimetableBlocks(timetablePixels([[1, 1, 2]], { narrowPeriodLabels: true }))
     expect(result?.blocks).toMatchObject([{ weekday: 1, firstPeriod: 1, lastPeriod: 2 }])
   })
 
-  it('separates touching blue cards when compression tints the border blue', () => {
-    const result = detectTimetableBlocks(timetablePixels([[1, 1, 2], [1, 3, 4]], { tintedSeparators: true }))
-    expect(result?.blocks).toMatchObject([
-      { weekday: 1, firstPeriod: 1, lastPeriod: 2 },
-      { weekday: 1, firstPeriod: 3, lastPeriod: 4 }
-    ])
+  it('detects columns and separates touching blue cards under JPEG blue-tinting', () => {
+    const result = detectTimetableBlocks(timetablePixels([[1, 1, 2], [1, 3, 4], [2, 3, 4], [2, 5, 6]], {
+      tintedVerticals: true,
+      tintedSeparators: true,
+      separatorColor: [178, 227, 255]
+    }))
+    expect(result?.blocks.map(({ weekday, firstPeriod, lastPeriod }) => [
+      weekday, firstPeriod, lastPeriod
+    ])).toEqual([[1, 1, 2], [1, 3, 4], [2, 3, 4], [2, 5, 6]])
   })
 
   it('omits blocks cropped at the right and bottom of the screenshot', () => {
@@ -127,7 +164,7 @@ describe('timetable screenshot', () => {
   it('rejects an unrelated image and horizontally or vertically scrolled grids', () => {
     expect(detectTimetableBlocks({ data: new Uint8ClampedArray(320 * 650 * 4).fill(255), width: 320, height: 650 })).toBeNull()
     expect(detectTimetableBlocks(timetablePixels([[1, 1, 2]], { shiftedDays: true }))).toBeNull()
-    expect(detectTimetableBlocks(timetablePixels([[1, 1, 2]], { shiftedPeriods: true }))).toBeNull()
+    expect(detectTimetableBlocks(timetablePixels([[1, 1, 2]], { shiftedPeriods: true, morningHeight: 28 }))).toBeNull()
   })
 
   it('crops out the physically separated location lines before OCR', () => {
