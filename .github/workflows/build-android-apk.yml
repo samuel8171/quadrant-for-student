@@ -75,4 +75,10 @@ jobs:
           if [ -z "$TAG" ]; then
             TAG="${GITHUB_REF_NAME}"
           fi
-          gh release upload "$TAG" "${{ steps.pkg.outputs.apk_path }}#象限-${{ steps.pkg.outputs.version }}.apk (Android)" --clobber
+          APK_PATH="${{ steps.pkg.outputs.apk_path }}"
+          ASSET_NAMES=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if printf '%s\n' "$ASSET_NAMES" | grep -Fxq "${APK_PATH##*/}"; then
+            echo "The release already has this APK asset."
+            exit 0
+          fi
+          gh release upload "$TAG" "$APK_PATH#象限-${{ steps.pkg.outputs.version }}.apk (Android)"
