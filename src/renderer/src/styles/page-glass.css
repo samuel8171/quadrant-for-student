@@ -16,8 +16,8 @@ html[data-desktop-wallpaper] body {
   background: var(--wallpaper-shade), var(--desktop-wallpaper) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat, var(--bg);
 }
 
-/* Static dashboard cards and the stationary desktop sidebar share the pre-frosted wallpaper texture. */
-html[data-desktop-wallpaper-frosted] .page-glass-material {
+/* Static dashboard cards and the stationary desktop sidebar share the pre-frosted wallpaper texture on desktop. */
+html[data-desktop-wallpaper-frosted]:not([data-web-glass]) .page-glass-material {
   background:
     linear-gradient(140deg, rgb(202 223 253 / .10), rgb(16 23 33 / .50)),
     var(--wallpaper-shade) center / cover fixed,
@@ -36,8 +36,15 @@ html[data-desktop-wallpaper-frosted] .page-glass-material {
   }
 }
 
+html[data-web-glass] .page-glass-material,
 html[data-desktop-wallpaper]:not([data-desktop-wallpaper-frosted]) .page-glass-material {
-  backdrop-filter: blur(4px);
+  background: var(--page-glass-background);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-page-glass] .mine-page :is(.money-widget, .mine-utility-card) {
+  background: transparent;
 }
 
 html[data-desktop-wallpaper] .content {
@@ -136,16 +143,6 @@ html[data-page-glass] .content :is(
   }
 }
 
-/* The dashboard cards share one filtered backdrop on the web. */
-html[data-web-glass] .mine-content {
-  -webkit-backdrop-filter: var(--page-glass-filter);
-  backdrop-filter: var(--page-glass-filter);
-}
-
-html[data-web-glass] .mine-page-header {
-  --page-glass-filter: none;
-}
-
 html[data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .week-grid, .day-scroll,
   .review-writing-area, .review-records
@@ -155,6 +152,16 @@ html[data-page-glass] .content :is(
 
 html[data-page-glass] .content :is(.page-header, .subtask-topbar) {
   padding: 8px 12px;
+}
+
+html[data-page-glass] .content .quadrant-header {
+  padding: 6px 12px;
+}
+
+@media (max-width: 767px) {
+  html[data-page-glass] .content .quadrant-header {
+    padding: 5px 10px;
+  }
 }
 
 html[data-page-glass] .content :is(

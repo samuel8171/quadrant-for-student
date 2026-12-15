@@ -1411,12 +1411,12 @@ body {
 
 @media (max-width: 767px) {
   .quadrant-header { gap: 8px; }
-  .quadrant-header h1 { min-height: 52px; }
+  .quadrant-header h1 { min-height: 38px; }
   .quadrant-toolbar, .quadrant-toolbar-actions { gap: 6px; }
-  .quadrant-toolbar-actions { min-height: 52px; align-content: center; }
-  .quadrant-toolbar-actions > button,
-  .quadrant-toolbar .quadrant-view-toggle button { min-height: 44px; padding-inline: 8px; font-size: 12px; }
-  .quadrant-toolbar-actions > button { white-space: nowrap; }
+  .quadrant-toolbar .quadrant-view-toggle { --toggle-inset: 2px; --toggle-gap: 2px; border-radius: 10px; }
+  .quadrant-toolbar-actions { min-height: 38px; align-content: center; }
+  .quadrant-toolbar-actions > button { min-height: 36px; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+  .quadrant-toolbar .quadrant-view-toggle button { min-height: 32px; padding-inline: 8px; font-size: 12px; }
   .quadrant-list-view { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .quadrant-list-column { min-height: 120px; }
   .quadrant-list-column > header { gap: 4px; padding: 9px 8px; font-size: 12px; }

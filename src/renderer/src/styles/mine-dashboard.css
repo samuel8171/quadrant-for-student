@@ -24,9 +24,6 @@
 
 .mine-page .mine-page-header {
   margin: 0;
-  position: sticky;
-  top: var(--safe-top, 0px);
-  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;

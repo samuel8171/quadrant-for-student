@@ -85,6 +85,227 @@ html[data-desktop-wallpaper] .weekly-shell { --planner-card-floor: rgb(16 22 32 
 }
 
 .planner-card { flex: none; padding: 12px; }
+.planner-page .modal-btn { white-space: nowrap; }
+
+.timetable-bar {
+  display: grid;
+  gap: 10px;
+}
+
+.timetable-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.timetable-term {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.timetable-term-name {
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timetable-term-select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: rgb(12 17 24 / .36);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.timetable-week-pill {
+  flex: none;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.timetable-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.timetable-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: rgb(255 255 255 / .05);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.timetable-icon-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.timetable-icon-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.timetable-icon-btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+
+.timetable-icon-btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, white);
+}
+
+.timetable-icon-btn.is-busy {
+  width: auto;
+  min-width: 44px;
+  padding-inline: 8px;
+}
+
+.timetable-progress {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timetable-help-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 12%, rgb(12 17 24 / .42));
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.timetable-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timetable-date-pill {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: rgb(12 17 24 / .36);
+  color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.timetable-date-pill:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.timetable-date-pill input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.timetable-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.timetable-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.timetable-notice,
+.timetable-canceled-row,
+.timetable-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.timetable-canceled-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.planner-day-heading .timetable-day-short,
+.planner-day-heading .timetable-day-dot {
+  display: none;
+}
+
+.planner-day-heading .timetable-day-date {
+  display: block;
+  font-size: 12px;
+}
+
+.timetable-mobile-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.timetable-empty-day {
+  padding: 18px 0;
+  text-align: center;
+  font-size: 13px;
+}
 
 html[data-page-glass] .weekly-shell .week-board { background: transparent; border: 0; }
 html[data-desktop-wallpaper][data-page-glass] .weekly-shell :is(.week-grid, .day-scroll, .preset-panel, .settle-card) {
@@ -185,7 +406,6 @@ html[data-desktop-wallpaper][data-page-glass] .weekly-shell :is(.week-grid, .day
 .planner-course-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .planner-course-day { min-width: 0; min-height: 124px; padding: 3px; border-radius: var(--radius-md); background: rgb(12 17 24 / .24); }
 .planner-day-heading { width: 100%; padding-inline: 3px; }
-.planner-day-heading span { display: block; font-size: 12px; }
 .planner-course-list, .planner-mobile-courses { display: grid; gap: 6px; margin-top: 7px; }
 .planner-course {
   width: 100%; min-width: 0; display: grid; gap: 2px; text-align: start;
@@ -244,10 +464,28 @@ html[data-desktop-wallpaper] .weekly-shell .planner-time-block {
   .planner-header .streak-value { padding-inline: 5px; }
   .planner-streak-prefix { display: none; }
   .planner-nav button, .planner-day-heading { min-height: 44px; }
+  .timetable-icon-btn { width: 38px; height: 38px; }
+  .timetable-date-pill { height: 38px; }
+  .planner-day-heading .timetable-day-full { display: none; }
+  .planner-day-heading .timetable-day-short { display: block; font-size: 11px; line-height: 1.1; }
+  .planner-day-heading .timetable-day-num.timetable-day-short { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .planner-day-heading .timetable-day-dot { display: block; width: 4px; height: 4px; border-radius: 50%; background: transparent; }
+  .planner-day-heading .timetable-day-dot.has-courses { background: var(--accent); }
+  .planner-course-day .planner-day-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 54px;
+    padding: 6px 2px;
+    border-radius: 10px;
+  }
+  .planner-course-day.is-today .planner-day-heading:not([aria-pressed='true']) { color: var(--accent); }
   .planner-course-list { display: none; }
-  .planner-course-day { min-height: 0; padding: 0; }
-  .planner-course-grid { padding-inline: 8px; gap: 3px; }
-  .planner-mobile-courses { display: grid; grid-column: 1 / -1; }
+  .planner-course-day { min-height: 0; padding: 0; background: transparent; }
+  .planner-course-grid { padding: 10px 8px; gap: 3px; }
+  .planner-mobile-courses { display: grid; grid-column: 1 / -1; margin-top: 8px; }
 }
 
 @media (max-width: 369px) {

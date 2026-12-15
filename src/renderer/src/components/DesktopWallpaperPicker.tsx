@@ -64,7 +64,7 @@ export default function DesktopWallpaperPicker(): JSX.Element {
       <div className="wallpaper-library">
         {images.map(item => <button key={item.id} type="button" aria-label={item.name} title={item.name}
           aria-pressed={current.id === item.id} disabled={busy} onClick={() => select(item)}
-          style={{ backgroundImage: texture(item.frosted ?? item.image) }}>{!item.id && '默认'}</button>)}
+          style={{ backgroundImage: texture(item.thumb ?? item.frosted ?? item.image) }}>{!item.id && '默认'}</button>)}
         <button type="button" disabled={busy} aria-label="选择图片" onClick={() => input.current?.click()}>
           <ImagePlus size={19} />
         </button>

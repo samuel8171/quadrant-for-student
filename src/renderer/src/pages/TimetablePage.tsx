@@ -1,5 +1,9 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { AnimatePresence } from 'motion/react'
+import {
+  Calendar, CalendarDays, CalendarRange, ChevronLeft, ChevronRight,
+  CircleHelp, ImageUp, Plus, RotateCcw, Settings2
+} from 'lucide-react'
 import { addDays, dateKey, mondayOf, parseDateKey } from '../../../shared/dateKey'
 import { courseMinutes, courseOccurrences, courseWeeks, teachingWeekAt, type CourseOccurrence, type CourseOverride, type CourseRepeat, type Timetable, type TimetableCourse, type TimetableTerm } from '../../../shared/timetable'
 import { WEEK_COLORS } from '../../../shared/types'
@@ -8,6 +12,15 @@ import { minutesToLabel } from '../lib/weekRules'
 import { useAppStore } from '../state/appStore'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const shortWeekdays = ['一', '二', '三', '四', '五', '六', '日']
+
+function shortMonthDay(key: string): string {
+  return `${Number(key.slice(5, 7))}/${Number(key.slice(8))}`
+}
+
+function chineseMonthDay(key: string): string {
+  return `${Number(key.slice(5, 7))}月${Number(key.slice(8))}日`
+}
 const defaultPeriodTimes = `08:00–08:45
 08:50–09:35
 10:05–10:50
@@ -46,12 +59,20 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   const [progress, setProgress] = useState<number | null>(null)
   const [importedIds, setImportedIds] = useState<string[]>([])
   const [importNotice, setImportNotice] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
+  const today = dateKey(new Date())
   const term = timetable?.terms.find((item) => item.id === timetable.activeTermId)
   const importPeriods = term?.periods.length ? term.periods : periodRows(defaultPeriodTimes)
   const monday = mondayOf(parseDateKey(date))
-  const days = weekdays.map((weekday, index) => ({ weekday, date: dateKey(addDays(monday, index)) }))
+  const days = weekdays.map((weekday, index) => ({
+    weekday,
+    shortWeekday: shortWeekdays[index],
+    date: dateKey(addDays(monday, index))
+  }))
   const week = term ? teachingWeekAt(term, date) : null
   const occurrences = courseOccurrences(timetable, days[0].date, days[6].date)
+  const selectedDay = days.find((day) => day.date === date) ?? days[0]
+  const selectedDayCourses = occurrences.filter((course) => course.date === date)
   const canceled = timetable?.overrides.flatMap((override) => {
     if (override.kind !== 'cancel' || override.originalDate < days[0].date || override.originalDate > days[6].date) return []
     const course = timetable.courses.find((item) => item.id === override.courseId && item.termId === term?.id)
@@ -189,66 +210,184 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   )
 
   return (
-    <section className="planner-page weekly-page" aria-label="课表">
-      <header className="planner-heading planner-card">{term && <div className="planner-term-info">
-        <strong>{term.name}</strong><p>{week ? `第 ${week} 教学周` : '学期范围外'} · {term.timeZone}</p>
-      </div>}
-        <div className="planner-actions">
-          <button className="modal-btn" type="button" onClick={() => open({ kind: 'term' })}>新建学期</button>
-          {term && <><button className="modal-btn" type="button" onClick={() => open({ kind: 'term', term })}>学期设置</button>
-            <button className="modal-btn primary" type="button" onClick={() => open({ kind: 'course' })}>添加课程</button></>}
+    <section className="planner-page timetable-page weekly-page" aria-label="课表">
+      {term ? (
+        <header className="timetable-bar planner-card">
+          <div className="timetable-head">
+            <div className="timetable-term">
+              {timetable && timetable.terms.length > 1 ? (
+                <select
+                  className="timetable-term-select"
+                  aria-label="查看学期"
+                  value={term.id}
+                  onChange={(event) => {
+                    const selected = timetable.terms.find((item) => item.id === event.target.value)
+                    if (selected && commit({ ...timetable, activeTermId: selected.id })) setDate(selected.firstMonday)
+                  }}
+                >
+                  {timetable.terms.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              ) : (
+                <strong className="timetable-term-name">{term.name}</strong>
+              )}
+              <span className="timetable-week-pill">{week ? `第 ${week} 周` : '非教学周'}</span>
+            </div>
+            <div className="timetable-actions">
+              <label
+                className={`timetable-icon-btn planner-file${progress !== null ? ' disabled is-busy' : ''}`}
+                title={progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
+                aria-label="导入课表图片"
+              >
+                {progress === null ? <ImageUp size={17} aria-hidden="true" /> : <span className="timetable-progress">{Math.round(progress * 100)}%</span>}
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.currentTarget.value = ''
+                  if (file) void importImage(file)
+                }} />
+              </label>
+              <button
+                type="button"
+                className={`timetable-icon-btn${helpOpen ? ' active' : ''}`}
+                aria-label="导入说明"
+                aria-expanded={helpOpen}
+                title="导入说明"
+                onClick={() => setHelpOpen((openState) => !openState)}
+              >
+                <CircleHelp size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="timetable-icon-btn"
+                aria-label="学期设置"
+                title="学期设置"
+                onClick={() => open({ kind: 'term', term })}
+              >
+                <Settings2 size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="timetable-icon-btn primary"
+                aria-label="添加课程"
+                title="添加课程"
+                onClick={() => open({ kind: 'course' })}
+              >
+                <Plus size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {helpOpen && (
+            <p className="timetable-help-banner" role="note">
+              请在i大工“我的课表”截图，图片露出8:00上的横线即可
+            </p>
+          )}
+          <div className="timetable-nav">
+            <button
+              className="timetable-icon-btn"
+              type="button"
+              aria-label="上一周"
+              title="上一周"
+              onClick={() => setDate(dateKey(addDays(parseDateKey(date), -7)))}
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <label className="timetable-date-pill" title="选择日期">
+              <Calendar size={14} aria-hidden="true" />
+              <span>{shortMonthDay(days[0].date)} – {shortMonthDay(days[6].date)}</span>
+              <input
+                aria-label="课表日期"
+                type="date"
+                value={date}
+                onChange={(event) => event.target.value && setDate(event.target.value)}
+              />
+            </label>
+            <button
+              className="timetable-icon-btn"
+              type="button"
+              aria-label="下一周"
+              title="下一周"
+              onClick={() => setDate(dateKey(addDays(parseDateKey(date), 7)))}
+            >
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            <button
+              className="timetable-icon-btn timetable-week-jump"
+              type="button"
+              aria-label="查看周计划"
+              title="查看周计划"
+              onClick={() => onOpenWeek(date)}
+            >
+              <CalendarRange size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+      ) : (
+        <div className="timetable-empty planner-card">
+          <CalendarDays size={28} aria-hidden="true" />
+          <p className="planner-muted">新建学期后即可添加课程或导入课表截图。</p>
+          <button className="modal-btn primary timetable-inline-btn" type="button" onClick={() => open({ kind: 'term' })}>
+            <Plus size={16} aria-hidden="true" /> 新建学期
+          </button>
         </div>
-      </header>
-      {term && <div className="planner-controls planner-card">
-        {timetable && timetable.terms.length > 1 && <label>学期 <select aria-label="查看学期" value={term.id} onChange={(event) => {
-          const selected = timetable.terms.find((item) => item.id === event.target.value)
-          if (selected && commit({ ...timetable, activeTermId: selected.id })) setDate(selected.firstMonday)
-        }}>{timetable.terms.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-        <button className="modal-btn" type="button" onClick={() => setDate(dateKey(addDays(parseDateKey(date), -7)))}>上一周</button>
-        <input aria-label="课表日期" type="date" value={date} onChange={(event) => event.target.value && setDate(event.target.value)} />
-        <button className="modal-btn" type="button" onClick={() => setDate(dateKey(addDays(parseDateKey(date), 7)))}>下一周</button>
-        <button className="modal-btn" type="button" onClick={() => onOpenWeek(date)}>查看周计划</button>
-        <span className="planner-import-group">
-          <label className={`modal-btn planner-file${progress !== null ? ' disabled' : ''}`}>
-            {progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
-            <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void importImage(file)
-            }} />
-          </label>
-          <span className="planner-help">
-            <button type="button" className="planner-help-trigger" aria-label="导入说明" aria-describedby="timetable-import-hint">?</button>
-            <span id="timetable-import-hint" role="tooltip" className="planner-help-tip">请在i大工“我的课表”截图，图片露出8:00上的横线即可</span>
-          </span>
-        </span>
-      </div>}
-      {!term && <p className="planner-muted planner-card">新建学期后即可添加课程或导入课表截图。</p>}
+      )}
       {error && !editor && <p role="alert" className="planner-error">{error}</p>}
-      {importNotice && <div className="planner-actions"><p role="status" className="planner-muted">{importNotice}</p>
-        {importedIds.length > 0 && <button className="modal-btn" type="button" onClick={undoImport}>撤销本次导入</button>}</div>}
+      {importNotice && (
+        <div className="timetable-notice planner-card">
+          <p role="status" className="planner-muted">{importNotice}</p>
+          {importedIds.length > 0 && (
+            <button className="modal-btn timetable-inline-btn" type="button" onClick={undoImport}>
+              <RotateCcw size={14} aria-hidden="true" /> 撤销
+            </button>
+          )}
+        </div>
+      )}
       {term && <div className="planner-course-grid planner-card">
-        {days.map((day) => <section className={`planner-course-day${day.date === date ? ' selected' : ''}`} key={day.date}>
-          <button className="planner-day-heading" type="button" onClick={() => setDate(day.date)} aria-pressed={day.date === date}>{day.weekday}<span>{day.date.slice(5)}</span></button>
-          <div className="planner-course-list">{occurrences.filter((course) => course.date === day.date).map(occurrenceButton)}</div>
-        </section>)}
-        <div className="planner-mobile-courses">{occurrences.some((course) => course.date === date)
-          ? occurrences.filter((course) => course.date === date).map(occurrenceButton) : <p className="planner-muted">当天无课程</p>}</div>
+        {days.map((day) => {
+          const dayCourses = occurrences.filter((course) => course.date === day.date)
+          const isToday = day.date === today
+          return (
+            <section className={`planner-course-day${day.date === date ? ' selected' : ''}${isToday ? ' is-today' : ''}`} key={day.date}>
+              <button className="planner-day-heading" type="button" onClick={() => setDate(day.date)} aria-pressed={day.date === date}>
+                <span className="timetable-day-full">{day.weekday}</span>
+                <span className="timetable-day-short" aria-hidden="true">{day.shortWeekday}</span>
+                <span className="timetable-day-date timetable-day-full">{day.date.slice(5)}</span>
+                <span className="timetable-day-num timetable-day-short" aria-hidden="true">{Number(day.date.slice(8))}</span>
+                <i className={`timetable-day-dot${dayCourses.length > 0 ? ' has-courses' : ''}`} aria-hidden="true" />
+              </button>
+              <div className="planner-course-list">{dayCourses.map(occurrenceButton)}</div>
+            </section>
+          )
+        })}
+        <div className="planner-mobile-courses">
+          <div className="timetable-mobile-summary">
+            <span>{chineseMonthDay(selectedDay.date)} · {selectedDay.weekday}</span>
+            <span>{selectedDayCourses.length > 0 ? `${selectedDayCourses.length} 节课` : '无课程'}</span>
+          </div>
+          {selectedDayCourses.length > 0
+            ? selectedDayCourses.map(occurrenceButton)
+            : <p className="planner-muted timetable-empty-day">当天无课程</p>}
+        </div>
       </div>}
       {timetable && canceled.length > 0 && <section className="planner-commitment-list planner-card" aria-label="本周停课">
         <h2>本周停课</h2>
-        {canceled.map(({ course, override }) => <div className="planner-actions" key={`${course.id}:${override.originalDate}`}>
+        {canceled.map(({ course, override }) => <div className="timetable-canceled-row" key={`${course.id}:${override.originalDate}`}>
           <span>{override.originalDate} · {course.title}</span>
-          <button className="modal-btn" type="button" onClick={() => {
+          <button className="modal-btn timetable-inline-btn" type="button" onClick={() => {
             commit({ ...timetable, overrides: timetable.overrides.filter((item) => item !== override) })
-          }}>恢复上课</button>
+          }}>恢复</button>
         </div>)}
       </section>}
       <AnimatePresence>
         {editor && <GlassModal key="timetable-editor" className="planner-modal" contentWidth="min(620px, calc(100vw - 72px))" onMaskClick={close}>
           <form className="planner-form" key={editor.kind} onSubmit={save}>
             {editor.kind === 'term' && <>
-              <h3>{editor.term ? '学期设置' : '新建学期'}</h3>
+              <div className="timetable-modal-head">
+                <h3>{editor.term ? '学期设置' : '新建学期'}</h3>
+                {editor.term && (
+                  <button className="modal-btn timetable-inline-btn" type="button" onClick={() => open({ kind: 'term' })}>
+                    <Plus size={14} aria-hidden="true" /> 新建学期
+                  </button>
+                )}
+              </div>
               <label>学期名称<input name="name" required maxLength={80} defaultValue={editor.term?.name} placeholder="2026–2027 学年第 1 学期" /></label>
               <div className="planner-fields"><label>第一教学周周一<input name="firstMonday" type="date" required defaultValue={editor.term?.firstMonday ?? dateKey(monday)} /></label>
                 <label>总周数<input name="weekCount" type="number" min="1" max="60" required defaultValue={editor.term?.weekCount ?? 20} /></label></div>

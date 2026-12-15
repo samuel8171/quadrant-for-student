@@ -1,6 +1,7 @@
 const LEGACY_KEY = 'quadrant-experimental-wallpaper-v1'
 const SETTINGS_KEY = 'quadrant-wallpaper-layout-v1'
 const JPEG_PREFIX = 'data:image/jpeg;base64,'
+const IMAGE_URL_PATTERN = /^(?:data:image\/|blob:)/
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
@@ -8,9 +9,14 @@ export interface Wallpaper {
   id: string
   name: string
   image: string
+  thumb?: string
   frosted?: string
   width: number
   height: number
+}
+
+interface StoredWallpaper extends Wallpaper {
+  blob?: Blob
 }
 
 export interface WallpaperLayout {
@@ -54,13 +60,33 @@ export function wallpaperSize(image: Wallpaper, layout: WallpaperLayout, width: 
 }
 
 export function texture(image: string): string {
-  return image.startsWith(JPEG_PREFIX) ? `url(${JSON.stringify(image)})` : image || 'none'
+  return IMAGE_URL_PATTERN.test(image) ? `url(${JSON.stringify(image)})` : image || 'none'
+}
+
+const blobUrls = new Map<string, string>()
+
+function resolveWallpaper(record: StoredWallpaper): Wallpaper {
+  if (!record.blob) return record
+  let url = blobUrls.get(record.id)
+  if (!url) {
+    url = URL.createObjectURL(record.blob)
+    blobUrls.set(record.id, url)
+  }
+  return {
+    id: record.id,
+    name: record.name,
+    image: url,
+    thumb: record.thumb,
+    frosted: record.frosted,
+    width: record.width,
+    height: record.height
+  }
 }
 
 let active: Wallpaper | undefined
 export function showWallpaper(item: Wallpaper, layout: WallpaperLayout): void {
   const root = document.documentElement
-  if (active !== item) {
+  if (active?.id !== item.id || active?.image !== item.image) {
     root.toggleAttribute('data-page-glass', !!item.image || root.hasAttribute('data-web-glass'))
     root.toggleAttribute('data-desktop-wallpaper', !!item.image)
     root.toggleAttribute('data-desktop-wallpaper-frosted', !!item.frosted)
@@ -110,17 +136,18 @@ async function legacyWallpaper(): Promise<Wallpaper | undefined> {
 export async function loadBackgrounds(): Promise<Wallpaper[]> {
   const [legacy, items] = await Promise.all([
     legacyWallpaper().catch(() => undefined),
-    library<Wallpaper[]>('readonly', store => store.getAll()).catch(() => [])
+    library<StoredWallpaper[]>('readonly', store => store.getAll()).catch(() => [])
   ])
-  return [...BACKGROUNDS, ...(legacy ? [legacy] : []), ...items]
+  return [...BACKGROUNDS, ...(legacy ? [legacy] : []), ...items.map(resolveWallpaper)]
 }
 
 export async function restoreDesktopWallpaper(): Promise<void> {
   const layout = readLayout()
   if (!layout.id) return
-  const item = BACKGROUNDS.find(bg => bg.id === layout.id) ?? await (
-    layout.id === 'legacy' ? legacyWallpaper() : library<Wallpaper>('readonly', store => store.get(layout.id))
+  const stored = BACKGROUNDS.find(bg => bg.id === layout.id) ?? await (
+    layout.id === 'legacy' ? legacyWallpaper() : library<StoredWallpaper>('readonly', store => store.get(layout.id))
   ).catch(() => undefined)
+  const item = stored ? resolveWallpaper(stored) : undefined
   if (item && readLayout().id === item.id) showWallpaper(item, layout)
 }
 
@@ -142,18 +169,23 @@ function wallpaperTexture(bitmap: ImageBitmap, maxEdge: number, blur: number): s
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
+// Keep the original HD file strictly in local browser IndexedDB (never uploaded to cloud sync).
 export async function importWallpaper(file: File): Promise<Wallpaper> {
   if (!IMAGE_TYPES.includes(file.type)) throw new Error('请选择 JPG、PNG 或 WebP 图片。')
   if (file.size > MAX_FILE_BYTES) throw new Error('请选择 20 MB 以内的图片。')
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('图片无法读取，请换一张。') })
   try {
-    const ratio = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height))
-    const item: Wallpaper = {
-      id: crypto.randomUUID(), name: file.name, image: wallpaperTexture(bitmap, 2048, 0),
+    const record: StoredWallpaper = {
+      id: crypto.randomUUID(),
+      name: file.name,
+      image: '',
+      blob: file,
+      thumb: wallpaperTexture(bitmap, 320, 0),
       frosted: wallpaperTexture(bitmap, 320, 2),
-      width: Math.max(1, Math.round(bitmap.width * ratio)), height: Math.max(1, Math.round(bitmap.height * ratio))
+      width: Math.max(1, bitmap.width),
+      height: Math.max(1, bitmap.height)
     }
-    await library('readwrite', store => store.add(item))
-    return item
+    await library('readwrite', store => store.add(record))
+    return resolveWallpaper(record)
   } finally { bitmap.close() }
 }
