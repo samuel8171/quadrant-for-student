@@ -580,7 +580,7 @@ export default function DayView({
               style={{
                 top: DAY_PAD_PX,
                 height: GRID_H,
-                backgroundImage: `repeating-linear-gradient(to bottom, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent ${DAY_HOUR_PX}px)`
+                backgroundImage: `repeating-linear-gradient(to bottom, var(--grid-line, rgba(255,255,255,0.06)) 0px, var(--grid-line, rgba(255,255,255,0.06)) 1px, transparent 1px, transparent ${DAY_HOUR_PX}px)`
               }}
             />
             {showNow && (

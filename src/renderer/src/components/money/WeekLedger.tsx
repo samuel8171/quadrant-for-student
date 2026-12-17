@@ -1,65 +1,151 @@
+import {
+  AlertTriangle,
+  ArrowRightCircle,
+  CalendarRange,
+  CheckCircle2,
+  Clock,
+  Coins,
+  Flame,
+  Moon,
+  ShieldCheck,
+  Sparkles
+} from 'lucide-react'
 import type { WeekSettlement } from '../../../../shared/types'
-import { weekSummaryLines } from '../../../../shared/money'
+import './week-ledger.css'
 
 interface Props {
   week: WeekSettlement
 }
 
+function clampPct(numerator: number, denominator: number): number {
+  if (denominator <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((numerator / denominator) * 100)))
+}
+
+function formatRange(start: string, end: string): string {
+  // 同一年份时省略结束日期年份，使顶栏更紧凑
+  return start.slice(0, 5) === end.slice(0, 5) ? `${start} ~ ${end.slice(5)}` : `${start} ~ ${end}`
+}
+
 /**
- * 复盘页的「最近结算周」区块（spec §8）—— 与三档滑动条**并列**，不替代。
+ * 复盘页「最近结算周」紧凑数据面板（spec §8）。
  *
- * **标题刻意不叫「本周账本」**：`latestSettledWeek` 取的是 `weeks.at(-1)`，而周滚动
- * 只结算到**上一个已结束的周**（本周还没结束、不结算）。于是周日打开时，这里显示的是
- * **上一周**的结算，叫「本周」会让人把上周的账当成本周的。spec §8 的原话是「来自最新的
- * `WeekSettlement`」——代码本来就对，误导的是标题，所以改标题、保留日期区间。
- *
- * **位置在调用方（`ReviewPage`）决定**：它被渲染在滑动条**之上**，且只在
- * `money.enabled === true` 且存在周结算时才渲染（见 `latestSettledWeek`）。
- * 因此组件本身不需要「关闭态」分支 —— 关闭时它根本不进树，这也正是
- * spec §4.3 第 2 条要求的不渲染。
- *
- * **数字全部来自 `weekSummaryLines(week)`，与导出正文同源**：
- * `composeReviewText` 也调这个函数，所以屏幕上看到的每一行与导出 Word 里追加的
- * 每一行逐字相同，不存在「界面一个数、导出另一个数」的第二套格式。
- *
- * **刻意不玻璃化**：复用 `.money-widget` 系列普通面板（背景 + 边框 + 圆角），
- * 不包 `GlassSurface`、不加 `backdrop-filter`（spec §12.4）。`marginBottom` 用
- * 内联样式而不新增 CSS 类：本任务只允许改这四个文件（见 task brief），
- * 而重用一个既有的面板类已经足够。
- *
- * 自动结论 `notes` 单独放在页脚，与上面的固定统计行分开：它是结算算出来的**解读**，
- * 不是原始数字。
+ * 与三档滑动条并列，仅在 `money.enabled === true` 且存在周结算时渲染。
+ * 所有数字直接读取已冻结的 `WeekSettlement` 快照（与 Word 导出 `weekSummaryLines` 同源），
+ * 将旧版重复的 7–9 行纯文本（固定行 + 重复的 notes）收敛为单屏紧凑指标条、进度条与状态标签，
+ * 控制整体高度不高于旧版。
  */
 export default function WeekLedger({ week }: Props): JSX.Element {
-  const lines = weekSummaryLines(week)
+  const totalTasks = week.doneCount + week.missCount
+  const tcPct = week.weekTC > 0 ? Math.round((week.spentTC / week.weekTC) * 100) : 0
+  const tcBar = clampPct(week.spentTC, week.weekTC)
+  const donePct = totalTasks > 0 ? Math.round((week.doneCount / totalTasks) * 100) : 0
+  const timePct = week.plannedMin > 0 ? Math.round((week.actualMin / week.plannedMin) * 100) : 0
+  const timeBar = clampPct(week.actualMin, week.plannedMin)
+  const isOver = week.weekOver > 0
+  const isPenalized = week.penaltyTier > 0
+
   return (
-    <section
-      className="money-widget week-ledger"
-      aria-label="最近结算周"
-      style={{ marginBottom: 26 }}
-    >
-      <div className="money-widget-head">
-        <h2 className="money-widget-title">最近结算周</h2>
-        <p className="money-widget-subtitle">
-          {week.weekStart} ~ {week.weekEnd}
-        </p>
-      </div>
-      <div className="money-widget-body">
-        {lines.map((line) => (
-          <p key={line} className="money-widget-subtitle">
-            {line}
-          </p>
-        ))}
-      </div>
-      {week.notes.length > 0 && (
-        <div className="money-widget-body">
-          {week.notes.map((note) => (
-            <p key={note} className="money-widget-foot">
-              {note}
-            </p>
-          ))}
+    <section className="money-widget week-ledger" aria-label="最近结算周">
+      <header className="week-ledger-head">
+        <div className="week-ledger-title-group">
+          <CalendarRange size={15} className="week-ledger-head-icon" aria-hidden="true" />
+          <h2 className="week-ledger-title">最近结算周</h2>
+          <span className="week-ledger-range">{formatRange(week.weekStart, week.weekEnd)}</span>
         </div>
-      )}
+        <span className={`week-ledger-status${isOver || isPenalized ? ' is-alert' : ' is-ok'}`}>
+          {isOver || isPenalized ? (
+            <>
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>
+                {isOver ? `超支 ${week.weekOver} 币` : '已触发惩罚'}
+                {isPenalized ? ` · ${week.penaltyTier} 档` : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={13} aria-hidden="true" />
+              <span>未超支 · 下周满额</span>
+            </>
+          )}
+        </span>
+      </header>
+
+      <div className="week-ledger-grid">
+        <div className={`week-ledger-metric${isOver ? ' is-over' : ''}`}>
+          <div className="week-ledger-metric-top">
+            <span className="week-ledger-label">
+              <Coins size={13} aria-hidden="true" />
+              时币消耗
+            </span>
+            <span className="week-ledger-pct">{tcPct}%</span>
+          </div>
+          <div className="week-ledger-value">
+            <strong>{week.spentTC}</strong>
+            <span>/ {week.weekTC} 币</span>
+          </div>
+          <div className="week-ledger-track" aria-hidden="true">
+            <div className="week-ledger-fill week-ledger-fill--tc" style={{ width: `${tcBar}%` }} />
+          </div>
+        </div>
+
+        <div className="week-ledger-metric">
+          <div className="week-ledger-metric-top">
+            <span className="week-ledger-label">
+              <CheckCircle2 size={13} aria-hidden="true" />
+              任务完成
+            </span>
+            <span className="week-ledger-pct">{totalTasks > 0 ? `${donePct}%` : '—'}</span>
+          </div>
+          <div className="week-ledger-value">
+            <strong>{week.doneCount}</strong>
+            <span>
+              / {totalTasks} 件{week.missCount > 0 ? ` · 未做 ${week.missCount}` : ''}
+            </span>
+          </div>
+          <div className="week-ledger-track" aria-hidden="true">
+            <div className="week-ledger-fill week-ledger-fill--done" style={{ width: `${donePct}%` }} />
+          </div>
+        </div>
+
+        <div className="week-ledger-metric">
+          <div className="week-ledger-metric-top">
+            <span className="week-ledger-label">
+              <Clock size={13} aria-hidden="true" />
+              投入时长
+            </span>
+            <span className="week-ledger-pct">{week.plannedMin > 0 ? `${timePct}%` : '—'}</span>
+          </div>
+          <div className="week-ledger-value">
+            <strong>{week.actualMin}</strong>
+            <span>/ {week.plannedMin} 分</span>
+          </div>
+          <div className="week-ledger-track" aria-hidden="true">
+            <div className="week-ledger-fill week-ledger-fill--time" style={{ width: `${timeBar}%` }} />
+          </div>
+        </div>
+      </div>
+
+      <footer className="week-ledger-chips">
+        <span className={`week-ledger-chip${week.unplannedCount > 0 ? ' is-accent' : ''}`}>
+          <Sparkles size={12} aria-hidden="true" />
+          {week.unplannedCount > 0
+            ? `计划外 ${week.unplannedCount} 件 · ${week.unplannedMin} 分`
+            : '无计划外事项'}
+        </span>
+        <span className={`week-ledger-chip${week.nightMin > 0 ? ' is-warn' : ''}`}>
+          <Moon size={12} aria-hidden="true" />
+          深夜 {week.nightMin} 分
+        </span>
+        <span className={`week-ledger-chip${week.overLimitDays > 0 ? ' is-warn' : ''}`}>
+          <Flame size={12} aria-hidden="true" />
+          超日限 {week.overLimitDays} 天
+        </span>
+        <span className={`week-ledger-chip week-ledger-chip--next${isPenalized ? ' is-warn' : ''}`}>
+          <ArrowRightCircle size={12} aria-hidden="true" />
+          下周 {week.nextWeekTC} 时币 / {week.nextWeekLT} 娱币
+        </span>
+      </footer>
     </section>
   )
 }

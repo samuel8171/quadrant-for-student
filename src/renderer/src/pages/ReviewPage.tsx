@@ -4,7 +4,13 @@ import AlertDialog from '../components/AlertDialog'
 import ReviewRecords from '../components/review/ReviewRecords'
 import SegmentedSlider from '../components/review/SegmentedSlider'
 import WeekLedger from '../components/money/WeekLedger'
-import { REVIEW_GREEN_RED, REVIEW_RED_GREEN } from '../lib/reviewRules'
+import {
+  REVIEW_GREEN_RED,
+  REVIEW_GREEN_RED_LIGHT,
+  REVIEW_RED_GREEN,
+  REVIEW_RED_GREEN_LIGHT
+} from '../lib/reviewRules'
+import { useThemeStore } from '../lib/themeSettings'
 import { getPlatformApi, isDesktopRuntime } from '../lib/platformApi'
 import './review-editor.css'
 import { composeReviewText, latestSettledWeek } from '../../../shared/money'
@@ -13,6 +19,7 @@ import { useAppStore } from '../state/appStore'
 type ReviewView = 'compose' | 'records'
 
 export default function ReviewPage(): JSX.Element {
+  const theme = useThemeStore((s) => s.resolved)
   const data = useAppStore((s) => s.data)
   const reviewEdit = useAppStore((s) => s.reviewEdit)
   const setReviewEdit = useAppStore((s) => s.setReviewEdit)
@@ -151,19 +158,19 @@ export default function ReviewPage(): JSX.Element {
           <SegmentedSlider
             label="计划完成度"
             value={reviewEdit.completion}
-            colors={[...REVIEW_RED_GREEN]}
+            colors={[...(theme === 'light' ? REVIEW_RED_GREEN_LIGHT : REVIEW_RED_GREEN)]}
             onChange={(n) => setReviewEdit({ completion: n })}
           />
           <SegmentedSlider
             label="计划完成质量"
             value={reviewEdit.quality}
-            colors={[...REVIEW_RED_GREEN]}
+            colors={[...(theme === 'light' ? REVIEW_RED_GREEN_LIGHT : REVIEW_RED_GREEN)]}
             onChange={(n) => setReviewEdit({ quality: n })}
           />
           <SegmentedSlider
             label="压力指数"
             value={reviewEdit.stress}
-            colors={[...REVIEW_GREEN_RED]}
+            colors={[...(theme === 'light' ? REVIEW_GREEN_RED_LIGHT : REVIEW_GREEN_RED)]}
             onChange={(n) => setReviewEdit({ stress: n })}
           />
         </div>

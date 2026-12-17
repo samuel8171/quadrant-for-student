@@ -1,10 +1,12 @@
 .weekly-shell {
   --planner-inset: 32px;
   --planner-gap: 12px;
-  --planner-card-floor: rgb(20 25 34 / .56);
+  --planner-card-floor: rgb(20 25 34 / clamp(0.06, calc(0.56 * var(--glass-opacity-scale, 1)), 0.94));
 }
 
-html[data-desktop-wallpaper] .weekly-shell { --planner-card-floor: rgb(16 22 32 / .78); }
+html[data-desktop-wallpaper] .weekly-shell {
+  --planner-card-floor: rgb(16 22 32 / clamp(0.10, calc(0.78 * var(--glass-opacity-scale, 1)), 0.96));
+}
 
 .planner-header,
 .planner-card {

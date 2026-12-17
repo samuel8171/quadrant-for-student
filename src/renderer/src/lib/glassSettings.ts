@@ -43,6 +43,12 @@ export interface GlassSettings {
   cornerRadius: number
   /** 引擎覆盖，用于在桌面浏览器里预览 iOS 降级效果 */
   forceEngine: 'auto' | GlassEngine
+  /** 全局面板透明度（0%=最实色，50%=各主题默认，100%=极致通透；作用于全部面板与玻璃浮层） */
+  panelTransparency: number
+  /** 全局页面面板磨砂度（0%=近乎无磨砂的纯透玻璃，60%=默认，100%=强柔焦磨砂） */
+  panelFrost: number
+  /** 全局玻璃高光边缘强度（0%=极简无高光，55%=默认，100%=强液态高光描边） */
+  panelSpecular: number
 }
 
 export const GLASS_DEFAULTS: GlassSettings = {
@@ -53,8 +59,13 @@ export const GLASS_DEFAULTS: GlassSettings = {
   aberrationIntensity: 3,
   elasticity: 0.1,
   cornerRadius: 32,
-  forceEngine: 'auto'
+  forceEngine: 'auto',
+  panelTransparency: 50,
+  panelFrost: 60,
+  panelSpecular: 55
 }
+
+export type GlobalGlassSliderKey = 'panelTransparency' | 'panelFrost' | 'panelSpecular'
 
 export interface GlassSlider {
   key: keyof Pick<
@@ -65,6 +76,7 @@ export interface GlassSlider {
     | 'aberrationIntensity'
     | 'elasticity'
     | 'cornerRadius'
+    | GlobalGlassSliderKey
   >
   label: string
   min: number
@@ -77,6 +89,36 @@ export interface GlassSlider {
   /** 是否只有 Chromium 引擎会响应（降级引擎下置灰并标注） */
   chromiumOnly?: boolean
 }
+
+export const GLOBAL_GLASS_SLIDERS: (GlassSlider & { key: GlobalGlassSliderKey })[] = [
+  {
+    key: 'panelTransparency',
+    label: '全局透明度',
+    min: 0,
+    max: 100,
+    step: 1,
+    suffix: '%',
+    hint: '统一调节全部页面卡片、侧栏、底栏与液态玻璃浮层的通透程度。50% 为主题默认，越大越透明。'
+  },
+  {
+    key: 'panelFrost',
+    label: '全局磨砂度',
+    min: 0,
+    max: 100,
+    step: 1,
+    suffix: '%',
+    hint: '调节全局页面面板的背景虚化强度。调低可减少磨砂雾感、突出液态玻璃通透度。'
+  },
+  {
+    key: 'panelSpecular',
+    label: '高光边缘',
+    min: 0,
+    max: 100,
+    step: 1,
+    suffix: '%',
+    hint: '调节面板边缘的镜面高光与液态玻璃立体光泽强度。'
+  }
+]
 
 export const GLASS_SLIDERS: GlassSlider[] = [
   {
@@ -172,6 +214,31 @@ export function effectiveBlurPx(blurAmount: number): number {
   return 4 + blurAmount * 32
 }
 
+/**
+ * 全局透明度（0~100%）→ 面板与浮层底色不透明度乘数。
+ * 50% 恒为 1.0（保留各主题标定好的默认观感）；
+ * 0% 拉升到 1.85（接近实色），100% 降到 0.12（极致清透，仍保留极淡玻璃质感）。
+ */
+export function glassOpacityScale(panelTransparency: number): number {
+  const t = Math.min(100, Math.max(0, panelTransparency)) / 100
+  const raw = t <= 0.5 ? 1 + (0.5 - t) * 1.7 : 1 - (t - 0.5) * 1.76
+  return Math.round(raw * 1000) / 1000
+}
+
+/** 全局磨砂度（0~100%）→ 页面玻璃模糊半径乘数（60% 为默认 1.0，0% 为 0.08 极清透，100% 为 1.65）。 */
+export function glassFrostScale(panelFrost: number): number {
+  const f = Math.min(100, Math.max(0, panelFrost)) / 100
+  const raw = f <= 0.6 ? 0.08 + (f / 0.6) * 0.92 : 1 + ((f - 0.6) / 0.4) * 0.65
+  return Math.round(raw * 1000) / 1000
+}
+
+/** 全局高光边缘（0~100%）→ 镜面边与内高光不透明度乘数（55% 为默认 1.0，0% 为 0，100% 为 1.85）。 */
+export function glassSpecularScale(panelSpecular: number): number {
+  const sp = Math.min(100, Math.max(0, panelSpecular)) / 100
+  const raw = sp <= 0.55 ? sp / 0.55 : 1 + ((sp - 0.55) / 0.45) * 0.85
+  return Math.round(raw * 1000) / 1000
+}
+
 const STORE_KEY = 'quadrant-glass-v1'
 
 function read(): GlassSettings {
@@ -197,7 +264,7 @@ export function sanitize(input: Partial<GlassSettings>): GlassSettings {
   const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v))
 
   out.mode = GLASS_MODES.some((m) => m.value === input.mode) ? (input.mode as RefractionMode) : 'standard'
-  for (const s of GLASS_SLIDERS) {
+  for (const s of [...GLASS_SLIDERS, ...GLOBAL_GLASS_SLIDERS]) {
     out[s.key] = clamp(num(input[s.key], GLASS_DEFAULTS[s.key]), s.min, s.max)
   }
   out.forceEngine =
@@ -217,10 +284,19 @@ export function sanitize(input: Partial<GlassSettings>): GlassSettings {
  */
 export function syncGlassCssVars(s: GlassSettings): void {
   if (typeof document === 'undefined') return
-  const style = document.documentElement.style
+  const root = document.documentElement
+  const style = root.style
   style.setProperty('--gs-radius', `${s.cornerRadius}px`)
   style.setProperty('--gs-blur', `${effectiveBlurPx(s.blurAmount)}px`)
   style.setProperty('--gs-sat', `${s.saturation}%`)
+  style.setProperty('--glass-opacity-scale', String(glassOpacityScale(s.panelTransparency)))
+  style.setProperty('--glass-frost-scale', String(glassFrostScale(s.panelFrost)))
+  style.setProperty('--glass-specular-scale', String(glassSpecularScale(s.panelSpecular)))
+  const customized =
+    s.panelTransparency !== GLASS_DEFAULTS.panelTransparency ||
+    s.panelFrost !== GLASS_DEFAULTS.panelFrost ||
+    s.panelSpecular !== GLASS_DEFAULTS.panelSpecular
+  root.toggleAttribute('data-glass-custom-opacity', customized)
 }
 
 interface GlassStore extends GlassSettings {
@@ -247,7 +323,10 @@ const pick = (s: GlassSettings): GlassSettings => ({
   aberrationIntensity: s.aberrationIntensity,
   elasticity: s.elasticity,
   cornerRadius: s.cornerRadius,
-  forceEngine: s.forceEngine
+  forceEngine: s.forceEngine,
+  panelTransparency: s.panelTransparency,
+  panelFrost: s.panelFrost,
+  panelSpecular: s.panelSpecular
 })
 
 export const useGlassStore = create<GlassStore>((set, get) => {

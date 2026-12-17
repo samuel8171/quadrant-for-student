@@ -30,8 +30,8 @@ interface State {
   error: Error | null
 }
 
-/** 与主题同一套深色基调，但写成内联常量：这份界面必须在 CSS 失效时也能看 */
-const S = {
+/** 与主题同一套深/浅基调，但写成内联常量：这份界面必须在 CSS 失效时也能看 */
+const S_DARK = {
   wrap: {
     position: 'fixed',
     inset: 0,
@@ -89,6 +89,23 @@ const S = {
   }
 } as const
 
+const S_LIGHT = {
+  ...S_DARK,
+  wrap: { ...S_DARK.wrap, background: '#f5f3ef', color: '#1c1f24' },
+  card: { ...S_DARK.card, border: '1px solid #ddd8ce', background: '#ffffff' },
+  p: { ...S_DARK.p, color: '#5a616d' },
+  pre: { ...S_DARK.pre, background: '#f6f1ee', color: '#b4232c' },
+  btn: { ...S_DARK.btn, border: '1px solid #d5cfc4', background: '#f3f0ea', color: '#1c1f24' },
+  btnPrimary: { ...S_DARK.btnPrimary, border: '1px solid #2272d8', background: '#2272d8', color: '#ffffff' }
+} as const
+
+function isLightFallback(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme) {
+    return document.documentElement.dataset.theme === 'light'
+  }
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches
+}
+
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
 
@@ -120,6 +137,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state
     if (!error) return this.props.children
+    const S = isLightFallback() ? S_LIGHT : S_DARK
 
     return (
       <div style={S.wrap}>

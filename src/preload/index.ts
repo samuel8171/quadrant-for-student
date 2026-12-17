@@ -34,7 +34,8 @@ if (process.platform === 'win32') {
       const onState = (_event: IpcRendererEvent, maximized: boolean): void => listener(maximized)
       ipcRenderer.on('window:maximized', onState)
       return () => ipcRenderer.removeListener('window:maximized', onState)
-    }
+    },
+    setTheme: (mode, background) => ipcRenderer.send('window:theme', mode, background)
   }
   contextBridge.exposeInMainWorld('quadrantWindow', windowControls)
 }

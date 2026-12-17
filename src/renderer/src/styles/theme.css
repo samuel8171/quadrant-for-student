@@ -475,6 +475,7 @@ body {
   font-size: 14px;
   overflow-wrap: anywhere;
   word-break: break-word;
+  cursor: text;
 }
 
 .goal-progress {

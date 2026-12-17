@@ -65,18 +65,9 @@
   position: relative;
   min-width: 0;
   color: var(--text);
-  background: color-mix(in srgb, var(--card) 28%, transparent);
-  border: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
   border-radius: var(--mine-card-radius);
-}
-
-.mine-page :is(.money-widget, .mine-utility-card) > :not(.mine-card-glass) { position: relative; }
-
-.mine-card-glass {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
 }
 
 .mine-page .money-widget {

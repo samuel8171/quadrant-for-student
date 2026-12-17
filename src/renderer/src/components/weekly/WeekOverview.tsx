@@ -120,7 +120,7 @@ export default function WeekOverview({
                   className="week-col-body"
                   style={{
                     height: 17 * hourPx,
-                    backgroundImage: `repeating-linear-gradient(to bottom, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent ${hourPx}px)`
+                    backgroundImage: `repeating-linear-gradient(to bottom, var(--grid-line, rgba(255,255,255,0.06)) 0px, var(--grid-line, rgba(255,255,255,0.06)) 1px, transparent 1px, transparent ${hourPx}px)`
                   }}
                 >
                   {courses.filter((course) => course.date === key).map((course) => (

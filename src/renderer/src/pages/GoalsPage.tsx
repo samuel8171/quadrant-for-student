@@ -267,7 +267,16 @@ function GoalColumn({
                 }}
               />
             ) : (
-              <span className="goal-title">{goal.title}</span>
+              <span
+                className="goal-title"
+                title="双击修改名称"
+                onDoubleClick={() => {
+                  setEditingId(goal.id)
+                  setEditingText(goal.title)
+                }}
+              >
+                {goal.title}
+              </span>
             )}
             {goal.type === 'long' && goal.subtasks.length > 0 && (
               <span className="goal-progress">
@@ -287,16 +296,6 @@ function GoalColumn({
             <span className="goal-actions">
               <button className="icon-btn" title="详细信息" onClick={() => setDetailId(goal.id)}>
                 <Info size={15} />
-              </button>
-              <button
-                className="icon-btn"
-                title="编辑"
-                onClick={() => {
-                  setEditingId(goal.id)
-                  setEditingText(goal.title)
-                }}
-              >
-                <Pencil size={15} />
               </button>
               <button
                 className="icon-btn danger"
@@ -790,17 +789,6 @@ function GroupCard({
             >
               {title}
             </h3>
-            <button
-              className="icon-btn group-rename-btn"
-              title="重命名分组"
-              aria-label="重命名分组"
-              onClick={() => {
-                setName(title)
-                setRenaming(true)
-              }}
-            >
-              <Pencil size={15} />
-            </button>
             {canDelete && (
               <button
                 className="icon-btn danger group-delete-btn"
@@ -843,14 +831,17 @@ function GroupCard({
                   }}
                 />
               ) : (
-                <span className="goal-title">{subtask.title}</span>
+                <span
+                  className="goal-title"
+                  title="双击修改名称"
+                  onDoubleClick={() => onStartEdit(subtask)}
+                >
+                  {subtask.title}
+                </span>
               )}
               <span className="goal-actions">
                 <button className="icon-btn" title="详细信息" onClick={() => onDetail(subtask)}>
                   <Info size={15} />
-                </button>
-                <button className="icon-btn" title="编辑" onClick={() => onStartEdit(subtask)}>
-                  <Pencil size={15} />
                 </button>
                 <button className="icon-btn danger" title="删除" onClick={() => onDelete(subtask)}>
                   <Trash2 size={15} />

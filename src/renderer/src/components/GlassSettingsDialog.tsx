@@ -5,8 +5,20 @@ import { useModalClosing } from '../hooks/useModalClosing'
 import { isDesktopRuntime } from '../lib/platformApi'
 import { isAndroidRuntime } from '../lib/androidRuntime'
 import { MOBILE_BREAKPOINT } from '../lib/responsiveLayout'
-import { GLASS_MODES, GLASS_SLIDERS, effectiveBlurPx, useGlassStore, type GlassSettings } from '../lib/glassSettings'
+import {
+  GLASS_DEFAULTS,
+  GLASS_MODES,
+  GLASS_SLIDERS,
+  GLOBAL_GLASS_SLIDERS,
+  effectiveBlurPx,
+  glassFrostScale,
+  glassOpacityScale,
+  glassSpecularScale,
+  useGlassStore,
+  type GlassSettings
+} from '../lib/glassSettings'
 import DesktopWallpaperPicker from './DesktopWallpaperPicker'
+import ThemeSettingsPanel from './ThemeSettingsPanel'
 import { NotificationSettings, About } from './DeviceSettings'
 import GlassModal from './glass/GlassModal'
 import GlassSurface from './glass/GlassSurface'
@@ -30,6 +42,78 @@ function movePreview(event: PointerEvent<HTMLDivElement>): void {
 function centerPreview(event: PointerEvent<HTMLDivElement>): void {
   event.currentTarget.style.removeProperty('--gs-preview-x')
   event.currentTarget.style.removeProperty('--gs-preview-y')
+}
+
+function GlobalGlassControls(): JSX.Element {
+  const settings = useGlassStore()
+  const [draft, setDraft] = useState<Partial<GlassSettings>>({})
+  const values = { ...settings, ...draft }
+  const opacityScale = glassOpacityScale(values.panelTransparency)
+  const frostScale = glassFrostScale(values.panelFrost)
+  const specularScale = glassSpecularScale(values.panelSpecular)
+
+  return <>
+    <div
+      className="glass-preview global-glass-preview"
+      role="img"
+      aria-label="全局玻璃透明度实时预览"
+      style={{
+        '--glass-opacity-scale': String(opacityScale),
+        '--glass-frost-scale': String(frostScale),
+        '--glass-specular-scale': String(specularScale),
+        '--gs-blur': `${effectiveBlurPx(values.blurAmount)}px`,
+        '--gs-sat': `${values.saturation}%`
+      } as CSSProperties}
+    >
+      <div className="global-glass-sample-card">
+        <strong>页面卡片</strong>
+        <span>目标 · 周计划 · 仪表盘</span>
+      </div>
+      <div className="global-glass-sample-float">
+        <GlassSurface
+          preview={draft}
+          center={{ top: '50%', left: '50%' }}
+          contentWidth="96px"
+          padding="10px 10px"
+          cornerRadius={Math.min(values.cornerRadius, 22)}
+          layerClassName="gs-layer--preview"
+        >
+          <span className="glass-preview-chip">液态浮层</span>
+        </GlassSurface>
+      </div>
+    </div>
+    <div className="settings-fields settings-scroll">
+      <p className="global-glass-note">
+        统一作用于所有页面面板、侧栏、底栏与液态玻璃浮层（无论是否使用液态玻璃组件）。
+      </p>
+      {GLOBAL_GLASS_SLIDERS.map(({ key, label, min, max, step, suffix, hint }) => {
+        const format = (n: number): string => `${n}${suffix}`
+        return <div className="settings-slider" key={key}>
+          <div>{label}<span>{format(values[key])}</span></div>
+          <ValueSlider
+            label={label}
+            value={values[key]}
+            min={min}
+            max={max}
+            step={step}
+            format={format}
+            onChange={(n) => setDraft(n === settings[key] ? {} : { [key]: n })}
+            onCommit={(n) => { setDraft({}); settings.set({ [key]: n }) }}
+          />
+          <p className="settings-slider-hint">{hint}</p>
+        </div>
+      })}
+      <button
+        type="button"
+        className="settings-reset"
+        onClick={() => settings.set({
+          panelTransparency: GLASS_DEFAULTS.panelTransparency,
+          panelFrost: GLASS_DEFAULTS.panelFrost,
+          panelSpecular: GLASS_DEFAULTS.panelSpecular
+        })}
+      >恢复默认</button>
+    </div>
+  </>
 }
 
 function GlassControls({ remember, from }: {
@@ -95,7 +179,8 @@ function GlassControls({ remember, from }: {
 export default function GlassSettingsDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const { closing, close, reopen, finish } = useModalClosing(onClose)
   const [section, setSection] = useState<Section | null>(null)
-  const [glass, setGlass] = useState(false)
+  const [tab, setTab] = useState<'theme' | 'background' | 'glass'>('theme')
+  const [glassSubTab, setGlassSubTab] = useState<'global' | 'liquid'>('global')
   const web = !isAndroidRuntime() && !isDesktopRuntime()
   const mobile = `(max-width: ${MOBILE_BREAKPOINT}px)`
   const [narrow, setNarrow] = useState(() => matchMedia(mobile).matches)
@@ -149,10 +234,21 @@ export default function GlassSettingsDialog({ onClose }: { onClose: () => void }
           role="region" aria-label={sections.find(item => item.id === active)?.label}>
           {active === 'display' && <>
             <div className="settings-segments settings-tabs">
-              <button type="button" aria-pressed={!glass} onClick={() => setGlass(false)}>背景</button>
-              <button type="button" aria-pressed={glass} onClick={() => setGlass(true)}>液态玻璃</button>
+              <button type="button" aria-pressed={tab === 'theme'} onClick={() => setTab('theme')}>主题</button>
+              <button type="button" aria-pressed={tab === 'background'} onClick={() => setTab('background')}>背景</button>
+              <button type="button" aria-pressed={tab === 'glass'} onClick={() => setTab('glass')}>液态玻璃</button>
             </div>
-            {glass ? <GlassControls remember={remember} from={restore.current?.from} /> : <DesktopWallpaperPicker />}
+            {tab === 'theme' && <ThemeSettingsPanel />}
+            {tab === 'background' && <DesktopWallpaperPicker />}
+            {tab === 'glass' && <>
+              <div className="settings-segments settings-subtabs" role="group" aria-label="玻璃设置子页">
+                <button type="button" aria-pressed={glassSubTab === 'global'} onClick={() => setGlassSubTab('global')}>全局透明度</button>
+                <button type="button" aria-pressed={glassSubTab === 'liquid'} onClick={() => setGlassSubTab('liquid')}>液态玻璃参数</button>
+              </div>
+              {glassSubTab === 'global'
+                ? <GlobalGlassControls />
+                : <GlassControls remember={remember} from={restore.current?.from} />}
+            </>}
           </>}
           {active === 'notifications' && <NotificationSettings />}
           {active === 'about' && <About />}

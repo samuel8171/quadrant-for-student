@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import path from 'node:path'
 import type { AppData, ReviewExport } from '../shared/types'
 import { flushPendingWrites, loadData, loadSnapshot, saveData } from './dataStore'
@@ -66,6 +66,12 @@ app.whenReady().then(() => {
           window.close()
           break
       }
+    })
+    ipcMain.on('window:theme', (event, mode: unknown, background: unknown) => {
+      const window = windowForControls(event)
+      if (!window || (mode !== 'system' && mode !== 'light' && mode !== 'dark')) return
+      nativeTheme.themeSource = mode
+      if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) window.setBackgroundColor(background)
     })
   }
   ipcMain.handle('data:snapshot', () => loadSnapshot())

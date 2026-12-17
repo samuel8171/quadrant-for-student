@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { WeekEvent } from '../../../../shared/types'
 import { withAlpha } from '../../lib/color'
 import { QUADRANT_META } from '../../lib/quadrantMath'
@@ -75,6 +76,7 @@ export default function EventBlock({
   return (
     <div
       data-event-id={event.id}
+      data-item-color={event.color}
       className={`day-event${compact ? ' compact' : ''}${dragOffset !== undefined ? ' dragging' : ''}${
         armed ? ' armed' : ''
       }${interactive ? '' : ' read-only'}${overview ? ' overview' : ''}`}
@@ -84,8 +86,9 @@ export default function EventBlock({
         transform: dragOffset === undefined ? undefined : `translateY(${dragOffset}px)`,
         backgroundColor: withAlpha(event.color, overview ? 0.3 : 0.18),
         borderColor: withAlpha(event.color, 0.55),
-        boxShadow: `inset 3px 0 0 0 ${event.color}`
-      }}
+        boxShadow: `inset 3px 0 0 0 ${event.color}`,
+        '--item-color': event.color
+      } as CSSProperties}
       title={interactive ? undefined : `${event.title} ${minutesToLabel(event.startMin)}-${minutesToLabel(event.endMin)}`}
       onDoubleClick={(e) => {
         if (!interactive) return

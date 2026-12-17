@@ -15,6 +15,7 @@ import Sidebar from '../src/components/Sidebar'
 import DockGlass from '../src/components/glass/DockGlass'
 import { installGlassTriggerCapture } from '../src/components/glass/glassTrigger'
 import { startGlassScrollbars } from '../src/lib/glassScrollbars'
+import { sanitizeTheme, useThemeStore } from '../src/lib/themeSettings'
 import GoalsPage from '../src/pages/GoalsPage'
 import MinePage from '../src/pages/MinePage'
 import QuadrantPage from '../src/pages/QuadrantPage'
@@ -23,6 +24,7 @@ import WeeklyPage from '../src/pages/WeeklyPage'
 import { useAppStore, type Page } from '../src/state/appStore'
 import { DEFAULT_MONEY_CONFIG } from '../../shared/money'
 import '../src/styles/theme.css'
+import '../src/styles/theme-light.css'
 
 startGlassScrollbars()
 const stopGlassTriggerCapture = installGlassTriggerCapture()
@@ -32,6 +34,30 @@ const params = new URLSearchParams(location.search)
 const pageName = (params.get('page') ?? 'quadrant') as Page
 const withSidebar = params.get('sidebar') === '1'
 const strict = params.get('strict') !== '0'
+
+/*
+ * `theme=light[&style=blend|paper|frost]`：浅色主题取证。不带参数时保持深色，
+ * 既有探针（多数在默认 colorScheme=light 的无头浏览器里跑）读数不受影响。
+ * `glass=1`：模拟网页端的整页玻璃（data-web-glass + data-page-glass）。
+ */
+const probeTheme = params.get('theme')
+if (probeTheme === 'light' || probeTheme === 'dark') {
+  const { lightStyle } = sanitizeTheme({ lightStyle: params.get('style') as never })
+  useThemeStore.setState({ mode: probeTheme, resolved: probeTheme, lightStyle })
+  document.documentElement.dataset.theme = probeTheme
+  document.documentElement.dataset.lightStyle = lightStyle
+  document.documentElement.style.colorScheme = probeTheme
+} else {
+  // 未显式指定 theme 时强制保持深色，不让本机系统偏好污染既有深色探针读数。
+  useThemeStore.setState({ mode: 'dark', resolved: 'dark' })
+  document.documentElement.dataset.theme = 'dark'
+  document.documentElement.style.colorScheme = 'dark'
+}
+if (params.get('glass') === '1') {
+  document.documentElement.setAttribute('data-web-glass', '')
+  document.documentElement.setAttribute('data-page-glass', '')
+  void import('../src/styles/page-glass.css')
+}
 
 /*
  * 把 `DEFAULT_MONEY_CONFIG` 暴露到 window 上，供探针**播种合法载荷**用。

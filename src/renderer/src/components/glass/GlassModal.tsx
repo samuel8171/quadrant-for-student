@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom'
 import { animate, AnimatePresence, LayoutGroup, motion, useIsPresent, useMotionValue, usePresence, useReducedMotion } from 'motion/react'
 import { useGlassStore } from '../../lib/glassSettings'
+import { useThemeStore } from '../../lib/themeSettings'
 import { GLASS_MODAL_SPRING } from '../../lib/motion'
 import GlassSurface from './GlassSurface'
 import { readGlassTrigger, releaseGlassTrigger, type GlassTrigger } from './glassTrigger'
@@ -38,10 +39,15 @@ function ModalFrame({ children, onMaskClick, className = '', contentWidth, paddi
   const pressedMask = useRef(false)
   const radius = useGlassStore((state) => state.cornerRadius)
   const engine = useGlassStore((state) => state.engine)
+  const panelTransparency = useGlassStore((state) => state.panelTransparency)
   const tintVariable = engine === 'chromium' ? '--gs-tint' : '--gs-tint-opaque'
+  // 染色取自当前主题与全局透明度变量；在设置弹窗里切换主题或调节透明度时必须重读。
+  const theme = useThemeStore((state) => state.resolved)
+  const lightStyle = useThemeStore((state) => state.lightStyle)
   const tint = useMemo(
     () => getComputedStyle(document.documentElement).getPropertyValue(tintVariable).trim(),
-    [tintVariable]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tintVariable, theme, lightStyle, panelTransparency]
   )
   const glassTint = useMotionValue(reduced ? tint : trigger.color ?? tint)
 

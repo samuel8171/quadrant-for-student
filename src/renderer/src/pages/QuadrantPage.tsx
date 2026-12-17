@@ -48,6 +48,7 @@ import {
 import { useCanvasGestures, type GestureContext } from '../hooks/useCanvasGestures'
 import { useQuadrantViewMode, type QuadrantViewMode } from '../hooks/useQuadrantViewMode'
 import { hasClipboardEvent, useAppStore } from '../state/appStore'
+import { useThemeStore } from '../lib/themeSettings'
 
 const CANVAS_COLORS = {
   '--quadrant-one': QUADRANT_META[1].color,
@@ -61,6 +62,28 @@ const LIST_COLORS = {
   '--quadrant-two': '#E7C875',
   '--quadrant-three': '#67CABE',
   '--quadrant-four': '#ADA0F5'
+} as CSSProperties
+
+/** 浅色主题四象限配色：保留原色相语义，压低刺眼饱和度并提高在浅底上的对比度 */
+const LIGHT_QUADRANT_HEX: Record<Quadrant, string> = {
+  1: '#D45D18',
+  2: '#B87D0A',
+  3: '#0E7C7B',
+  4: '#5B4EB8'
+}
+
+const LIGHT_CANVAS_COLORS = {
+  '--quadrant-one': LIGHT_QUADRANT_HEX[1],
+  '--quadrant-two': LIGHT_QUADRANT_HEX[2],
+  '--quadrant-three': LIGHT_QUADRANT_HEX[3],
+  '--quadrant-four': LIGHT_QUADRANT_HEX[4]
+} as CSSProperties
+
+const LIGHT_LIST_COLORS = {
+  '--quadrant-one': '#C85614',
+  '--quadrant-two': '#A66F08',
+  '--quadrant-three': '#0B706F',
+  '--quadrant-four': '#5244AD'
 } as CSSProperties
 
 const INNER_CORNER_RADIUS = 12
@@ -206,6 +229,8 @@ function readCamera(): Camera {
 }
 
 export default function QuadrantPage(): JSX.Element {
+  const theme = useThemeStore((s) => s.resolved)
+  const lightStyle = useThemeStore((s) => s.lightStyle)
   const events = useAppStore((s) => s.data.events)
   const commitments = useAppStore((s) => s.data.commitments)
   const quadrantCardToOpen = useAppStore((s) => s.quadrantCardToOpen)
@@ -556,8 +581,11 @@ export default function QuadrantPage(): JSX.Element {
     const bottom = worldToScreenY(drawingBounds.minY, view)
     const gap = Math.min(AXIS_GAP_PX * view.zoom, AXIS_GAP_PX)
     ctx.lineWidth = 1.5
+    const light = theme === 'light'
+    const liquid = light && lightStyle === 'liquid'
     for (const q of QUADRANT_ORDER) {
-      const { color, corner } = QUADRANT_META[q]
+      const { color: darkColor, corner } = QUADRANT_META[q]
+      const color = light ? LIGHT_QUADRANT_HEX[q] : darkColor
       const west = corner.endsWith('left')
       const north = corner.startsWith('top')
       const x0 = Math.max(0, west ? left : view.panX + gap)
@@ -568,16 +596,16 @@ export default function QuadrantPage(): JSX.Element {
       const innerCornerVisible = (west ? x1 < size.width : x0 > 0) && (north ? y1 < size.height : y0 > 0)
       ctx.beginPath()
       ctx.roundRect(x0, y0, x1 - x0, y1 - y0, innerCornerVisible ? CANVAS_RADII[q] : 0)
-      ctx.fillStyle = color + '2B'
+      ctx.fillStyle = color + (liquid ? '29' : light ? '1C' : '2B')
       ctx.fill()
-      ctx.strokeStyle = color + 'E6'
+      ctx.strokeStyle = color + (liquid ? 'BF' : light ? '73' : 'E6')
       ctx.stroke()
     }
 
     const { panX, panY } = view
     const east = Math.min(right, size.width)
     const north = Math.max(top, 0)
-    ctx.strokeStyle = '#555555'
+    ctx.strokeStyle = liquid ? '#55647a' : light ? '#9c968b' : '#555555'
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(left, panY)
@@ -597,7 +625,7 @@ export default function QuadrantPage(): JSX.Element {
     ctx.lineTo(panX + 4, north + 8)
     ctx.closePath()
     ctx.fill()
-  }, [view, size, bounds, dragPreview])
+  }, [view, size, bounds, dragPreview, theme, lightStyle])
 
   useEffect(() => {
     draw()
@@ -1412,8 +1440,12 @@ export default function QuadrantPage(): JSX.Element {
     showView(mode, true)
   }
 
+  const quadrantPalette = theme === 'light'
+    ? (viewMode === 'canvas' ? LIGHT_CANVAS_COLORS : LIGHT_LIST_COLORS)
+    : (viewMode === 'canvas' ? CANVAS_COLORS : LIST_COLORS)
+
   return (
-    <div ref={pageRef} className="quadrant-page" style={viewMode === 'canvas' ? CANVAS_COLORS : LIST_COLORS}>
+    <div ref={pageRef} className="quadrant-page" style={quadrantPalette}>
       <header className="page-header quadrant-header">
         <h1>四象限</h1>
         <div className="quadrant-toolbar" aria-label="画布工具">
@@ -1423,13 +1455,13 @@ export default function QuadrantPage(): JSX.Element {
             <button type="button" aria-pressed={viewMode === 'list'} onClick={() => switchView('list')}>列表</button>
           </div>
           <div className="quadrant-toolbar-actions" data-view={viewMode}>
-            <button ref={addButtonRef} type="button" className="quadrant-tool-primary" onClick={openCreate}>＋ 添加</button>
-            <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
-              aria-pressed={isOverview} onClick={fitAll}>全览</button>
             {hasPreviousView && (
               <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
                 onClick={returnToPreviousView}>返回刚才位置</button>
             )}
+            <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
+              aria-pressed={isOverview} onClick={fitAll}>全览</button>
+            <button ref={addButtonRef} type="button" className="quadrant-tool-primary" onClick={openCreate}>＋ 添加</button>
           </div>
         </div>
       </header>

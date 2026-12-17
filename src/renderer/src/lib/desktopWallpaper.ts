@@ -32,7 +32,10 @@ export const BACKGROUNDS: Wallpaper[] = [
   { id: '', name: '默认', image: '' },
   { id: 'dawn', name: '晨曦', image: 'radial-gradient(ellipse at 28% 80%, #ffbc91, #885082 58%, #252441)' },
   { id: 'ocean', name: '潮汐', image: 'radial-gradient(ellipse at 72% 5%, #6bd7c1, #19739b 55%, #082738)' },
-  { id: 'night', name: '暮色', image: 'radial-gradient(ellipse at 20% 10%, #5657b9, #331c51 60%, #0c132b)' }
+  { id: 'night', name: '暮色', image: 'radial-gradient(ellipse at 20% 10%, #5657b9, #331c51 60%, #0c132b)' },
+  { id: 'cloud', name: '晴云', image: 'radial-gradient(ellipse at 18% 15%, #c5e0ff, #e8eefb 52%, #f7f2ec)' },
+  { id: 'apricot', name: '晨杏', image: 'radial-gradient(ellipse at 82% 20%, #ffd8bc, #f4e2dc 52%, #eef1f7)' },
+  { id: 'mist', name: '青岚', image: 'radial-gradient(ellipse at 25% 82%, #bcebe2, #d8eaf6 56%, #f2f4f8)' }
 ].map(item => ({ ...item, width: 1920, height: 1080 }))
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -162,7 +165,7 @@ function wallpaperTexture(bitmap: ImageBitmap, maxEdge: number, blur: number): s
   canvas.height = Math.max(1, Math.round(bitmap.height * ratio))
   const context = canvas.getContext('2d', { alpha: false })
   if (!context) throw new Error('图片无法处理，请重试。')
-  context.fillStyle = '#0f1115'
+  context.fillStyle = document.documentElement.dataset.theme === 'light' ? '#f5f3ef' : '#0f1115'
   context.fillRect(0, 0, canvas.width, canvas.height)
   if (blur) context.filter = `blur(${blur}px)`
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)

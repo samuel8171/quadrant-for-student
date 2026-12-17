@@ -1,11 +1,8 @@
 :root {
-  --page-glass-background: linear-gradient(140deg, rgb(190 214 248 / .08), transparent 65%),
-    rgb(20 25 34 / .50);
-  --page-glass-filter: blur(calc(var(--gs-blur, 16.8px) * .6)) saturate(var(--gs-sat, 140%));
-}
-
-.page-glass-material {
-  background: var(--page-glass-background);
+  --page-glass-background:
+    linear-gradient(140deg, rgb(190 214 248 / clamp(0, calc(0.08 * var(--glass-specular-scale, 1)), 0.32)), transparent 65%),
+    rgb(20 25 34 / clamp(0.06, calc(0.50 * var(--glass-opacity-scale, 1)), 0.94));
+  --page-glass-filter: blur(calc(var(--gs-blur, 16.8px) * .6 * var(--glass-frost-scale, 1))) saturate(var(--gs-sat, 140%));
 }
 
 html[data-desktop-wallpaper] {
@@ -14,37 +11,6 @@ html[data-desktop-wallpaper] {
 
 html[data-desktop-wallpaper] body {
   background: var(--wallpaper-shade), var(--desktop-wallpaper) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat, var(--bg);
-}
-
-/* Static dashboard cards and the stationary desktop sidebar share the pre-frosted wallpaper texture on desktop. */
-html[data-desktop-wallpaper-frosted]:not([data-web-glass]) .page-glass-material {
-  background:
-    linear-gradient(140deg, rgb(202 223 253 / .10), rgb(16 23 33 / .50)),
-    var(--wallpaper-shade) center / cover fixed,
-    var(--desktop-wallpaper-frosted) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat fixed;
-}
-
-@media (min-width: 768px) {
-  html[data-desktop-wallpaper-frosted] .sidebar {
-    background:
-      linear-gradient(140deg, rgb(202 223 253 / .08), rgb(14 19 28 / .58)),
-      var(--wallpaper-shade) center / cover fixed,
-      var(--desktop-wallpaper-frosted) var(--wallpaper-position, center) / var(--wallpaper-size, cover) no-repeat fixed;
-    border: 0;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-html[data-web-glass] .page-glass-material,
-html[data-desktop-wallpaper]:not([data-desktop-wallpaper-frosted]) .page-glass-material {
-  background: var(--page-glass-background);
-  -webkit-backdrop-filter: var(--page-glass-filter);
-  backdrop-filter: var(--page-glass-filter);
-}
-
-html[data-page-glass] .mine-page :is(.money-widget, .mine-utility-card) {
-  background: transparent;
 }
 
 html[data-desktop-wallpaper] .content {
@@ -125,7 +91,8 @@ html[data-page-glass] :is(.login-card, .storage-notice),
 html[data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
-  .review-sliders, .review-writing-area, .review-records, .week-ledger
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
 ) {
   background: var(--page-glass-background);
   border: 0;
@@ -134,9 +101,10 @@ html[data-page-glass] .content :is(
 }
 
 @media (min-width: 768px) {
-  html[data-page-glass]:not([data-desktop-wallpaper-frosted]) .sidebar {
-    background: linear-gradient(140deg, rgb(190 214 248 / .09), transparent 55%),
-      rgb(17 23 32 / .60);
+  html[data-page-glass] .sidebar {
+    background:
+      linear-gradient(140deg, rgb(190 214 248 / clamp(0, calc(0.09 * var(--glass-specular-scale, 1)), 0.32)), transparent 55%),
+      rgb(17 23 32 / clamp(0.08, calc(0.60 * var(--glass-opacity-scale, 1)), 0.95));
     border: 0;
     -webkit-backdrop-filter: var(--page-glass-filter);
     backdrop-filter: var(--page-glass-filter);
@@ -168,8 +136,9 @@ html[data-page-glass] .content :is(
   .goal-card, .subtask-card, .preset-card:not(.preset-drag-ghost), .review-record-row:not(:hover),
   .review-btn.ghost, .storage-notice button
 ) {
-  background: linear-gradient(150deg, rgb(192 216 247 / .10), transparent 70%),
-    rgb(14 19 27 / .32);
+  background:
+    linear-gradient(150deg, rgb(192 216 247 / clamp(0, calc(0.10 * var(--glass-specular-scale, 1)), 0.32)), transparent 70%),
+    rgb(14 19 27 / clamp(0.05, calc(0.32 * var(--glass-opacity-scale, 1)), 0.88));
 }
 
 html[data-page-glass] .content .review-textarea {
@@ -185,5 +154,27 @@ html[data-page-glass] .content .review-textarea::placeholder {
 }
 
 html[data-page-glass] .content .quadrant-viewport {
-  background: rgb(12 14 18 / .24);
+  background: rgb(12 14 18 / clamp(0.04, calc(0.24 * var(--glass-opacity-scale, 1)), 0.85));
+}
+
+/* 当用户主动调节全局透明度/磨砂度/高光时，无壁纸的深色桌面面板也同步响应 */
+html[data-glass-custom-opacity]:not([data-theme='light']):not([data-page-glass]) .content :is(
+  .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: var(--page-glass-background);
+  border-color: rgb(255 255 255 / clamp(0.04, calc(0.12 * var(--glass-specular-scale, 1)), 0.42));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.12 * var(--glass-specular-scale, 1)), 0.45));
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+@media (min-width: 768px) {
+  html[data-glass-custom-opacity]:not([data-theme='light']):not([data-page-glass]) .sidebar {
+    background: rgb(26 29 35 / clamp(0.10, calc(0.72 * var(--glass-opacity-scale, 1)), 0.96));
+    -webkit-backdrop-filter: var(--page-glass-filter);
+    backdrop-filter: var(--page-glass-filter);
+  }
 }

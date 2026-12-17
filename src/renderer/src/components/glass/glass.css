@@ -398,18 +398,21 @@
  * 后者（tint/shadow 系列）是纯 CSS 的，改这里就是唯一改动点。
  */
 :root {
-  --gs-tint: rgba(20, 23, 29, 0.34);
-  --gs-tint-opaque: rgba(26, 29, 35, 0.62);
-  --gs-tint-strong: rgba(31, 34, 40, 0.9);
-  --gs-dock-floor: rgba(26, 29, 35, 0.5);
+  --glass-opacity-scale: 1;
+  --glass-frost-scale: 1;
+  --glass-specular-scale: 1;
+  --gs-tint: rgb(20 23 29 / clamp(0.05, calc(0.34 * var(--glass-opacity-scale, 1)), 0.92));
+  --gs-tint-opaque: rgb(26 29 35 / clamp(0.10, calc(0.62 * var(--glass-opacity-scale, 1)), 0.96));
+  --gs-tint-strong: rgb(31 34 40 / clamp(0.18, calc(0.90 * var(--glass-opacity-scale, 1)), 0.98));
+  --gs-dock-floor: rgb(26 29 35 / clamp(0.08, calc(0.50 * var(--glass-opacity-scale, 1)), 0.92));
   --gs-mask-blur: 20px;
   --gs-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.16 * var(--glass-specular-scale, 1)), 0.65)),
     inset 0 -1px 0 rgba(0, 0, 0, 0.28),
     0 12px 40px rgba(0, 0, 0, 0.42);
   --gs-shadow-strong:
     0 12px 36px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.10 * var(--glass-specular-scale, 1)), 0.55));
 }
 
 /*

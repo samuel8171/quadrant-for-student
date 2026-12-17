@@ -69,8 +69,9 @@ function presetCardStyle(color: string, duration: number, mobile: boolean): CSSP
   return {
     background: withAlpha(color, 0.12),
     borderColor: withAlpha(color, 0.45),
-    height: mobile ? undefined : Math.min(260, Math.max(56, 56 + (duration / 60) * 24))
-  }
+    height: mobile ? undefined : Math.min(260, Math.max(56, 56 + (duration / 60) * 24)),
+    '--item-color': color
+  } as CSSProperties
 }
 
 function PresetCardContent({ title, quadrant, duration, scope }: {
@@ -452,6 +453,7 @@ export default function PresetPanel({
          * 不启动原生拖拽），所以不需要再在回调里判一次。
          */
         draggable={!reorder}
+        data-item-color={preset.color}
         title={reorder ? '拖动左侧手柄调整顺序' : '拖到左侧时间轴创建事件'}
         style={presetCardStyle(preset.color, preset.durationMin, isMobile && !sortSheetOpen)}
         onDragStart={(e) => {
@@ -552,6 +554,7 @@ export default function PresetPanel({
       ref={attachListRef}
     >
       {!extraClass && commitments.map((item) => <button key={item.id} type="button" className="preset-card planner-pinned-preset"
+        data-item-color={QUADRANT_META[item.quadrant].color}
         style={presetCardStyle(QUADRANT_META[item.quadrant].color, item.durationMin ?? 30, isMobile)}
         disabled={reorder} draggable={!reorder}
         title={`点击安排「${item.title}」，也可拖入时间轴`} onClick={() => onSchedule(item)}
@@ -617,6 +620,7 @@ export default function PresetPanel({
              * 桌面侧栏里的卡片没有这套排布，不能加。
              */
             className={`preset-card reordering preset-drag-ghost${sortSheetOpen ? ' sheet' : ''}${ghost.phase === 'settling' ? ' settling' : ''}`}
+            data-item-color={ghost.preset.color}
             aria-hidden="true"
             style={{
               left: ghost.left,
@@ -625,13 +629,14 @@ export default function PresetPanel({
               height: ghost.height,
               background: withAlpha(ghost.preset.color, 0.16),
               borderColor: withAlpha(ghost.preset.color, 0.8),
+              '--item-color': ghost.preset.color,
               transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)`,
               // 跟手阶段**不许有过渡**（否则慢半拍）；只有落位阶段才补间。
               transition:
                 ghost.phase === 'settling' && !prefersReducedMotion()
                   ? `transform ${SETTLE_MS}ms ${REORDER_EASE}`
                   : 'none'
-            }}
+            } as CSSProperties}
           >
             <div className="preset-title">{ghost.preset.title}</div>
             {ghost.preset.durationMin >= 45 && (

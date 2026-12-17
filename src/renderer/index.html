@@ -42,6 +42,21 @@
     <!-- black-translucent 让内容延伸到状态栏下方，配合 viewport-fit=cover
          由 env(safe-area-inset-*) 自行避让。 -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#0f1115" />
+    <!-- 颜色主题预判：在样式表生效前打上 data-theme，浅色用户冷启动不再闪一帧深色。
+         语义与 src/lib/themeSettings.ts 一致（存储键 quadrant-theme-v1），改一处要同步另一处。 -->
+    <script>
+      (function () {
+        var s = {}
+        try { s = JSON.parse(localStorage.getItem('quadrant-theme-v1') || '{}') || {} } catch (e) {}
+        var mode = s.mode === 'light' || s.mode === 'dark' ? s.mode : 'system'
+        var light = mode === 'light' || (mode === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches)
+        var root = document.documentElement
+        root.setAttribute('data-theme', light ? 'light' : 'dark')
+        root.setAttribute('data-light-style', s.lightStyle === 'paper' || s.lightStyle === 'frost' || s.lightStyle === 'liquid' ? s.lightStyle : 'blend')
+        root.style.colorScheme = light ? 'light' : 'dark'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
