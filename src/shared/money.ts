@@ -1,4 +1,5 @@
 import { addDays, dateKey, mondayOf, parseDateKey } from './dateKey'
+import type { Commitment } from './commitments'
 import type {
   LedgerDay,
   LedgerEntry,
@@ -6,8 +7,10 @@ import type {
   MoneyConfig,
   MoneyState,
   PenaltyTier,
+  PendingMoneyConfig,
   Quadrant,
   QuadrantEvent,
+  WeekEvent,
   WeekSettlement
 } from './types'
 
@@ -1145,7 +1148,8 @@ export interface MoneyStats {
  * 计数与时长（`quality` / `nightMin` / `nightRatio`）本来就只能来自条目 —— 没有快照可读，
  * 所以它们对每一天都读 `entries`，与上面的口径天然一致。
  */
-export function selectMoneyStats(money: MoneyState, today: string): MoneyStats {
+export function selectMoneyStats(rawMoney: MoneyState, today: string): MoneyStats {
+  const money = applyPendingMoneyConfig(rawMoney, today)
   const weekStartDate = mondayOf(parseDateKey(today))
   const weekStart = dateKey(weekStartDate)
   const quota = currentQuota(money)
@@ -1349,4 +1353,292 @@ export function openNightsBefore(days: LedgerDay[], date: string): LedgerDay[] {
   return days
     .filter((day) => day.settledAt !== null && day.nightPending && day.date < date)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+}
+
+export interface MoneyQuotaPatch {
+  weeklyTC: number
+  dailyCapTC: number
+  weeklyLT: number
+}
+
+export interface DayPlanBudget {
+  /** 本周可用时币基数（已扣本周已结算/已入账实际花费，不含未结算计划预估）。 */
+  weekBaseTC: number
+  /** 本周所有未结算计划事件的叠加预估时币消耗（方案 A 整周统筹）。 */
+  weekPlannedTC: number
+  /** 当日可用时币基数（已计入前一日实际透支传导，并扣当日已入账花费）。 */
+  dayBaseTC: number
+  /** 当日未入账计划事件的叠加预估时币消耗。 */
+  dayPlannedTC: number
+  /** 当日是否已日结。 */
+  daySettled: boolean
+  /** 当日已结算真实消耗（仅 daySettled === true 时有意义）。 */
+  daySettledSpentTC: number
+  /** 本周剩余娱币额度。 */
+  remainingLT: number
+  /** 本周是否超支。 */
+  weekOver: boolean
+  /** 当日是否超支。 */
+  dayOver: boolean
+}
+
+function round1(value: number): number {
+  const rounded = Math.round(value * 10) / 10
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
+/** 单条周计划事件的预估时币消耗（EventBlock 与日视图 HUD 共用的唯一估算真源）。 */
+export function estimateWeekEventCostTC(
+  event: Pick<WeekEvent, 'startMin' | 'endMin' | 'quadrant'>,
+  config: MoneyConfig
+): number {
+  const actualMin = Math.max(0, event.endMin - event.startMin)
+  const nightMin = nightMinutesOf({ startMin: event.startMin, actualMin }, config)
+  return costOfEntry({ actualMin, nightMin, quadrant: event.quadrant }, config)
+}
+
+function mergeQuotaIntoMoney(money: MoneyState, patch: MoneyQuotaPatch, today: string): MoneyState {
+  const syncAbandoned = money.config.abandonedDayTC === money.config.dailyCapTC
+  const config: MoneyConfig = {
+    ...money.config,
+    weeklyTC: patch.weeklyTC,
+    dailyCapTC: patch.dailyCapTC,
+    weeklyLT: patch.weeklyLT,
+    ...(syncAbandoned ? { abandonedDayTC: patch.dailyCapTC } : {})
+  }
+  let weeks = money.weeks
+  if (weeks.length > 0) {
+    const thisMonday = dateKey(mondayOf(parseDateKey(today)))
+    const last = weeks[weeks.length - 1]
+    const lastNextMonday = dateKey(addDays(parseDateKey(last.weekStart), 7))
+    // 仅当最新结算周正好是紧邻上周时才同步重算其 nextWeek*；
+    // 若上一周尚未滚动（weeks.at(-1) 是更早的 W-2），绝不篡改 W-2 的历史基数以免污染待结的 W-1。
+    if (lastNextMonday === thisMonday) {
+      const scale = TIER_SCALE[last.penaltyTier]
+      const updatedLast: WeekSettlement = {
+        ...last,
+        nextWeekTC: Math.round(patch.weeklyTC * scale.tc),
+        nextWeekLT: round1(patch.weeklyLT * scale.lt)
+      }
+      weeks = [...weeks.slice(0, -1), updatedLast]
+    }
+  }
+  return {
+    enabled: money.enabled,
+    config,
+    ...(money.enabledAt !== undefined ? { enabledAt: money.enabledAt } : {}),
+    days: money.days,
+    weeks
+  }
+}
+
+/** 修改时币周额度、日额度与娱币周额度，支持「立即生效」或「下周一生效」。 */
+export function applyMoneyQuotaChange(
+  money: MoneyState,
+  patch: MoneyQuotaPatch,
+  mode: 'immediate' | 'next-week',
+  today: string
+): MoneyState {
+  if (mode === 'immediate') {
+    return mergeQuotaIntoMoney(money, patch, today)
+  }
+  const effectiveWeekStart = dateKey(addDays(mondayOf(parseDateKey(today)), 7))
+  const pendingConfig: PendingMoneyConfig = {
+    effectiveWeekStart,
+    weeklyTC: patch.weeklyTC,
+    dailyCapTC: patch.dailyCapTC,
+    weeklyLT: patch.weeklyLT
+  }
+  return { ...money, pendingConfig }
+}
+
+/** 到达或越过预约生效周一时，自动将 `pendingConfig` 并入 `config` 并刷新相邻周额度。 */
+export function applyPendingMoneyConfig(money: MoneyState, today: string): MoneyState {
+  const pending = money.pendingConfig
+  if (!pending || today < pending.effectiveWeekStart) return money
+  return mergeQuotaIntoMoney(money, pending, today)
+}
+
+type CommitmentClosure = Pick<Commitment, 'id' | 'completion' | 'canceledAt'>
+
+/** 收集已计费或已关闭的事件标识，供日视图 HUD 与事件块共同去重。 */
+export function collectExcludedPlannedIds(
+  money: MoneyState,
+  commitments?: readonly CommitmentClosure[]
+): {
+  billedWeekEventIds: Set<string>
+  billedCommitments: Set<string>
+  closedCommitments: Set<string>
+} {
+  const billedWeekEventIds = new Set<string>()
+  const billedCommitments = new Set<string>()
+  for (const day of money.days) {
+    for (const entry of day.entries) {
+      if (entry.weekEventId) billedWeekEventIds.add(entry.weekEventId)
+      if (entry.commitmentId) billedCommitments.add(entry.commitmentId)
+    }
+  }
+  const closedCommitments = new Set<string>()
+  if (commitments) {
+    for (const item of commitments) {
+      if (item.completion != null || item.canceledAt != null) closedCommitments.add(item.id)
+    }
+  }
+  return { billedWeekEventIds, billedCommitments, closedCommitments }
+}
+
+/**
+ * 日视图右上角游戏风金钱 HUD 的统一只读选择器（方案 A：整周统筹视角）。
+ *
+ * - 周额度展示 `weekBaseTC - weekPlannedTC`（本周未结算计划事件全部叠加）；
+ * - 日额度展示 `dayBaseTC - dayPlannedTC`（当日未入账计划事件叠加，已日结日展示真实结算额）；
+ * - 跨日透支沿用 `selectMoneyStats`（只传导已发生/已结算透支，不传导假想计划超支）。
+ */
+export function selectDayPlanBudget(
+  money: MoneyState,
+  weekEvents: readonly WeekEvent[],
+  targetDate: string,
+  today: string,
+  commitments?: readonly CommitmentClosure[]
+): DayPlanBudget {
+  const effective = applyPendingMoneyConfig(money, today)
+  const targetWeekStartDate = mondayOf(parseDateKey(targetDate))
+  const targetWeekStart = dateKey(targetWeekStartDate)
+  const targetWeekEnd = dateKey(addDays(targetWeekStartDate, 6))
+  const todayWeekStartDate = mondayOf(parseDateKey(today))
+  const todayWeekStart = dateKey(todayWeekStartDate)
+  const nextMonday = dateKey(addDays(todayWeekStartDate, 7))
+
+  const { billedWeekEventIds, billedCommitments, closedCommitments } = collectExcludedPlannedIds(
+    effective,
+    commitments
+  )
+
+  const sumUnbilledPlannedTC = (
+    date: string,
+    config: MoneyConfig,
+    day: LedgerDay | undefined
+  ): number => {
+    if (day?.settledAt != null) return 0
+    const billedSources = new Set<string>()
+    if (day) {
+      for (const entry of day.entries) {
+        if (entry.sourceId) billedSources.add(entry.sourceId)
+      }
+    }
+    let total = 0
+    for (const ev of weekEvents) {
+      if (ev.date !== date) continue
+      if (billedWeekEventIds.has(ev.id)) continue
+      if (billedSources.has(ev.id)) continue
+      if (ev.quadrantEventId && billedSources.has(ev.quadrantEventId)) continue
+      if (ev.commitmentId && (billedCommitments.has(ev.commitmentId) || closedCommitments.has(ev.commitmentId))) {
+        continue
+      }
+      total += estimateWeekEventCostTC(ev, config)
+    }
+    return total
+  }
+
+  // 1. 已结算的历史周
+  const settledWeekIdx = effective.weeks.findIndex((w) => w.weekStart === targetWeekStart)
+  if (settledWeekIdx >= 0) {
+    const settledWeek = effective.weeks[settledWeekIdx]
+    const prevWeekLT =
+      settledWeekIdx > 0 ? effective.weeks[settledWeekIdx - 1].nextWeekLT : effective.config.weeklyLT
+    const weekDays = effective.days.filter((d) => d.date >= targetWeekStart && d.date <= targetWeekEnd)
+    const remainingLT = round1(prevWeekLT + weekDays.reduce((sum, d) => sum + d.deltaLT, 0))
+    const targetDay = weekDays.find((d) => d.date === targetDate)
+    const daySettled = targetDay?.settledAt != null
+    const dayBaseTC = targetDay && daySettled ? targetDay.dayLimit : effective.config.dailyCapTC
+    const daySettledSpentTC = targetDay && daySettled ? targetDay.spentTC : 0
+    return {
+      weekBaseTC: settledWeek.weekTC - settledWeek.spentTC,
+      weekPlannedTC: 0,
+      dayBaseTC,
+      dayPlannedTC: 0,
+      daySettled,
+      daySettledSpentTC,
+      remainingLT,
+      weekOver: settledWeek.spentTC > settledWeek.weekTC,
+      dayOver: daySettled ? daySettledSpentTC > dayBaseTC : false
+    }
+  }
+
+  // 2. 未来周
+  if (targetWeekStart > todayWeekStart) {
+    const pending = effective.pendingConfig
+    const usePending = Boolean(pending && targetWeekStart >= pending.effectiveWeekStart)
+    const effConfig: MoneyConfig =
+      usePending && pending
+        ? {
+            ...effective.config,
+            weeklyTC: pending.weeklyTC,
+            dailyCapTC: pending.dailyCapTC,
+            weeklyLT: pending.weeklyLT
+          }
+        : effective.config
+
+    let weekBaseTC = effConfig.weeklyTC
+    let remainingLT = effConfig.weeklyLT
+    if (targetWeekStart === nextMonday) {
+      const currentStats = selectMoneyStats(effective, today)
+      const scale = TIER_SCALE[currentStats.penaltyTier]
+      weekBaseTC = Math.round(effConfig.weeklyTC * scale.tc)
+      remainingLT = round1(effConfig.weeklyLT * scale.lt)
+    }
+    const dayBaseTC = effConfig.dailyCapTC
+    let weekPlannedTC = 0
+    let dayPlannedTC = 0
+    for (let i = 0; i < 7; i++) {
+      const d = dateKey(addDays(targetWeekStartDate, i))
+      const planned = sumUnbilledPlannedTC(d, effConfig, undefined)
+      weekPlannedTC += planned
+      if (d === targetDate) dayPlannedTC = planned
+    }
+    return {
+      weekBaseTC,
+      weekPlannedTC,
+      dayBaseTC,
+      dayPlannedTC,
+      daySettled: false,
+      daySettledSpentTC: 0,
+      remainingLT,
+      weekOver: weekBaseTC - weekPlannedTC < 0,
+      dayOver: dayBaseTC - dayPlannedTC < 0
+    }
+  }
+
+  // 3. 本周或尚未结算的过去周
+  const stats = selectMoneyStats(effective, targetWeekStart === todayWeekStart ? today : targetDate)
+  const byDate = new Map<string, LedgerDay>()
+  for (const day of effective.days) {
+    if (day.date >= targetWeekStart && day.date <= targetWeekEnd) byDate.set(day.date, day)
+  }
+
+  let weekPlannedTC = 0
+  for (const d of stats.daily) {
+    weekPlannedTC += sumUnbilledPlannedTC(d.date, effective.config, byDate.get(d.date))
+  }
+
+  const targetDaily = stats.daily.find((d) => d.date === targetDate)
+  const targetLedger = byDate.get(targetDate)
+  const daySettled = targetLedger?.settledAt != null
+  const dayLimit = targetDaily?.limit ?? effective.config.dailyCapTC
+  const dayBaseTC = daySettled ? dayLimit : dayLimit - (targetDaily?.spentTC ?? 0)
+  const daySettledSpentTC = daySettled ? targetLedger!.spentTC : 0
+  const dayPlannedTC = daySettled ? 0 : sumUnbilledPlannedTC(targetDate, effective.config, targetLedger)
+  const weekBaseTC = stats.remainingTC
+
+  return {
+    weekBaseTC,
+    weekPlannedTC,
+    dayBaseTC,
+    dayPlannedTC,
+    daySettled,
+    daySettledSpentTC,
+    remainingLT: round1(stats.remainingLT),
+    weekOver: weekBaseTC - weekPlannedTC < 0,
+    dayOver: daySettled ? daySettledSpentTC > dayBaseTC : dayBaseTC - dayPlannedTC < 0
+  }
 }

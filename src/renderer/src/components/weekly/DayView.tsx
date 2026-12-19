@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import type { MoneyConfig, WeekEvent } from '../../../../shared/types'
+import type { WeekEvent } from '../../../../shared/types'
 import { courseOccurrences, type CourseOccurrence } from '../../../../shared/timetable'
 import { selectAvailableCommitments, type Commitment } from '../../../../shared/commitments'
 import { CommitmentCompletionDialog, CommitmentScheduleDialog } from '../../pages/CommitmentsPage'
-import { costOfEntry, nightMinutesOf } from '../../../../shared/money'
+import { collectExcludedPlannedIds, estimateWeekEventCostTC, selectDayPlanBudget } from '../../../../shared/money'
 import ConfirmDialog from '../ConfirmDialog'
 import AnimatedGlassMenu from '../glass/AnimatedGlassMenu'
 import GlassModal from '../glass/GlassModal'
+import DayMoneyHud from '../money/DayMoneyHud'
 import EventBlock from './EventBlock'
 import CourseTimeBlock from './CourseTimeBlock'
 import EventFormDialog, { type WeeklyFormState } from './EventFormDialog'
@@ -98,26 +99,6 @@ const HOURS = Array.from({ length: 18 }, (_, i) => 420 + i * 60)
 /** 拖动/取消结束后忽略 click 的时间窗：浏览器的补发 click 会紧随 pointerup 到达。 */
 const CLICK_SUPPRESS_MS = 350
 
-/**
- * 事件块的**预估**时币（spec R2 §7 第 2 项）：块还没发生，能知道的只有计划时长。
- *
- * 三个入参在这里的取值，与日结时同一事件的实际值**刻意不同**，正是
- * 「估值 ≠ 结算额」的成因（不缩放成一致，因为结算才知道实际做了多久）：
- * - `actualMin` = 计划时长（`endMin − startMin`）——结算时是用户填的实际时长；
- * - `nightMin` = 用 `nightMinutesOf` 从计划时刻推出（夜间 23:30–06:00）——
- *   结算时是同样从实际时刻推，但基于实际时长；
- * - `quadrant` = 事件自己的象限（**显式传入**，`costOfEntry` 的该参数是必填的：
- *   一旦漏传或改成可选，同一条事件会算出第二个价）。
- *
- * 复用 `costOfEntry` 而不另写公式：这两处必须是同一套算法，否则界面上显示的估值
- * 与结算出来的账永远差一点，且差在哪没人说得清。
- */
-function estimateCostTC(event: WeekEvent, config: MoneyConfig): number {
-  const actualMin = Math.max(0, event.endMin - event.startMin)
-  const nightMin = nightMinutesOf({ startMin: event.startMin, actualMin }, config)
-  return costOfEntry({ actualMin, nightMin, quadrant: event.quadrant }, config)
-}
-
 export default function DayView({
   date,
   onBack,
@@ -161,8 +142,27 @@ export default function DayView({
   const dayEvents = eventsOnDate(weekEvents, dayKey)
   const courses = courseOccurrences(timetable, dayKey, dayKey)
   const overlapsCourse = dayEvents.some((event) => courses.some((course) => event.startMin < course.endMin && course.startMin < event.endMin))
-  /** 金钱开关关着时整个子系统不参与 —— 事件块也就不显示预估时币（面板根本不会出现）。 */
+  /** 金钱开关关着时整个子系统不参与 —— 事件块与右上角状态条都不渲染。 */
   const moneyConfig = money?.enabled === true ? money.config : null
+  const todayKey = dateKey(new Date())
+  const planBudget = useMemo(
+    () => (money?.enabled === true ? selectDayPlanBudget(money, weekEvents, dayKey, todayKey, commitments) : null),
+    [money, weekEvents, dayKey, todayKey, commitments]
+  )
+  const excludedIds = useMemo(
+    () => (money?.enabled === true ? collectExcludedPlannedIds(money, commitments) : null),
+    [money, commitments]
+  )
+  const dayLedger = money?.enabled === true ? money.days.find((d) => d.date === dayKey) : undefined
+  const dayBilledSources = useMemo(() => {
+    const ids = new Set<string>()
+    if (dayLedger) {
+      for (const entry of dayLedger.entries) {
+        if (entry.sourceId) ids.add(entry.sourceId)
+      }
+    }
+    return ids
+  }, [dayLedger])
 
   const updateDrag = useCallback((next: DragState | null): void => {
     dragRef.current = next
@@ -510,6 +510,7 @@ export default function DayView({
           <ChevronRight size={16} />
         </button>
         <h2 className="day-title">{formatDayTitle(date)}</h2>
+        {planBudget && <DayMoneyHud budget={planBudget} />}
         <button className="day-add-btn" onClick={() => openCreate(defaultCreateStart())}>
           <Plus size={16} />
           添加
@@ -597,12 +598,22 @@ export default function DayView({
               const height = eventHeightPx(event.startMin, event.endMin, DAY_HOUR_PX)
               const top = DAY_PAD_PX + eventTopPx(event.startMin, DAY_HOUR_PX)
               const floatingTop = drag?.id === event.id ? drag.floatingTop : undefined
+              const isAlreadyBilledOrClosed = Boolean(
+                excludedIds &&
+                  (dayLedger?.settledAt != null ||
+                    excludedIds.billedWeekEventIds.has(event.id) ||
+                    dayBilledSources.has(event.id) ||
+                    (event.quadrantEventId && dayBilledSources.has(event.quadrantEventId)) ||
+                    (event.commitmentId &&
+                      (excludedIds.billedCommitments.has(event.commitmentId) ||
+                        excludedIds.closedCommitments.has(event.commitmentId))))
+              )
               return (
                 <EventBlock
                   key={event.id}
                   event={event}
                   interactive
-                  costTC={moneyConfig ? estimateCostTC(event, moneyConfig) : null}
+                  costTC={moneyConfig && !isAlreadyBilledOrClosed ? estimateWeekEventCostTC(event, moneyConfig) : null}
                   dragOffset={floatingTop === undefined ? undefined : floatingTop - top}
                   armed={gestures.armedId === event.id}
                   top={top}

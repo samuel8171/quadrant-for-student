@@ -64,12 +64,20 @@ export default function EventBlock({
   onEdit
 }: Props): JSX.Element {
   const quadrant = QUADRANT_META[event.quadrant]
-  const compact = height < 18
-  const duration = event.endMin - event.startMin
-  const shrinkTitle = !overview && duration < 30
-  const short = duration < 45
-  const showTitle = overview ? height >= 10 : true
-  const showMeta = !overview && !compact && !short
+  const timeRange = `${minutesToLabel(event.startMin)}-${minutesToLabel(event.endMin)}`
+  const remark = event.remark.trim()
+
+  // 概览态按块高分层：放宽单行硬截断，高块展示双行标题与时段。
+  const showTitle = overview ? height >= 11 : true
+  const overviewMultiline = Boolean(overview && height >= 30)
+  const showOverviewTime = Boolean(overview && height >= 48)
+
+  // 日视图按块高分四档：极矮(<22) / 紧凑单行(22..39) / 标准双行(40..77) / 充裕多行(>=78)
+  const compact = !overview && height < 22
+  const inlineMeta = !overview && height >= 22 && height < 40
+  const spacious = !overview && height >= 78
+  const showMeta = !overview && height >= 40
+  const showRemark = !overview && height >= 92 && remark.length > 0
   // 装不下就不画：矮块里画出来只会被 overflow: hidden 裁成残条（见 COST_MIN_BLOCK_H）。
   const showCost = costTC !== null && costTC !== undefined && height >= COST_MIN_BLOCK_H
 
@@ -77,7 +85,9 @@ export default function EventBlock({
     <div
       data-event-id={event.id}
       data-item-color={event.color}
-      className={`day-event${compact ? ' compact' : ''}${dragOffset !== undefined ? ' dragging' : ''}${
+      className={`day-event${compact ? ' compact' : ''}${inlineMeta ? ' inline-meta' : ''}${
+        spacious ? ' spacious' : ''
+      }${overviewMultiline ? ' overview-multiline' : ''}${dragOffset !== undefined ? ' dragging' : ''}${
         armed ? ' armed' : ''
       }${interactive ? '' : ' read-only'}${overview ? ' overview' : ''}`}
       style={{
@@ -89,7 +99,7 @@ export default function EventBlock({
         boxShadow: `inset 3px 0 0 0 ${event.color}`,
         '--item-color': event.color
       } as CSSProperties}
-      title={interactive ? undefined : `${event.title} ${minutesToLabel(event.startMin)}-${minutesToLabel(event.endMin)}`}
+      title={interactive ? undefined : `${event.title} ${timeRange}${remark ? ` · ${remark}` : ''}`}
       onDoubleClick={(e) => {
         if (!interactive) return
         e.stopPropagation()
@@ -101,26 +111,33 @@ export default function EventBlock({
     >
       <div className="day-event-head">
         {showTitle && (
-          <div className={`day-event-title${shrinkTitle ? ' short' : ''}`}>{event.title}</div>
+          <div className="day-event-title">{event.title}</div>
+        )}
+        {inlineMeta && (
+          <span className="day-event-inline-time">{timeRange}</span>
         )}
         {showCost && (
           <span
             className="day-event-cost"
-            title={`预计 ${costTC} 时币。实际花费在日结时才定：要问实际做了多久、有多少落在 23:30–06:00。`}
+            title={`预计消耗 ${costTC} 时币，已叠加至上方额度预览；日结时按实际时长与深夜时段结算。`}
           >
-            <MoneyIcon kind="tc" size={12} />
-            {`≈${costTC}`}
+            <MoneyIcon kind="tc" size={compact ? 10 : 11} />
+            {`-${costTC}`}
           </span>
         )}
       </div>
+      {showOverviewTime && (
+        <div className="day-event-overview-time">{timeRange}</div>
+      )}
       {showMeta && (
-          <div className="day-event-meta">
-            <span className="day-event-time">
-              {minutesToLabel(event.startMin)}-{minutesToLabel(event.endMin)}
-            </span>
-            <span className="quad-dot" style={{ background: quadrant.color }} />
-            <span className="day-event-quadrant">{quadrant.label}</span>
-          </div>
+        <div className="day-event-meta">
+          <span className="day-event-time">{timeRange}</span>
+          <span className="quad-dot" style={{ background: quadrant.color }} />
+          <span className="day-event-quadrant">{quadrant.label}</span>
+        </div>
+      )}
+      {showRemark && (
+        <div className="day-event-remark">{remark}</div>
       )}
     </div>
   )

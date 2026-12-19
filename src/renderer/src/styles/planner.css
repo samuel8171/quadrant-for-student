@@ -1,7 +1,40 @@
 .weekly-shell {
+  position: relative;
   --planner-inset: 32px;
   --planner-gap: 12px;
   --planner-card-floor: rgb(20 25 34 / clamp(0.06, calc(0.56 * var(--glass-opacity-scale, 1)), 0.94));
+}
+
+.day-morph-shell {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(145deg, rgb(190 214 248 / .12), transparent 55%),
+    color-mix(in srgb, var(--panel) 84%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 14px 36px rgb(0 0 0 / .28);
+}
+
+.day-morph-entering {
+  position: relative;
+  animation: day-morph-fade-in 170ms ease-out 75ms both;
+}
+
+.day-morph-exiting {
+  position: relative;
+  pointer-events: none;
+  animation: day-morph-fade-out 75ms ease-in forwards;
+}
+
+@keyframes day-morph-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes day-morph-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 html[data-desktop-wallpaper] .weekly-shell {
@@ -74,6 +107,18 @@ html[data-desktop-wallpaper] .weekly-shell {
 }
 
 .planner-header + .planner-body > :is(.weekly-page, .day-page) {
+  padding-top: var(--planner-gap);
+}
+
+.weekly-shell.is-day-view > .planner-body > .day-page:first-child {
+  padding-top: calc(18px + var(--safe-top));
+}
+
+.weekly-shell.is-day-view > .planner-body > .settle-card:first-child {
+  margin: calc(16px + var(--safe-top)) var(--planner-inset) 0;
+}
+
+.weekly-shell.is-day-view > .planner-body > .settle-card + .day-page {
   padding-top: var(--planner-gap);
 }
 
@@ -437,7 +482,7 @@ html[data-desktop-wallpaper] .weekly-shell .planner-time-block {
     linear-gradient(rgb(12 17 25 / .45), rgb(12 17 25 / .64));
 }
 .day-event.read-only.planner-time-block { text-align: start; font: inherit; color: var(--text); pointer-events: auto; touch-action: pan-y; cursor: pointer; }
-.planner-time-block .day-event-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planner-time-block:not(.overview-multiline) .day-event-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preset-card.planner-pinned-preset { appearance: none; color: inherit; font: inherit; text-align: start; cursor: grab; padding-inline-end: 28px; }
 .preset-card.planner-pinned-preset:active { cursor: grabbing; }
 .planner-pinned-preset > span { flex-shrink: 0; }
@@ -458,6 +503,12 @@ html[data-desktop-wallpaper] .weekly-shell .planner-time-block {
 
 @media (max-width: 767px) {
   .weekly-shell { --planner-inset: 12px; }
+  .weekly-shell.is-day-view > .planner-body > .day-page:first-child {
+    padding-top: calc(20px + var(--safe-top));
+  }
+  .weekly-shell.is-day-view > .planner-body > .settle-card:first-child {
+    margin-top: calc(20px + var(--safe-top));
+  }
   .planner-header { margin-top: calc(24px + var(--safe-top)); gap: 4px; padding-inline: 4px; }
   .planner-nav { gap: 0; }
   .planner-nav button { padding-inline: 7px; }

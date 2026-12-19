@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useReducedMotion } from 'motion/react'
-import { Bell, ChevronLeft, ChevronRight, Info, Monitor, Settings } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, Coins, Info, Monitor, Settings } from 'lucide-react'
 import { useModalClosing } from '../hooks/useModalClosing'
 import { isDesktopRuntime } from '../lib/platformApi'
 import { isAndroidRuntime } from '../lib/androidRuntime'
@@ -18,6 +18,7 @@ import {
   type GlassSettings
 } from '../lib/glassSettings'
 import DesktopWallpaperPicker from './DesktopWallpaperPicker'
+import MoneySettingsPanel from './MoneySettingsPanel'
 import ThemeSettingsPanel from './ThemeSettingsPanel'
 import { NotificationSettings, About } from './DeviceSettings'
 import GlassModal from './glass/GlassModal'
@@ -27,10 +28,11 @@ import '../styles/glass-settings.css'
 
 const sections = [
   { id: 'display', label: '显示设置', Icon: Monitor },
+  { id: 'money', label: '金钱系统', Icon: Coins },
   { id: 'notifications', label: '通知设置', Icon: Bell },
   { id: 'about', label: '关于象限', Icon: Info }
 ] as const
-type Section = typeof sections[number]['id']
+export type SettingsSection = typeof sections[number]['id']
 
 function movePreview(event: PointerEvent<HTMLDivElement>): void {
   const preview = event.currentTarget
@@ -176,9 +178,15 @@ function GlassControls({ remember, from }: {
   </>
 }
 
-export default function GlassSettingsDialog({ onClose }: { onClose: () => void }): JSX.Element {
+export default function GlassSettingsDialog({
+  onClose,
+  initialSection
+}: {
+  onClose: () => void
+  initialSection?: SettingsSection
+}): JSX.Element {
   const { closing, close, reopen, finish } = useModalClosing(onClose)
-  const [section, setSection] = useState<Section | null>(null)
+  const [section, setSection] = useState<SettingsSection | null>(initialSection ?? null)
   const [tab, setTab] = useState<'theme' | 'background' | 'glass'>('theme')
   const [glassSubTab, setGlassSubTab] = useState<'global' | 'liquid'>('global')
   const web = !isAndroidRuntime() && !isDesktopRuntime()
@@ -250,6 +258,7 @@ export default function GlassSettingsDialog({ onClose }: { onClose: () => void }
                 : <GlassControls remember={remember} from={restore.current?.from} />}
             </>}
           </>}
+          {active === 'money' && <MoneySettingsPanel />}
           {active === 'notifications' && <NotificationSettings />}
           {active === 'about' && <About />}
         </div>}

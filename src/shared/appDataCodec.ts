@@ -70,6 +70,7 @@ function validLedgerEntry(value: unknown): boolean {
   if (value.kind !== 'planned' && value.kind !== 'unplanned') return false
   if (typeof value.done !== 'boolean') return false
   if (value.sourceId !== null && typeof value.sourceId !== 'string') return false
+  if (!optionalString(value.weekEventId)) return false
   if (!optionalCommitmentId(value.commitmentId)) return false
   if (value.plannedMin !== null && !isFiniteNumber(value.plannedMin)) return false
   if (!isFiniteNumber(value.actualMin) || !isFiniteNumber(value.nightMin)) return false
@@ -115,10 +116,25 @@ function validQuadrantMultiplier(value: unknown): boolean {
   return isRecord(value) && QUADRANT_MULTIPLIER_KEYS.every((key) => isFiniteNumber(value[key]))
 }
 
+function validPendingMoneyConfig(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!isRecord(value)) return false
+  return (
+    isDateKey(value.effectiveWeekStart) &&
+    isFiniteNumber(value.weeklyTC) &&
+    value.weeklyTC > 0 &&
+    isFiniteNumber(value.dailyCapTC) &&
+    value.dailyCapTC > 0 &&
+    isFiniteNumber(value.weeklyLT) &&
+    value.weeklyLT >= 0
+  )
+}
+
 function validMoney(value: unknown): value is MoneyState {
   if (!isRecord(value)) return false
   if (typeof value.enabled !== 'boolean') return false
   if (!validOptionalDateKey(value.enabledAt)) return false
+  if (!validPendingMoneyConfig(value.pendingConfig)) return false
   const config = value.config
   if (!isRecord(config) || !MONEY_NUMERIC_KEYS.every((key) => isFiniteNumber(config[key]))) {
     return false

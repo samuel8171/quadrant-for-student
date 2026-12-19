@@ -32,6 +32,8 @@ import {
 import {
   DEFAULT_MONEY_CONFIG,
   abandonExpiredDays,
+  applyMoneyQuotaChange,
+  applyPendingMoneyConfig,
   canBillCommitmentOnDate,
   costOfEntry,
   dayLimitOf,
@@ -43,7 +45,8 @@ import {
   nightMinutesOf,
   previousLatePhone,
   quadrantEntryOf,
-  settleDay
+  settleDay,
+  type MoneyQuotaPatch
 } from '../../../shared/money'
 import * as eventRules from '../lib/eventRules'
 import * as goalRules from '../lib/goalRules'
@@ -213,6 +216,9 @@ interface AppState {
   clearPlannerTarget: () => void
   resolveLeave: (action: 'save' | 'discard' | 'cancel') => void
   setMoneyEnabled: (enabled: boolean) => void
+  updateMoneyQuotas: (patch: MoneyQuotaPatch, mode: 'immediate' | 'next-week') => void
+  clearPendingMoneyConfig: () => void
+  applyPendingMoney: () => void
   rolloverMoneyWeek: () => void
   /** 补出 `[今天 − 7, 今天)` 里每一天的未结算日账本（日结卡片的入口）。 */
   materializeLedgerDays: () => void
@@ -293,7 +299,7 @@ function preservePastSchedule(events: WeekEvent[], commitment: Commitment, now: 
 
 function withQuadrantBilling(
   data: AppData, event: Pick<QuadrantEvent, 'id' | 'text' | 'quadrant'>, date: string,
-  billing: CompletionBilling, commitmentId?: string
+  billing: CompletionBilling, commitmentId?: string, weekEventId?: string
 ): AppData {
   const money = data.money
   if (money?.enabled !== true || !Number.isSafeInteger(billing.actualMin) || billing.actualMin < 0 ||
@@ -303,6 +309,8 @@ function withQuadrantBilling(
   if (commitmentId && money.days.some((day) => day.entries.some((entry) => entry.commitmentId === commitmentId))) return data
 
   const entry = quadrantEntryOf({ id: crypto.randomUUID(), event, ...billing }, money.config)
+  const linkedWeekId = weekEventId ?? data.weekEvents.find((w) => w.quadrantEventId === event.id)?.id
+  if (linkedWeekId) entry.weekEventId = linkedWeekId
   if (commitmentId) entry.commitmentId = commitmentId
   const day: LedgerDay = existing
     ? { ...existing, entries: [...existing.entries, entry] }
@@ -315,6 +323,7 @@ function withQuadrantBilling(
 
 function maintainLedger(): void {
   const state = useAppStore.getState()
+  state.applyPendingMoney()
   state.materializeLedgerDays()
   state.abandonExpiredLedgerDays()
   state.rolloverMoneyWeek()
@@ -1158,12 +1167,42 @@ export const useAppStore = create<AppState>((set, get) => ({
     // false → true 才算「开启」；首次启用时 current.money 为 undefined，同样是开启。
     const entering = enabled && current.money?.enabled !== true
     const enabledAt = dateKey(new Date())
-    const money: MoneyState = current.money
+    const baseMoney: MoneyState = current.money
       ? { ...current.money, enabled, ...(entering ? { enabledAt } : {}) }
       : { enabled: true, config: DEFAULT_MONEY_CONFIG, days: [], weeks: [], enabledAt }
+    const money = enabled ? applyPendingMoneyConfig(baseMoney, enabledAt) : baseMoney
     const data = { ...current, money }
     saveSoon(data)
     set({ data })
+  },
+
+  updateMoneyQuotas: (patch, mode) => {
+    const data = get().data
+    if (data.money?.enabled !== true) return
+    const money = applyMoneyQuotaChange(data.money, patch, mode, dateKey(new Date()))
+    if (money === data.money) return
+    const next = { ...data, money }
+    saveSoon(next)
+    set({ data: next })
+  },
+
+  clearPendingMoneyConfig: () => {
+    const data = get().data
+    if (data.money?.enabled !== true || !data.money.pendingConfig) return
+    const { pendingConfig: _removed, ...rest } = data.money
+    const next = { ...data, money: rest }
+    saveSoon(next)
+    set({ data: next })
+  },
+
+  applyPendingMoney: () => {
+    const data = get().data
+    if (data.money?.enabled !== true) return
+    const money = applyPendingMoneyConfig(data.money, dateKey(new Date()))
+    if (money === data.money) return
+    const next = { ...data, money }
+    saveSoon(next)
+    set({ data: next })
   },
 
   /**
@@ -1214,7 +1253,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   rolloverMoneyWeek: () => {
     const data = get().data
     if (data.money?.enabled !== true) return
-    const money = ensureWeekRollover(data.money, dateKey(new Date()))
+    const today = dateKey(new Date())
+    const afterPending = applyPendingMoneyConfig(data.money, today)
+    const money = ensureWeekRollover(afterPending, today)
     if (money === data.money) return
     const next = { ...data, money }
     saveSoon(next)
@@ -1248,8 +1289,9 @@ export const useAppStore = create<AppState>((set, get) => ({
    */
   commitDaySettlement: (date, entries, answers) => {
     const data = get().data
-    const money = data.money
-    if (money?.enabled !== true) return
+    const rawMoney = data.money
+    if (rawMoney?.enabled !== true) return
+    const money = applyPendingMoneyConfig(rawMoney, dateKey(new Date()))
     const existing = money.days.find((d) => d.date === date)
     if (existing?.settledAt != null) return
     const linkedIds = new Set(data.weekEvents.filter((event) => event.commitmentId).map((event) => event.id))
@@ -1304,8 +1346,9 @@ export const useAppStore = create<AppState>((set, get) => ({
    */
   markRestDay: (date, answers) => {
     const data = get().data
-    const money = data.money
-    if (money?.enabled !== true) return
+    const rawMoney = data.money
+    if (rawMoney?.enabled !== true) return
+    const money = applyPendingMoneyConfig(rawMoney, dateKey(new Date()))
     if (money.days.find((d) => d.date === date)?.settledAt != null) return
     const settled = settleDay({
       date,
@@ -1395,10 +1438,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (data.money?.enabled !== true) return false
     if (!data.events.some((item) => item.id === event.id) &&
         data.commitments?.some((item) => item.quadrantEventId === event.id && item.completion)) return false
+    const mirroredWeekId = data.weekEvents.find((w) => w.quadrantEventId === event.id)?.id
     const events = eventRules.deleteEventFromList(data.events, event.id)
     const weekEvents = weekRules.unlinkQuadrantEvent(data.weekEvents, event.id)
     let next: AppData = { ...data, events, eventGroups: pruneEmptyEventGroups(events, data.eventGroups), weekEvents }
-    if (answer.billable) next = withQuadrantBilling(next, event, date, { actualMin: answer.actualMin, nowMin })
+    if (answer.billable) next = withQuadrantBilling(next, event, date, { actualMin: answer.actualMin, nowMin }, undefined, mirroredWeekId)
     saveSoon(next)
     set({ data: next })
     return true

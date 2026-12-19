@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --bg: #0f1115;
   --panel: #1a1d23;
   --card: #1f242c;
@@ -85,7 +86,10 @@ body,
 }
 
 body {
-  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   background: var(--bg);
   color: var(--text);
   user-select: none;
@@ -1780,8 +1784,10 @@ body {
 
 .week-range {
   color: var(--text-secondary);
-  font-size: 13px;
-  margin-bottom: 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 12px;
 }
 
 .week-board {
@@ -1818,7 +1824,8 @@ body {
   align-items: flex-start;
   justify-content: flex-end;
   padding-right: 8px;
-  font-size: 11px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: #8b919c;
   transform: translateY(-6px);
 }
@@ -1871,11 +1878,14 @@ body {
 
 .week-col-weekday {
   font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .week-col-date {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .week-col-body {
@@ -1892,10 +1902,10 @@ body {
   border-radius: 6px;
   border: 1px solid;
   overflow: hidden;
-  padding: 2px 6px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   color: #ffffff;
   min-height: 4px;
   /*
@@ -1917,18 +1927,45 @@ body {
 }
 
 .day-event.compact {
-  padding: 0 4px;
+  padding: 0 6px;
+  justify-content: center;
+}
+
+.day-event.inline-meta {
+  padding: 2px 7px;
   justify-content: center;
 }
 
 .day-event.overview {
-  padding: 1px 4px;
+  padding: 2px 5px;
+  gap: 1px;
 }
 
 .day-event.overview .day-event-title {
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+
+.day-event.overview.overview-multiline .day-event-title {
+  font-size: 11.5px;
   line-height: 1.25;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.day-event-overview-time {
+  font-size: 10px;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.78);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 拖动中的块体跟随指针，吸附结果由独立的落点轮廓表示。 */
@@ -1984,30 +2021,44 @@ body {
 
 .day-event-title {
   font-weight: 600;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.day-event-title.short {
-  font-size: 8px;
-  line-height: 1.1;
+.day-event.compact .day-event-title {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
+.day-event.inline-meta .day-event-title {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.day-event.spacious .day-event-title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
 }
 
 /*
- * 标题行 = 标题（可省略号收缩）+ 预估时币。
- *
- * 估值**挂在标题行尾而不是另起一行**：事件块是绝对定位 + 固定高度，
- * 多一行不会被撑开、只会被 `overflow: hidden` 裁掉 —— 被裁掉的信息等于没有。
- * 标题 `flex: 1 1 auto` + `min-width: 0` 才能在窄列里让省略号生效，
- * 估值 `flex: none` 保证它永远完整可见。
+ * 标题行 = 标题（可省略号收缩）+ 内联时段（紧凑档）+ 预估扣除时币。
  */
 .day-event-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+}
+
+.day-event.spacious .day-event-head {
+  align-items: flex-start;
 }
 
 .day-event-head .day-event-title {
@@ -2015,44 +2066,64 @@ body {
   min-width: 0;
 }
 
-/*
- * 预估时币。**刻意让它读起来像估值而不是结算额**（spec §7 第 2 项）：
- * 带 `≈` 前缀、降透明度、并挂 title 说明「结算时按实际时长与深夜占比重算」。
- * 颜色沿用 `var(--text)` 再降透明度，不新造颜色。
- */
+.day-event-inline-time {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.76);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .day-event-cost {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--text);
-  opacity: 0.78;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(229, 72, 77, 0.22);
+  border: 1px solid rgba(255, 138, 142, 0.34);
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 650;
+  color: #ffd0d2;
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * 极短块（< 22.5 分钟）标题会缩到 8px，估值跟着缩，免得比标题还大。
- * ⚠️ 这里的字号/行高决定「估值行有多高」，进而决定 EventBlock 的 `COST_MIN_BLOCK_H`
- * （装不下就不画）：改这里要一并复核那个阈值（阈值 = 本行高 + 块体上下描边）。
- */
 .day-event.compact .day-event-cost {
-  font-size: 9px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  line-height: 1.15;
+  border: 0;
 }
 
 .day-event-meta {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.75);
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.78);
   white-space: nowrap;
   overflow: hidden;
 }
 
+.day-event-remark {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.70);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  margin-top: 1px;
+}
+
 .day-event-time {
   flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .day-event-quadrant {
@@ -2108,13 +2179,19 @@ body {
 }
 
 .day-title {
-  margin: 0 12px 0 2px;
+  margin: 0 8px 0 2px;
   font-size: 17px;
   font-weight: 600;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .day-add-btn {
   margin-left: auto;
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2139,6 +2216,8 @@ body {
  */
 .day-done-btn {
   margin-left: 8px;
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2169,7 +2248,7 @@ body {
    * 的 DAY_HOUR_PX / DAY_PAD_PX 保持一致，改一处就要改两处（TS 里改、这里同步）。
    * 画布总高不在这里写死，由 DayView 用 CONTENT_H（= 2×DAY_PAD_PX + 17×DAY_HOUR_PX）内联给出。
    */
-  --day-hour: 48px;
+  --day-hour: 56px;
   --day-pad: 10px;
   flex: 1;
   min-width: 0;
@@ -2205,7 +2284,8 @@ body {
   align-items: flex-start;
   justify-content: flex-end;
   padding-right: 8px;
-  font-size: 11px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: #8b919c;
   transform: translateY(-6px);
 }
@@ -4743,7 +4823,7 @@ body {
     gap: 8px;
     padding: 0 8px;
     border-radius: 12px;
-    background: rgba(255,255,255,0.03);
+    background: transparent;
   }
 
   .review-slider-label {
@@ -4860,7 +4940,6 @@ body {
   .day-add-btn,
   .day-done-btn,
   .review-btn,
-  .modal-btn,
   .add-group-btn,
   .add-goal-btn {
     min-height: 44px;
@@ -5097,15 +5176,28 @@ body {
 
   /*
    * 触屏没有 hover，桌面端的「悬停才显示操作区」等于把编辑/删除彻底藏起来。
-   * 抽屉里把两个 44px 操作按钮常驻成一行（卡片宽 136 − 内边距 24 = 112 ≥ 44×2）。
+   * 抽屉里把两个小尺寸透明图标按钮常驻在右下角，避免撑高或遮挡预设卡片。
    */
   .preset-actions {
     position: static;
+    align-self: flex-end;
     display: flex;
     justify-content: flex-end;
-    gap: 0;
+    gap: 4px;
+    margin-top: auto;
     padding: 0;
     background: none;
+    box-shadow: none;
+  }
+
+  .preset-list:not(.preset-sort-list) .preset-actions .icon-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
   }
 
   .preset-title {
@@ -5290,12 +5382,30 @@ body {
    * 设计的，用 `margin: 20px -16px -16px` 让按钮行向两侧出血、贴住面板底边。
    * 玻璃版内边距是 24px，负外边距抵消不掉 24 —— 实测按钮行比正文宽 32px、
    * 左侧错位 16px、底边只剩 8px（正文侧是 24px），标题与按钮两边不齐。
-   * 按钮的触摸高度（min-height: 44px）与等分宽度仍由下面的 `.modal-btn` 保留。
+   * 按钮的紧凑高度（min-height: 36px）与等分宽度由下面的 `.modal-btn` / `.modal-actions .modal-btn` 保留。
    */
 
+  .modal-actions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .modal-spacer {
+    display: none;
+  }
+
   .modal-btn {
-    flex: 1;
-    min-height: 44px;
+    min-height: 36px;
+  }
+
+  .modal-actions .modal-btn {
+    flex: 1 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    white-space: nowrap;
   }
 
   .modal-field select,

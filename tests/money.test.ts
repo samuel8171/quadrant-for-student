@@ -15,6 +15,8 @@ import { addDays, dateKey, parseDateKey } from '../src/shared/dateKey'
 import {
   DEFAULT_MONEY_CONFIG,
   abandonExpiredDays,
+  applyMoneyQuotaChange,
+  applyPendingMoneyConfig,
   composeReviewText,
   consumptionDeltaLT,
   costOfEntry,
@@ -22,6 +24,7 @@ import {
   dayLimitOf,
   ensureLedgerDays,
   ensureWeekRollover,
+  estimateWeekEventCostTC,
   isEventBilledOn,
   isFreeUnplannedSettlement,
   latestSettledWeek,
@@ -34,6 +37,7 @@ import {
   quadrantCostOf,
   quadrantEntryOf,
   restDayCost,
+  selectDayPlanBudget,
   selectMoneyStats,
   settleDay,
   settleWeek
@@ -3089,5 +3093,357 @@ describe('completeQuadrantEvent · 确认后卡片必须离场', () => {
     useAppStore.setState({ data: { ...defaultData(), events: [event] }, loaded: true })
     useAppStore.getState().completeQuadrantEvent(event, { billable: true, actualMin: 60 }, 600, DAY)
     expect(useAppStore.getState().data.events).toHaveLength(1)
+  })
+})
+
+describe('estimateWeekEventCostTC & selectDayPlanBudget（方案 A 整周统筹）', () => {
+  const mkWeekEvent = (overrides: Partial<WeekEvent> & Pick<WeekEvent, 'id' | 'date' | 'startMin' | 'endMin'>): WeekEvent => ({
+    title: '任务',
+    color: WEEK_COLORS[0],
+    quadrant: 2,
+    remark: '',
+    showInQuadrant: false,
+    createdAt: '2026-12-14T08:00:00.000Z',
+    ...overrides
+  })
+
+  const mkMoney = (overrides: Partial<MoneyState> = {}): MoneyState => ({
+    enabled: true,
+    config: DEFAULT_MONEY_CONFIG,
+    days: [],
+    weeks: [],
+    enabledAt: '2026-12-14',
+    ...overrides
+  })
+
+  it('estimateWeekEventCostTC 复用象限与深夜倍率', () => {
+    // 60 分钟 Q1 = 10 * 1.5 = 15
+    expect(estimateWeekEventCostTC({ startMin: 540, endMin: 600, quadrant: 1 }, DEFAULT_MONEY_CONFIG)).toBe(15)
+    // 23:00-24:00 (30min 日 + 30min 夜 × 1.5) Q2 = (30 + 45)/60 * 10 = 12.5 -> 13
+    expect(estimateWeekEventCostTC({ startMin: 1380, endMin: 1440, quadrant: 2 }, DEFAULT_MONEY_CONFIG)).toBe(13)
+  })
+
+  it('本周多日未结算计划事件叠加进周扣除，当天叠加进日扣除', () => {
+    // 2026-12-14 为周一，2026-12-15 为周二
+    const events: WeekEvent[] = [
+      mkWeekEvent({ id: 'e1', date: '2026-12-14', startMin: 540, endMin: 660, quadrant: 2 }), // 20
+      mkWeekEvent({ id: 'e2', date: '2026-12-15', startMin: 540, endMin: 600, quadrant: 1 }), // 15
+      mkWeekEvent({ id: 'e3', date: '2026-12-15', startMin: 600, endMin: 660, quadrant: 2 }) // 10
+    ]
+    const budget = selectDayPlanBudget(mkMoney(), events, '2026-12-15', '2026-12-15')
+    expect(budget).toMatchObject({
+      weekBaseTC: 560,
+      weekPlannedTC: 45,
+      dayBaseTC: 80,
+      dayPlannedTC: 25,
+      daySettled: false,
+      remainingLT: 20,
+      weekOver: false,
+      dayOver: false
+    })
+  })
+
+  it('同周已日结日扣减周基数且不再重复叠加其计划事件；目标日已日结时返回实际消耗', () => {
+    const monSettled: LedgerDay = {
+      date: '2026-12-14',
+      settledAt: '2026-12-14T23:30:00.000Z',
+      entries: [],
+      videoMin: 0,
+      gameMin: 0,
+      latePhone: false,
+      dayLimit: 80,
+      spentTC: 50,
+      overdraft: 0,
+      deltaLT: 0,
+      nightPending: false,
+      isRestDay: false
+    }
+    const events: WeekEvent[] = [
+      mkWeekEvent({ id: 'e-mon', date: '2026-12-14', startMin: 540, endMin: 660, quadrant: 2 }), // 已结日，不重复计
+      mkWeekEvent({ id: 'e-tue', date: '2026-12-15', startMin: 540, endMin: 600, quadrant: 1 }) // 15
+    ]
+    const tue = selectDayPlanBudget(mkMoney({ days: [monSettled] }), events, '2026-12-15', '2026-12-15')
+    expect(tue.weekBaseTC).toBe(510)
+    expect(tue.weekPlannedTC).toBe(15)
+    expect(tue.dayBaseTC).toBe(80)
+    expect(tue.dayPlannedTC).toBe(15)
+
+    const mon = selectDayPlanBudget(mkMoney({ days: [monSettled] }), events, '2026-12-14', '2026-12-15')
+    expect(mon.daySettled).toBe(true)
+    expect(mon.dayBaseTC).toBe(80)
+    expect(mon.daySettledSpentTC).toBe(50)
+    expect(mon.dayPlannedTC).toBe(0)
+  })
+
+  it('未结日已计费的 commitmentId 与 sourceId 去重，未完成待排事项正常计入', () => {
+    const billedEntry: LedgerEntry = {
+      id: 'le-1',
+      kind: 'planned',
+      sourceId: 'q-1',
+      commitmentId: 'c-done',
+      title: '已完成待排',
+      quadrant: 2,
+      plannedMin: 60,
+      actualMin: 60,
+      done: true,
+      nightMin: 0,
+      costTC: 10,
+      deltaLT: 0.5
+    }
+    const tueDay: LedgerDay = {
+      date: '2026-12-15',
+      settledAt: null,
+      entries: [billedEntry],
+      videoMin: 0,
+      gameMin: 0,
+      latePhone: false,
+      dayLimit: 0,
+      spentTC: 0,
+      overdraft: 0,
+      deltaLT: 0,
+      nightPending: true,
+      isRestDay: false
+    }
+    const events: WeekEvent[] = [
+      mkWeekEvent({ id: 'w-done', date: '2026-12-15', startMin: 540, endMin: 600, quadrant: 2, commitmentId: 'c-done' }),
+      mkWeekEvent({ id: 'w-open', date: '2026-12-15', startMin: 600, endMin: 660, quadrant: 1, commitmentId: 'c-open' })
+    ]
+    const budget = selectDayPlanBudget(mkMoney({ days: [tueDay] }), events, '2026-12-15', '2026-12-15')
+    // 周基数已扣掉已入账 10 -> 550，日基数 80 - 10 = 70，仅未完成的 c-open(15) 计入计划扣除
+    expect(budget.weekBaseTC).toBe(550)
+    expect(budget.dayBaseTC).toBe(70)
+    expect(budget.weekPlannedTC).toBe(15)
+    expect(budget.dayPlannedTC).toBe(15)
+  })
+
+  it('四象限完成镜像事件后解除 quadrantEventId，仍通过 weekEventId 去重不双重扣除', () => {
+    const qEvent: QuadrantEvent = {
+      id: 'q-mirror',
+      text: '镜像任务',
+      remark: '',
+      quadrant: 1,
+      x: 0,
+      y: 0,
+      width: 1,
+      createdAt: '2026-12-15T08:00:00.000Z'
+    }
+    const wEvent = mkWeekEvent({
+      id: 'w-mirror',
+      date: '2026-12-15',
+      title: '镜像任务',
+      startMin: 540,
+      endMin: 600,
+      quadrant: 1,
+      showInQuadrant: true,
+      quadrantEventId: qEvent.id
+    })
+    useAppStore.setState({
+      data: {
+        ...defaultData(),
+        events: [qEvent],
+        weekEvents: [wEvent],
+        money: mkMoney()
+      },
+      loaded: true
+    })
+    useAppStore.getState().completeQuadrantEvent(qEvent, { billable: true, actualMin: 60 }, 600, '2026-12-15')
+    const after = useAppStore.getState().data
+    const budget = selectDayPlanBudget(after.money!, after.weekEvents, '2026-12-15', '2026-12-15')
+    // 已入账 15 币扣进 base（560-15=545, 80-15=65），不再重复计入 plannedTC
+    expect(budget.weekBaseTC).toBe(545)
+    expect(budget.dayBaseTC).toBe(65)
+    expect(budget.weekPlannedTC).toBe(0)
+    expect(budget.dayPlannedTC).toBe(0)
+    useAppStore.setState({ data: defaultData(), loaded: true })
+  })
+
+  it('已完成但未计费的待排事项保留的过去日程块不再计入计划扣除', () => {
+    const events: WeekEvent[] = [
+      mkWeekEvent({ id: 'w-closed', date: '2026-12-15', startMin: 540, endMin: 600, quadrant: 1, commitmentId: 'c-closed' }),
+      mkWeekEvent({ id: 'w-active', date: '2026-12-15', startMin: 600, endMin: 660, quadrant: 2, commitmentId: 'c-active' })
+    ]
+    const commitments = [
+      {
+        id: 'c-closed',
+        cardId: 'card-1',
+        title: '已无计费完成',
+        quadrant: 1 as Quadrant,
+        scope: 'day' as const,
+        targetDate: '2026-12-15',
+        timeZone: 'Asia/Shanghai',
+        createdAt: '2026-12-14T08:00:00.000Z',
+        completion: { recordedAt: '2026-12-15T10:00:00.000Z', actualDate: '2026-12-15', source: 'schedule' as const }
+      },
+      {
+        id: 'c-active',
+        cardId: 'card-2',
+        title: '进行中待排',
+        quadrant: 2 as Quadrant,
+        scope: 'day' as const,
+        targetDate: '2026-12-15',
+        timeZone: 'Asia/Shanghai',
+        createdAt: '2026-12-14T08:00:00.000Z'
+      }
+    ]
+    const budget = selectDayPlanBudget(mkMoney(), events, '2026-12-15', '2026-12-15', commitments)
+    expect(budget.weekPlannedTC).toBe(10)
+    expect(budget.dayPlannedTC).toBe(10)
+  })
+
+  it('跨日透支仅传导已结算实际透支，不传导前日计划超支', () => {
+    // 周一计划排了 120 币但未结算 -> 周二日基数仍为 80
+    const events: WeekEvent[] = [
+      mkWeekEvent({ id: 'e-big', date: '2026-12-14', startMin: 480, endMin: 960, quadrant: 1 }) // 8h * 15 = 120
+    ]
+    const tue = selectDayPlanBudget(mkMoney(), events, '2026-12-15', '2026-12-14')
+    expect(tue.dayBaseTC).toBe(80)
+    expect(tue.weekPlannedTC).toBe(120)
+  })
+
+  it('未来紧邻下周联动 pendingConfig 与本周惩罚预演，更远周用未受罚 pendingConfig', () => {
+    const monSettled: LedgerDay = {
+      date: '2026-12-14',
+      settledAt: '2026-12-14T23:30:00.000Z',
+      entries: [],
+      videoMin: 0,
+      gameMin: 0,
+      latePhone: false,
+      dayLimit: 80,
+      spentTC: 600, // 本周超支 40/560 (~7.1%) -> tier 1 (tc 0.85, lt 0.85)
+      overdraft: 0,
+      deltaLT: 0,
+      nightPending: false,
+      isRestDay: false
+    }
+    const money = mkMoney({
+      days: [monSettled],
+      pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }
+    })
+    const nextWeek = selectDayPlanBudget(money, [], '2026-12-22', '2026-12-15')
+    expect(nextWeek.weekBaseTC).toBe(Math.round(700 * 0.85))
+    expect(nextWeek.dayBaseTC).toBe(100)
+    expect(nextWeek.remainingLT).toBe(25.5)
+
+    const twoWeeksLater = selectDayPlanBudget(money, [], '2026-12-29', '2026-12-15')
+    expect(twoWeeksLater.weekBaseTC).toBe(700)
+    expect(twoWeeksLater.dayBaseTC).toBe(100)
+    expect(twoWeeksLater.remainingLT).toBe(30)
+  })
+})
+
+describe('applyMoneyQuotaChange & applyPendingMoneyConfig（立即 / 下周一生效）', () => {
+  const mkSettledWeek = (weekStart: string, penaltyTier: 0 | 1 | 2 | 3): WeekSettlement => ({
+    weekStart,
+    weekEnd: dateKey(addDays(parseDateKey(weekStart), 6)),
+    weekTC: 560,
+    spentTC: 500,
+    weekOver: 0,
+    plannedMin: 600,
+    actualMin: 600,
+    doneCount: 5,
+    missCount: 0,
+    unplannedCount: 0,
+    unplannedMin: 0,
+    nightMin: 0,
+    overLimitDays: 0,
+    penaltyTier,
+    nextWeekTC: 560,
+    nextWeekLT: 20,
+    notes: []
+  })
+
+  it('immediate：更新 config、同步 abandonedDayTC、按最新结算周惩罚档位即时刷新本周额度并清除 pendingConfig', () => {
+    const base: MoneyState = {
+      enabled: true,
+      config: { ...DEFAULT_MONEY_CONFIG },
+      days: [],
+      weeks: [mkSettledWeek('2026-12-07', 1)], // tier 1 -> 0.85 / 0.85
+      enabledAt: '2026-12-01',
+      pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 600, dailyCapTC: 90, weeklyLT: 25 }
+    }
+    const next = applyMoneyQuotaChange(base, { weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }, 'immediate', '2026-12-18')
+    expect(next.config.weeklyTC).toBe(700)
+    expect(next.config.dailyCapTC).toBe(100)
+    expect(next.config.abandonedDayTC).toBe(100)
+    expect(next.config.weeklyLT).toBe(30)
+    expect(next.pendingConfig).toBeUndefined()
+    expect(currentQuota(next)).toEqual({ weekTC: 595, weekLT: 25.5 })
+  })
+
+  it('next-week：写入下周一的 pendingConfig 且不动当前 config', () => {
+    const base: MoneyState = {
+      enabled: true,
+      config: { ...DEFAULT_MONEY_CONFIG },
+      days: [],
+      weeks: [],
+      enabledAt: '2026-12-14'
+    }
+    const next = applyMoneyQuotaChange(base, { weeklyTC: 640, dailyCapTC: 95, weeklyLT: 24 }, 'next-week', '2026-12-18')
+    expect(next.config.weeklyTC).toBe(560)
+    expect(next.config.dailyCapTC).toBe(80)
+    expect(next.pendingConfig).toEqual({
+      effectiveWeekStart: '2026-12-21',
+      weeklyTC: 640,
+      dailyCapTC: 95,
+      weeklyLT: 24
+    })
+  })
+
+  it('immediate 与 applyPendingMoneyConfig 遇到延迟未滚动的前周时不改写更早周 W-2 的历史快照', () => {
+    // 今天 2026-12-21（周一），上周 2026-12-14 尚未滚动，weeks.at(-1) 是 W-2 (2026-12-07)
+    const w2 = mkSettledWeek('2026-12-07', 0)
+    const base: MoneyState = {
+      enabled: true,
+      config: { ...DEFAULT_MONEY_CONFIG },
+      days: [],
+      weeks: [w2],
+      enabledAt: '2026-12-01',
+      pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }
+    }
+    const applied = applyPendingMoneyConfig(base, '2026-12-21')
+    expect(applied.config.weeklyTC).toBe(700)
+    // W-2 的历史 nextWeekTC 保持 560，不篡改未结上周 W-1 的发放基数
+    expect(applied.weeks[0].nextWeekTC).toBe(560)
+  })
+
+  it('selectMoneyStats 在到达生效周一后直接按 pendingConfig 生效（跨零点不断层）', () => {
+    const base: MoneyState = {
+      enabled: true,
+      config: { ...DEFAULT_MONEY_CONFIG },
+      days: [],
+      weeks: [],
+      enabledAt: '2026-12-14',
+      pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }
+    }
+    const stats = selectMoneyStats(base, '2026-12-21')
+    expect(stats.weekTC).toBe(700)
+    expect(stats.daily[0].limit).toBe(100)
+    expect(stats.weekLT).toBe(30)
+  })
+
+  it('applyPendingMoneyConfig：未到周一原对象返回；到达或超过周一合并生效并同步刷新相邻周 currentQuota', () => {
+    const base: MoneyState = {
+      enabled: true,
+      config: { ...DEFAULT_MONEY_CONFIG },
+      days: [],
+      weeks: [mkSettledWeek('2026-12-14', 2)], // 相邻上周 tier 2 -> tc 0.7, lt 0.6
+      enabledAt: '2026-12-01',
+      pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }
+    }
+    expect(applyPendingMoneyConfig(base, '2026-12-20')).toBe(base)
+
+    const applied = applyPendingMoneyConfig(base, '2026-12-21')
+    expect(applied.pendingConfig).toBeUndefined()
+    expect(applied.config.weeklyTC).toBe(700)
+    expect(applied.config.dailyCapTC).toBe(100)
+    expect(applied.config.abandonedDayTC).toBe(100)
+    expect(applied.config.weeklyLT).toBe(30)
+    expect(currentQuota(applied)).toEqual({ weekTC: 490, weekLT: 18 })
+  })
+
+  it('appStore updateMoneyQuotas 在金钱系统关闭时为空操作', () => {
+    useAppStore.setState({ data: defaultData(), loaded: true })
+    useAppStore.getState().updateMoneyQuotas({ weeklyTC: 700, dailyCapTC: 100, weeklyLT: 30 }, 'immediate')
+    expect(useAppStore.getState().data.money).toBeUndefined()
   })
 })

@@ -685,4 +685,35 @@ describe('dataCodec', () => {
     expect(dropped.goals).toHaveLength(1)
     expect(dropped.goals[0].id).toBe('g1')
   })
+
+  it('pendingConfig 合法时往返保真，缺席兼容，非法时 normalizeMoney 仅忽略该字段而 validAppData 拒收', () => {
+    const valid = {
+      ...baseData,
+      money: {
+        enabled: true,
+        config: DEFAULT_MONEY_CONFIG,
+        days: [],
+        weeks: [],
+        pendingConfig: { effectiveWeekStart: '2026-12-21', weeklyTC: 600, dailyCapTC: 90, weeklyLT: 25 }
+      }
+    }
+    expect(validAppData(valid)).toBe(true)
+    const parsed = parseData(JSON.stringify(valid))
+    expect(parsed.money?.pendingConfig).toEqual(valid.money.pendingConfig)
+
+    const malformed = {
+      ...baseData,
+      money: {
+        enabled: true,
+        config: DEFAULT_MONEY_CONFIG,
+        days: [],
+        weeks: [],
+        pendingConfig: { effectiveWeekStart: 'bad-date', weeklyTC: -10, dailyCapTC: 90, weeklyLT: 25 }
+      }
+    }
+    expect(validAppData(malformed)).toBe(false)
+    const repaired = parseData(JSON.stringify(malformed))
+    expect(repaired.money?.enabled).toBe(true)
+    expect(repaired.money).not.toHaveProperty('pendingConfig')
+  })
 })

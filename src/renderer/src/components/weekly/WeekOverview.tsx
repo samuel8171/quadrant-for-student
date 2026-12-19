@@ -27,7 +27,7 @@ const HEADER_H = 44
 
 interface Props {
   monday: Date
-  onOpenDay: (key: string) => void
+  onOpenDay: (key: string, originEl?: HTMLElement | null) => void
   onOpenCommitments?: () => void
   className?: string
   slideClass?: string
@@ -57,7 +57,7 @@ export default function WeekOverview({
     return () => ro.disconnect()
   }, [])
 
-  const hourPx = Math.min(64, Math.max(28, (boardH - HEADER_H) / 17))
+  const hourPx = Math.min(64, Math.max(32, (boardH - HEADER_H) / 17))
   const days = weekDays(monday)
   const courses = courseOccurrences(timetable, dateKey(days[0]), dateKey(days[6]))
   const pendingCount = new Set(days.flatMap((day) => selectAvailableCommitments({ commitments, weekEvents }, dateKey(day)).map((item) => item.id))).size
@@ -106,9 +106,11 @@ export default function WeekOverview({
             return (
               <div className="week-col" key={key}>
                 <button
+                  type="button"
+                  data-week-day-btn={key}
                   className={`week-col-head${isToday ? ' today' : ''}`}
                   aria-label={`${weekdayName(day)} ${day.getMonth() + 1}/${day.getDate()}${isToday ? '，今天' : ''}`}
-                  onClick={() => onOpenDay(key)}
+                  onClick={(e) => onOpenDay(key, e.currentTarget)}
                 >
                   <span className="week-col-weekday">{weekdayName(day)}</span>
                   <span className="week-col-date">
@@ -122,9 +124,22 @@ export default function WeekOverview({
                     height: 17 * hourPx,
                     backgroundImage: `repeating-linear-gradient(to bottom, var(--grid-line, rgba(255,255,255,0.06)) 0px, var(--grid-line, rgba(255,255,255,0.06)) 1px, transparent 1px, transparent ${hourPx}px)`
                   }}
+                  onClick={(e) => {
+                    if ((e.target as Element).closest('[data-course-id]')) return
+                    const head = e.currentTarget.parentElement?.querySelector<HTMLElement>(`[data-week-day-btn="${key}"]`)
+                    onOpenDay(key, head ?? e.currentTarget)
+                  }}
                 >
                   {courses.filter((course) => course.date === key).map((course) => (
-                    <CourseTimeBlock key={course.id} course={course} hourPx={hourPx} onOpen={() => onOpenDay(key)} />
+                    <CourseTimeBlock
+                      key={course.id}
+                      course={course}
+                      hourPx={hourPx}
+                      onOpen={() => {
+                        const head = gridRef.current?.querySelector<HTMLElement>(`[data-week-day-btn="${key}"]`)
+                        onOpenDay(key, head)
+                      }}
+                    />
                   ))}
                   {events.map((e) => (
                     <EventBlock

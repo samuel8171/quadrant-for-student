@@ -10,6 +10,7 @@ import {
   type MoneyConfig,
   type MoneyState,
   type PenaltyTier,
+  type PendingMoneyConfig,
   type Quadrant,
   type QuadrantEvent,
   type QuadrantMultiplier,
@@ -179,6 +180,12 @@ function normalizeLedgerEntry(raw: unknown): LedgerEntry | null {
     id: raw.id,
     kind: raw.kind,
     sourceId: raw.sourceId,
+    ...(typeof raw.weekEventId === 'string' && raw.weekEventId.trim().length > 0
+      ? { weekEventId: raw.weekEventId }
+      : {}),
+    ...(typeof raw.commitmentId === 'string' && raw.commitmentId.trim().length > 0
+      ? { commitmentId: raw.commitmentId }
+      : {}),
     title: raw.title,
     quadrant,
     plannedMin: raw.plannedMin,
@@ -280,6 +287,27 @@ function normalizeWeekSettlement(raw: unknown): WeekSettlement | null {
  * （= 不夹取窗口下界）。这必须与 `MoneyState.enabledAt` 的语义一致 —— 若在这里替旧数据
  * 补一个「今天」，旧账本里合法的待结算日会被下一步的窗口夹取直接抹掉。
  */
+function normalizePendingMoneyConfig(raw: unknown): PendingMoneyConfig | undefined {
+  if (!isRecord(raw)) return undefined
+  if (!isDateKey(raw.effectiveWeekStart)) return undefined
+  if (
+    !isFiniteNumber(raw.weeklyTC) ||
+    raw.weeklyTC <= 0 ||
+    !isFiniteNumber(raw.dailyCapTC) ||
+    raw.dailyCapTC <= 0 ||
+    !isFiniteNumber(raw.weeklyLT) ||
+    raw.weeklyLT < 0
+  ) {
+    return undefined
+  }
+  return {
+    effectiveWeekStart: raw.effectiveWeekStart,
+    weeklyTC: raw.weeklyTC,
+    dailyCapTC: raw.dailyCapTC,
+    weeklyLT: raw.weeklyLT
+  }
+}
+
 export function normalizeMoney(raw: unknown): MoneyState | undefined {
   if (!isRecord(raw)) return undefined
   if (typeof raw.enabled !== 'boolean') return undefined
@@ -293,12 +321,14 @@ export function normalizeMoney(raw: unknown): MoneyState | undefined {
         .map((week) => normalizeWeekSettlement(week))
         .filter((week): week is WeekSettlement => week !== null)
     : []
+  const pendingConfig = normalizePendingMoneyConfig(raw.pendingConfig)
   return {
     enabled: raw.enabled,
     config: normalizeMoneyConfig(raw.config),
     days,
     weeks,
-    ...(isDateKey(raw.enabledAt) ? { enabledAt: raw.enabledAt } : {})
+    ...(isDateKey(raw.enabledAt) ? { enabledAt: raw.enabledAt } : {}),
+    ...(pendingConfig ? { pendingConfig } : {})
   }
 }
 

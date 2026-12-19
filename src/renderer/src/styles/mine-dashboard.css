@@ -290,6 +290,54 @@
 
 .mine-utility-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mine-page .mine-utility-card > .mine-row { min-height: 48px; padding-inline: var(--mine-card-padding); }
+.mine-money-empty-body {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 20px var(--mine-card-padding);
+}
+.mine-money-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+  color: var(--accent);
+  flex: none;
+}
+.mine-money-empty-body > div {
+  flex: 1;
+  min-width: 180px;
+}
+.mine-money-empty-body strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 3px;
+}
+.mine-money-empty-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.mine-money-empty-btn {
+  flex: none;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mine-money-empty-btn:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
 .mine-page .mine-row-value { display: flex; align-items: center; gap: 5px; text-align: right; }
 .mine-page .mine-card > .mine-row + .mine-row { border-color: var(--mine-border); }
 .mine-page .mine-row-action { border-radius: 0 0 calc(var(--mine-card-radius) - 1px) calc(var(--mine-card-radius) - 1px); }

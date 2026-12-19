@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WeekEvent, WeekPreset } from '../src/shared/types'
 import {
+  DAY_HOUR_PX,
   MIN_TOUCH_MOVE_MIN,
   clampEndForDuration,
   clampEventStart,
@@ -10,6 +11,7 @@ import {
   createWeekEvent,
   dateKey,
   deletePresetFromList,
+  eventHeightPx,
   eventsOnDate,
   formatDateRange,
   formatDuration,
@@ -113,6 +115,9 @@ describe('weekRules', () => {
   })
 
   it('converts timeline offsets to minutes from midnight', () => {
+    expect(DAY_HOUR_PX).toBe(56)
+    expect(eventHeightPx(480, 495, DAY_HOUR_PX)).toBe(14)
+    expect(eventHeightPx(480, 510, DAY_HOUR_PX)).toBe(28)
     expect(minuteFromOffsetY(0, 48)).toBe(420)
     expect(minuteFromOffsetY(48, 48)).toBe(480)
     expect(clampEventStart(minuteFromOffsetY(48, 48), 90)).toBe(480)

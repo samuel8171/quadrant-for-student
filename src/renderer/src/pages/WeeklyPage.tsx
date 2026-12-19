@@ -1,20 +1,28 @@
-import { AnimatePresence } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DayView from '../components/weekly/DayView'
 import WeekOverview, { WeekOverviewControls } from '../components/weekly/WeekOverview'
 import TimetablePage from './TimetablePage'
 import CommitmentsPage from './CommitmentsPage'
 import SettleCard from '../components/money/SettleCard'
 import SettlePanel from '../components/money/SettlePanel'
+import { GLASS_MODAL_SPRING } from '../lib/motion'
 import { addDays, dateKey, mondayOf, parseDateKey } from '../lib/weekRules'
 import { pendingDays } from '../../../shared/money'
 import { useAppStore } from '../state/appStore'
 import '../styles/planner.css'
 
 type WeeklyView = { kind: 'week'; monday: Date } | { kind: 'day'; date: string }
+type DayMorphOrigin = { top: number; right: number; bottom: number; left: number; radius: string }
+type DayMorphPhase = 'idle' | 'opening' | 'closing'
+const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px)'
 const plannerSections = [['week', '周计划'], ['courses', '课表'], ['commitments', '待排事项']] as const
 type PlannerSection = typeof plannerSections[number][0]
 type PlannerSelection = { section: PlannerSection; entry?: 'from-left' | 'from-right' }
+
+function originClip(origin: DayMorphOrigin): string {
+  return `inset(${origin.top}px ${origin.right}px ${origin.bottom}px ${origin.left}px round ${origin.radius})`
+}
 
 /**
  * 周计划页 —— 同时是**日结卡片的宿主**（spec 7.1：卡片常驻在周计划页顶部）。
@@ -24,6 +32,8 @@ type PlannerSelection = { section: PlannerSection; entry?: 'from-left' | 'from-r
  * `.weekly-shell` 包住两者），否则从周视图点进某一天卡片就消失了。
  */
 export default function WeeklyPage(): JSX.Element {
+  const shellRef = useRef<HTMLDivElement>(null)
+  const morphTimerRef = useRef<number | null>(null)
   const [view, setView] = useState<WeeklyView>({ kind: 'week', monday: mondayOf(new Date()) })
   const [{ section, entry }, setSelection] = useState<PlannerSelection>({ section: 'week' })
   const [commitmentScope, setCommitmentScope] = useState<'day' | 'week'>('day')
@@ -31,6 +41,8 @@ export default function WeeklyPage(): JSX.Element {
   const [backAnim, setBackAnim] = useState(false)
   const [weekSlide, setWeekSlide] = useState<'left' | 'right' | null>(null)
   const [daySlide, setDaySlide] = useState<'left' | 'right' | null>(null)
+  const [dayOrigin, setDayOrigin] = useState<DayMorphOrigin | null>(null)
+  const [morphPhase, setMorphPhase] = useState<DayMorphPhase>('idle')
   const [settleOpen, setSettleOpen] = useState(false)
   /**
    * 非 null = 正在为日结的**分支 B** 补计划：这一天的日视图要多出一个右上角「完成」，
@@ -69,10 +81,38 @@ export default function WeeklyPage(): JSX.Element {
     })
   }, [])
 
+  const clearMorphTimer = useCallback((): void => {
+    if (morphTimerRef.current !== null) {
+      window.clearTimeout(morphTimerRef.current)
+      morphTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => () => clearMorphTimer(), [clearMorphTimer])
+
+  const measureOrigin = useCallback((originEl?: HTMLElement | null): DayMorphOrigin | null => {
+    const shell = shellRef.current
+    if (!shell || !originEl) return null
+    const sr = shell.getBoundingClientRect()
+    const er = originEl.getBoundingClientRect()
+    if (!sr.width || !sr.height || !er.width || !er.height) return null
+    const style = getComputedStyle(originEl)
+    return {
+      top: Math.max(0, Math.round(er.top - sr.top)),
+      left: Math.max(0, Math.round(er.left - sr.left)),
+      right: Math.max(0, Math.round(sr.right - er.right)),
+      bottom: Math.max(0, Math.round(sr.bottom - er.bottom)),
+      radius: style.borderTopLeftRadius && style.borderTopLeftRadius !== '0px' ? style.borderTopLeftRadius : '12px'
+    }
+  }, [])
+
   useEffect(() => {
     if (!plannerTarget) return
+    clearMorphTimer()
     setBackfill(null)
     setClosing(false)
+    setMorphPhase('idle')
+    setDayOrigin(null)
     setWeekSlide(null)
     setDaySlide(null)
     setView({ kind: 'day', date: plannerTarget.date })
@@ -80,28 +120,52 @@ export default function WeeklyPage(): JSX.Element {
     setSettleOpen(plannerTarget.kind === 'settlement' && pendingCount > 0)
     if (plannerTarget.kind === 'commitments') setCommitmentScope(plannerTarget.scope ?? 'day')
     clearPlannerTarget()
-  }, [plannerTarget, pendingCount, clearPlannerTarget, selectSection])
+  }, [plannerTarget, pendingCount, clearPlannerTarget, selectSection, clearMorphTimer])
 
-  const openDay = (key: string): void => {
+  const openDay = (key: string, originEl?: HTMLElement | null): void => {
+    clearMorphTimer()
     selectSection('week', true)
     setBackAnim(false)
+    setClosing(false)
     setDaySlide(null)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const origin = reduced ? null : measureOrigin(originEl)
+    setDayOrigin(origin)
+    if (origin) {
+      setMorphPhase('opening')
+      morphTimerRef.current = window.setTimeout(() => setMorphPhase('idle'), 440)
+    } else {
+      setMorphPhase('idle')
+    }
     setView({ kind: 'day', date: key })
   }
 
-  const closeDay = (): void => {
-    setBackfill(null)
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishClose()
-    else setClosing(true)
-  }
-
-  const finishClose = (): void => {
-    if (view.kind !== 'day') return
-    const day = parseDateKey(view.date)
+  const finishClose = useCallback((): void => {
+    clearMorphTimer()
+    setView((current) => {
+      if (current.kind !== 'day') return current
+      const day = parseDateKey(current.date)
+      return { kind: 'week', monday: mondayOf(day) }
+    })
     selectSection('week', true)
     setClosing(false)
-    setBackAnim(true)
-    setView({ kind: 'week', monday: mondayOf(day) })
+    setMorphPhase('idle')
+    setBackAnim(!dayOrigin)
+  }, [clearMorphTimer, dayOrigin, selectSection])
+
+  const closeDay = (): void => {
+    clearMorphTimer()
+    setBackfill(null)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishClose()
+      return
+    }
+    if (dayOrigin) {
+      setMorphPhase('closing')
+      morphTimerRef.current = window.setTimeout(() => finishClose(), 380)
+    } else {
+      setClosing(true)
+    }
   }
 
   const shiftDay = (n: number): void => {
@@ -121,10 +185,14 @@ export default function WeeklyPage(): JSX.Element {
    * 复用既有编辑器，不新建界面；`backfill` 让日视图多出一个右上角「完成」。
    */
   const openDayForBackfill = (date: string): void => {
+    clearMorphTimer()
     selectSection('week', true)
     setBackfill(date)
     setSettleOpen(false)
     setBackAnim(false)
+    setClosing(false)
+    setDayOrigin(null)
+    setMorphPhase('idle')
     setDaySlide(null)
     setView({ kind: 'day', date })
   }
@@ -135,6 +203,17 @@ export default function WeeklyPage(): JSX.Element {
     setSettleOpen(true)
   }
 
+  const dayViewClassName =
+    morphPhase === 'opening'
+      ? 'day-morph-entering'
+      : morphPhase === 'closing'
+        ? 'day-morph-exiting'
+        : closing
+          ? 'day-close'
+          : entry || dayOrigin
+            ? undefined
+            : 'day-open'
+
   const content =
     view.kind === 'day' ? (
       <DayView
@@ -142,7 +221,7 @@ export default function WeeklyPage(): JSX.Element {
         onBack={closeDay}
         onShiftDay={shiftDay}
         onComplete={backfill ? finishBackfill : undefined}
-        className={closing ? 'day-close' : entry ? undefined : 'day-open'}
+        className={dayViewClassName}
         slideClass={daySlide ? `day-slide-${daySlide}` : undefined}
         onAnimationEnd={(e) => {
           if (closing && e.target === e.currentTarget &&
@@ -160,8 +239,36 @@ export default function WeeklyPage(): JSX.Element {
     )
 
   return (
-    <div className="weekly-shell">
-      {!backfill && <header className="planner-header">
+    <div ref={shellRef} className={`weekly-shell${view.kind === 'day' && section === 'week' ? ' is-day-view' : ''}`}>
+      {dayOrigin && morphPhase !== 'idle' && (
+        <motion.div
+          key={`day-morph-${morphPhase}`}
+          className="day-morph-shell"
+          aria-hidden="true"
+          initial={{
+            clipPath: morphPhase === 'opening' ? originClip(dayOrigin) : FULL_CLIP,
+            opacity: morphPhase === 'opening' ? 0.94 : 1
+          }}
+          animate={{
+            clipPath: morphPhase === 'opening' ? FULL_CLIP : originClip(dayOrigin),
+            opacity: morphPhase === 'opening' ? 1 : 0.9
+          }}
+          transition={
+            morphPhase === 'opening'
+              ? GLASS_MODAL_SPRING
+              : { ...GLASS_MODAL_SPRING, delay: 0.035, restDelta: 0.8, restSpeed: 12 }
+          }
+          onAnimationComplete={() => {
+            if (morphPhase === 'opening') {
+              clearMorphTimer()
+              setMorphPhase('idle')
+            } else if (morphPhase === 'closing') {
+              finishClose()
+            }
+          }}
+        />
+      )}
+      {!backfill && (view.kind === 'week' || section !== 'week') && <header className="planner-header">
         <nav className="planner-nav" aria-label="计划表页面">
           {plannerSections.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key}
             onClick={() => selectSection(key)}>{label}</button>)}

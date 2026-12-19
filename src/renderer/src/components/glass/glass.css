@@ -339,8 +339,9 @@
 .gs-content {
   box-sizing: border-box;
   width: var(--gs-content-w, min(372px, calc(100vw - 96px)));
-  font: 400 14px/1.45 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  font: 400 14px/1.45 var(--font-sans, "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
   color: var(--text);
+  text-shadow: none;
 }
 
 /*

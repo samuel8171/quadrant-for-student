@@ -201,6 +201,8 @@ export interface LedgerEntry {
   kind: LedgerEntryKind
   /** planned → weekEvent.id / quadrantEvent.id；unplanned 为 null。 */
   sourceId: string | null
+  /** 若由四象限镜像事件计费，记录对应的 WeekEvent.id 以便解除镜像后仍能防双算。 */
+  weekEventId?: string
   commitmentId?: string
   /** 标题快照，源事件被删除后账本仍可读。 */
   title: string
@@ -301,6 +303,15 @@ export interface WeekSettlement {
   notes: string[]
 }
 
+/** 预约于下周一生效的额度修改。 */
+export interface PendingMoneyConfig {
+  /** 生效周一（本地日期键 YYYY-MM-DD）。 */
+  effectiveWeekStart: string
+  weeklyTC: number
+  dailyCapTC: number
+  weeklyLT: number
+}
+
 /**
  * 金钱系统状态。
  *
@@ -329,6 +340,8 @@ export interface MoneyState {
    * 「不在场」，重新开启后不能被追溯扣款。关闭（true → false）时**保留**旧值不清空。
    */
   enabledAt?: string
+  /** 预约于指定周一生效的新额度（可选，向后兼容）。 */
+  pendingConfig?: PendingMoneyConfig
   /** 日账本，按 date 升序。 */
   days: LedgerDay[]
   /** 周结算记录，按 weekStart 升序。 */

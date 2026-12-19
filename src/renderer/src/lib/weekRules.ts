@@ -16,7 +16,7 @@ export const DAY_START_MIN = 7 * 60
 export const DAY_END_MIN = 24 * 60
 export const MIN_DURATION_MIN = 5
 export const MAX_DURATION_MIN = 10 * 60
-export const DAY_HOUR_PX = 48
+export const DAY_HOUR_PX = 56
 export const DAY_PAD_PX = 10
 
 export const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const

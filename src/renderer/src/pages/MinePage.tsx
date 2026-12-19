@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { Coins, Settings } from 'lucide-react'
 import { dateKey } from '../../../shared/dateKey'
 import { selectMoneyStats } from '../../../shared/money'
-import GlassSettingsDialog from '../components/GlassSettingsDialog'
+import GlassSettingsDialog, { type SettingsSection } from '../components/GlassSettingsDialog'
 import BalanceWidget from '../components/mine/BalanceWidget'
 import DashboardGlass from '../components/mine/DashboardGlass'
 import MoneyTrendWidget from '../components/mine/MoneyTrendWidget'
@@ -18,30 +18,27 @@ function monthDay(date: string): string {
 
 export default function MinePage(): JSX.Element {
   const money = useAppStore((s) => s.data.money)
-  const setMoneyEnabled = useAppStore((s) => s.setMoneyEnabled)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const today = dateKey(new Date())
-  const moneyEnabled = money?.enabled === true
   const stats = useMemo(() => money?.enabled ? selectMoneyStats(money, today) : null, [money, today])
   const hasWeekRecords = !!stats && !!money?.days.some((day) =>
     day.date >= stats.weekStart && day.date <= today && day.entries.length > 0)
 
-  const toggleMoney = (): void => {
-    setMoneyEnabled(!moneyEnabled)
-    setNotice('需要重启生效')
-    window.setTimeout(() => setNotice(null), 2200)
+  const openSettings = (section?: SettingsSection): void => {
+    setSettingsSection(section ?? null)
+    setSettingsOpen(true)
   }
 
   return (
     <div className="page mine-page">
       <div className="mine-content">
         <header className="page-header mine-page-header"><h1>我的</h1>
-          <button type="button" aria-label="设置" className="dashboard-settings" onClick={() => setSettingsOpen(true)}>
+          <button type="button" aria-label="设置" className="dashboard-settings" onClick={() => openSettings()}>
             <Settings size={20} aria-hidden="true" />
           </button>
         </header>
-        {money && stats && (
+        {money && stats ? (
           <section aria-labelledby="mine-overview-title">
             <div className="mine-overview-heading">
               <h2 id="mine-overview-title">本周账目</h2>
@@ -58,30 +55,32 @@ export default function MinePage(): JSX.Element {
               </div>
             </div>
           </section>
-        )}
-
-        <div className="mine-utility-grid">
-          <section className="mine-card mine-utility-card">
+        ) : (
+          <section className="mine-card mine-utility-card mine-money-empty" aria-label="开启账目引导">
             <DashboardGlass />
-            <div className="mine-row">
-              <span className="mine-row-label">金钱系统</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={moneyEnabled}
-                aria-label="金钱系统"
-                className={`mine-switch${moneyEnabled ? ' on' : ''}`}
-                onClick={toggleMoney}
-              >
-                <span className="mine-switch-knob" />
+            <div className="mine-money-empty-body">
+              <span className="mine-money-empty-icon" aria-hidden="true"><Coins size={22} /></span>
+              <div>
+                <strong>金钱系统未开启</strong>
+                <p>可在设置中开启并自定义时币、娱币周额度与日额度。</p>
+              </div>
+              <button type="button" className="mine-money-empty-btn" onClick={() => openSettings('money')}>
+                前往金钱设置
               </button>
             </div>
           </section>
-        </div>
+        )}
       </div>
 
-      {notice && <div role="status" className="mine-toast">{notice}</div>}
-      {settingsOpen && <GlassSettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && (
+        <GlassSettingsDialog
+          initialSection={settingsSection ?? undefined}
+          onClose={() => {
+            setSettingsOpen(false)
+            setSettingsSection(null)
+          }}
+        />
+      )}
     </div>
   )
 }

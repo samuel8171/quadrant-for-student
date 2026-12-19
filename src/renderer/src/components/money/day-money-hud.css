@@ -1,0 +1,195 @@
+.day-money-hud {
+  --hud-bg: linear-gradient(180deg, rgba(35, 42, 56, 0.88), rgba(20, 25, 34, 0.92));
+  --hud-border: rgba(176, 206, 255, 0.22);
+  --hud-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --hud-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+  --hud-sep: rgba(255, 255, 255, 0.12);
+  --hud-tc-accent: #f6c453;
+  --hud-tc-bg: rgba(246, 196, 83, 0.16);
+  --hud-lt-accent: #68d1de;
+  --hud-lt-bg: rgba(104, 209, 222, 0.16);
+  --hud-deduct: #ff6b72;
+  --hud-over-bg: rgba(229, 72, 77, 0.2);
+  --hud-over-border: rgba(255, 107, 114, 0.55);
+
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 12px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-inner-glow), var(--hud-shadow);
+  flex: none;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-money-hud + .day-add-btn {
+  margin-left: 0;
+}
+
+.day-hud-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.day-hud-slot.is-over {
+  background: var(--hud-over-bg);
+  border-color: var(--hud-over-border);
+}
+
+.day-hud-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  flex: none;
+}
+
+.day-hud-badge--tc {
+  background: var(--hud-tc-bg);
+  color: var(--hud-tc-accent);
+}
+
+.day-hud-badge--lt {
+  background: var(--hud-lt-bg);
+  color: var(--hud-lt-accent);
+}
+
+.day-hud-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1;
+}
+
+.day-hud-val {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.day-hud-base {
+  color: var(--text);
+}
+
+.day-hud-base.is-negative {
+  color: var(--hud-deduct);
+}
+
+.day-hud-deduct {
+  color: var(--hud-deduct);
+  font-weight: 700;
+}
+
+.day-hud-deduct.is-settled {
+  opacity: 0.85;
+}
+
+.day-hud-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  line-height: 1.1;
+}
+
+.day-hud-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--hud-sep);
+  flex: none;
+}
+
+/* ---------- 浅色主题适配 ---------- */
+
+html[data-theme='light'] .day-money-hud {
+  --hud-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(244, 246, 251, 0.9));
+  --hud-border: rgba(28, 34, 46, 0.13);
+  --hud-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --hud-shadow: 0 2px 10px rgba(24, 30, 42, 0.08);
+  --hud-sep: rgba(28, 34, 46, 0.11);
+  --hud-tc-accent: #c47d0a;
+  --hud-tc-bg: rgba(217, 138, 28, 0.14);
+  --hud-lt-accent: #0d8391;
+  --hud-lt-bg: rgba(14, 139, 153, 0.13);
+  --hud-deduct: #cf2630;
+  --hud-over-bg: rgba(209, 56, 64, 0.11);
+  --hud-over-border: rgba(209, 56, 64, 0.36);
+}
+
+html[data-theme='light'] .day-hud-tag {
+  background: rgba(28, 34, 46, 0.07);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .day-money-hud {
+  --hud-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(242, 247, 255, 0.38));
+  --hud-border: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+/* ---------- 手机端：独立一行三格紧凑排布 ---------- */
+
+@media (max-width: 767px) {
+  .day-topbar {
+    flex-wrap: wrap;
+  }
+
+  .day-money-hud {
+    order: 10;
+    flex: 1 0 100%;
+    margin-left: 0;
+    margin-top: 2px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr) auto minmax(0, 0.65fr);
+    padding: 4px;
+    border-radius: 11px;
+  }
+
+  .day-money-hud + .day-add-btn {
+    margin-left: auto;
+  }
+
+  .day-hud-slot {
+    justify-content: center;
+    padding: 4px 3px;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .day-hud-badge {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+  }
+
+  .day-hud-val {
+    font-size: 11.5px;
+  }
+
+  .day-hud-label {
+    font-size: 10px;
+  }
+
+  .day-hud-tag {
+    font-size: 9px;
+    padding: 1px 3px;
+  }
+}
