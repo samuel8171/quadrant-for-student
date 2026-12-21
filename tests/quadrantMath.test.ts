@@ -5,6 +5,7 @@ import {
   AXIS_GAP_UNITS,
   DEFAULT_WORLD_BOUNDS,
   EVENT_HEIGHT_UNITS,
+  EXPANDED_GROUP_ROW_STEP,
   QUADRANT_META,
   MAX_EVENT_WIDTH_UNITS,
   MIN_EVENT_WIDTH_UNITS,
@@ -16,6 +17,7 @@ import {
   escalateEvent,
   eventScreenRect,
   fitBounds,
+  layoutCanvasGroups,
   quadrantOfEventCenter,
   quadrantOfWorldPoint,
   shouldClearDragOnPointerLeave,
@@ -199,5 +201,32 @@ describe('quadrantMath', () => {
     })
     const result = escalateEvent(e, new Date('2026-08-12T00:00:00.000Z'))
     expect(result.quadrant).toBe(2)
+  })
+
+  it('stacks collapsed groups and lays out expanded groups vertically', () => {
+    const group = { id: 'g1', name: '分组 1', anchorQuadrant: 1 as const, anchorX: 10, anchorY: 12 }
+    const m1 = event({ id: 'm1', text: '一', quadrant: 1, x: 10, y: 12, width: 8, groupId: 'g1' })
+    const m2 = event({ id: 'm2', text: '二', quadrant: 1, x: 15, y: 14, width: 10, groupId: 'g1' })
+
+    const collapsed = layoutCanvasGroups([m1, m2], [group], null, new Set())
+    expect(collapsed.expandedHeaders).toHaveLength(0)
+    expect(collapsed.cards).toHaveLength(1)
+    expect(collapsed.cards[0].local).toBe(2)
+    expect(collapsed.cards[0].expandedMember).toBeUndefined()
+
+    const expanded = layoutCanvasGroups([m1, m2], [group], null, new Set(['1:g1']))
+    expect(expanded.expandedHeaders).toHaveLength(1)
+    expect(expanded.expandedHeaders[0]).toMatchObject({
+      key: '1:g1',
+      quadrant: 1,
+      x: 10,
+      y: 12,
+      width: 10,
+      memberCount: 2
+    })
+    expect(expanded.cards).toHaveLength(2)
+    expect(expanded.cards[0].expandedMember).toBe(true)
+    expect(expanded.cards[0].display.y).toBeCloseTo(12 - EXPANDED_GROUP_ROW_STEP)
+    expect(expanded.cards[1].display.y).toBeCloseTo(12 - EXPANDED_GROUP_ROW_STEP * 2)
   })
 })

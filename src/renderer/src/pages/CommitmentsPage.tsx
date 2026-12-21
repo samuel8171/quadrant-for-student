@@ -1,6 +1,8 @@
 import { useState, type CSSProperties } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { CalendarPlus, Link2 } from 'lucide-react'
+import {
+  AlertCircle, ArrowLeftRight, Calendar, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Link2
+} from 'lucide-react'
 import {
   commitmentDateMatches, commitmentGraceEndDate, commitmentRange, commitmentToday, getCommitmentStatus,
   previewCommitmentPenalty, type Commitment, type CommitmentScope, type CommitmentSource, type CommitmentStatus
@@ -17,7 +19,16 @@ import GlassModal from '../components/glass/GlassModal'
 
 const statusLabels: Record<CommitmentStatus, string> = {
   pending: '待安排', scheduled: '已安排', grace: '待补录', expired: '已逾期',
-  completed: '按期完成', 'late-completed': '逾期补做', canceled: '已取消'
+  completed: '已完成', 'late-completed': '已补做', canceled: '已取消'
+}
+
+function shortDate(key: string, today: string): string {
+  return key.slice(0, 4) === today.slice(0, 4) ? key.slice(5) : key
+}
+
+function shortDateRange(item: Pick<Commitment, 'startDate' | 'endDate'>, today: string): string {
+  const start = shortDate(item.startDate, today)
+  return item.startDate === item.endDate ? start : `${start}~${shortDate(item.endDate, today)}`
 }
 
 function dateRange(item: Pick<Commitment, 'startDate' | 'endDate'>): string {
@@ -255,30 +266,68 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
 
   return <section className="weekly-page planner-page" aria-label="待排事项">
     <div className="planner-controls planner-card">
-      <button type="button" aria-pressed={scope === 'day'} className="modal-btn" onClick={() => setScope('day')}>按日</button>
-      <button type="button" aria-pressed={scope === 'week'} className="modal-btn" onClick={() => setScope('week')}>按周</button>
-      <label>{scope === 'day' ? '日期' : '选周'} <input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-      <label><input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} /> 全部记录</label>
+      <button
+        type="button"
+        className="modal-btn planner-scope-toggle"
+        aria-pressed={scope === 'week'}
+        aria-label={scope === 'day' ? '当前按日，点击切换按周' : '当前按周，点击切换按日'}
+        onClick={() => setScope((prev) => (prev === 'day' ? 'week' : 'day'))}
+      >
+        <ArrowLeftRight size={14} aria-hidden="true" />
+        <span>{scope === 'day' ? '按日' : '按周'}</span>
+      </button>
+      <label className="planner-date-field">
+        <Calendar size={14} aria-hidden="true" />
+        <input type="date" aria-label={scope === 'day' ? '日期' : '选择周'} value={date} onChange={(event) => setDate(event.target.value)} />
+      </label>
+      <label className="planner-history-toggle">
+        <input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} />
+        <span>全部</span>
+      </label>
       <button type="button" className="modal-btn primary planner-bind" disabled={!data.events.length || recovery} onClick={() => setDialog({ kind: 'bind' })}>
-        <Link2 size={16} aria-hidden="true" /> 绑定事项
+        <Link2 size={15} aria-hidden="true" />
+        <span>绑定事项</span>
       </button>
     </div>
     <div className="planner-commitment-list">
-      {!rows.length && <p className="planner-muted planner-card">{data.events.length ? '所选日期没有待排事项。' : '创建四象限卡片后，即可绑定为待排事项。'}</p>}
+      {!rows.length && <p className="planner-muted planner-card">{data.events.length ? '暂无待排事项' : '请先在四象限创建事项'}</p>}
       {rows.map(({ item, scheduled, today, status }) => {
         const open = status === 'pending' || status === 'scheduled'
         const completable = today >= item.startDate && (open || status === 'grace' || status === 'expired')
         const penalty = previewCommitmentPenalty(item, today)
+        const hasCard = data.events.some((card) => card.id === item.quadrantEventId)
         return <article className="planner-course planner-card planner-commitment" key={item.id}
           style={{ '--planner-item-color': QUADRANT_META[item.quadrant].color } as CSSProperties}>
-          <strong>{item.title}</strong>
-          <span>{QUADRANT_META[item.quadrant].label} · {statusLabels[status]} · {dateRange(item)}
-            {item.durationMin !== undefined ? ` · 预计 ${formatDuration(item.durationMin)}` : ''}
-          </span>
-          {scheduled && <span>安排 {scheduled.date} {minutesToLabel(scheduled.startMin)}–{minutesToLabel(scheduled.endMin)}</span>}
-          {status === 'grace' && <span>补录截止 {commitmentGraceEndDate(item)}</span>}
-          {item.completion && <span>实际完成 {item.completion.actualDate}</span>}
-          {penalty && <span>娱币预演 {penalty.deltaLT}</span>}
+          <div className="planner-commitment-head">
+            <strong>{item.title}</strong>
+            <span className="planner-status-badge" data-status={status}>{statusLabels[status]}</span>
+          </div>
+          <div className="planner-commitment-meta">
+            <span className="planner-meta-chip">
+              <Calendar size={12} aria-hidden="true" />
+              {shortDateRange(item, today)}
+            </span>
+            {item.durationMin !== undefined && <span className="planner-meta-chip">
+              <Clock size={12} aria-hidden="true" />
+              {formatDuration(item.durationMin)}
+            </span>}
+            {scheduled && <span className="planner-meta-chip is-accent">
+              <CalendarCheck size={12} aria-hidden="true" />
+              {shortDate(scheduled.date, today)} {minutesToLabel(scheduled.startMin)}–{minutesToLabel(scheduled.endMin)}
+            </span>}
+            {status === 'grace' && <span className="planner-meta-chip is-warn">
+              <AlertCircle size={12} aria-hidden="true" />
+              补录至 {shortDate(commitmentGraceEndDate(item), today)}
+            </span>}
+            {item.completion && <span className="planner-meta-chip">
+              <CheckCircle2 size={12} aria-hidden="true" />
+              {shortDate(item.completion.actualDate, today)} 完成
+            </span>}
+            {penalty && <span className="planner-meta-chip is-warn">
+              <Coins size={12} aria-hidden="true" />
+              {penalty.deltaLT}
+            </span>}
+          </div>
           <div className="planner-actions">
             {open && !recovery && <>
               <button type="button" className="modal-btn primary" onClick={() => setDialog({ kind: 'schedule', item })}>
@@ -292,8 +341,7 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
               {status === 'grace' ? '补录完成' : status === 'expired' ? '记录补做' : '标记完成'}
             </button>}
             {scheduled && <button type="button" className="modal-btn" onClick={() => onOpenDay(scheduled.date)}>查看日程</button>}
-            {data.events.some((card) => card.id === item.quadrantEventId) &&
-              <button type="button" className="modal-btn" onClick={() => locate(item.quadrantEventId)}>查看原卡</button>}
+            {hasCard && <button type="button" className="modal-btn" onClick={() => locate(item.quadrantEventId)}>查看原卡</button>}
           </div>
         </article>
       })}

@@ -284,4 +284,50 @@ describe('quadrant group store actions', () => {
     expect(useAppStore.getState().data.events.some((item) => item.id === 'q-delete')).toBe(false)
     expect(useAppStore.getState().data.eventGroups).toEqual([])
   })
+
+  it('supports creating, renaming, moving, populating, and deleting an empty group', () => {
+    const data = defaultData()
+    data.events = [event({ id: 'card', quadrant: 1 }), event({ id: 'other', quadrant: 2 })]
+    useAppStore.setState({ data })
+
+    const groupId = useAppStore.getState().createEmptyEventGroup({
+      name: '分组 1', anchorQuadrant: 1, anchorX: 10, anchorY: 12
+    })
+    expect(useAppStore.getState().data.eventGroups).toHaveLength(1)
+
+    // Deleting an unrelated event must not prune an explicit empty group.
+    useAppStore.getState().deleteEvent('other')
+    expect(useAppStore.getState().data.eventGroups?.map((g) => g.id)).toEqual([groupId])
+
+    useAppStore.getState().renameEventGroup(groupId, '冲刺周')
+    expect(useAppStore.getState().data.eventGroups?.[0].name).toBe('冲刺周')
+
+    useAppStore.getState().moveEventGroupById(groupId, 4, { x: 16, y: -10 })
+    expect(useAppStore.getState().data.eventGroups?.[0]).toMatchObject({
+      anchorQuadrant: 4, anchorX: 16, anchorY: -10
+    })
+
+    useAppStore.getState().assignEventToGroup('card', groupId, 4, { x: 16, y: -10 })
+    expect(useAppStore.getState().data.events.find((e) => e.id === 'card')).toMatchObject({
+      groupId, quadrant: 4
+    })
+
+    useAppStore.getState().deleteEventGroup(groupId)
+    expect(useAppStore.getState().data.eventGroups).toEqual([])
+    expect(useAppStore.getState().data.events.find((e) => e.id === 'card')?.groupId).toBeUndefined()
+  })
+
+  it('duplicates events sequentially in the same quadrant', () => {
+    const data = defaultData()
+    data.events = [event({ id: 'orig', text: '阅读', quadrant: 2, remark: '每日' })]
+    useAppStore.setState({ data })
+
+    const firstId = useAppStore.getState().duplicateEvent('orig', view)
+    const secondId = useAppStore.getState().duplicateEvent('orig', view)
+    expect(firstId).toBeTruthy()
+    expect(secondId).toBeTruthy()
+    const texts = useAppStore.getState().data.events.map((e) => e.text)
+    expect(texts).toEqual(['阅读', '阅读（1）', '阅读（2）'])
+    expect(useAppStore.getState().data.events.every((e) => e.quadrant === 2)).toBe(true)
+  })
 })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Info, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Info, Trash2 } from 'lucide-react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 import { MOTION_SETTLE_MS, MOTION_EASE } from '../lib/motion'
 import { QUADRANT_META, QUADRANT_ORDER } from '../lib/quadrantMath'
@@ -13,6 +13,7 @@ interface Props {
   onInteract: () => void
   onEdit: (event: QuadrantEvent) => void
   onDelete: (event: QuadrantEvent) => void
+  onDeleteGroup: (group: EventGroup) => void
   onMove: (event: QuadrantEvent, quadrant: Quadrant) => void
   onMoveGroup: (event: QuadrantEvent, quadrant: Quadrant) => void
   onOpenGroup: (groupId: string, trigger: HTMLButtonElement) => void
@@ -28,8 +29,10 @@ const MAX_SCROLL_SPEED = 720
 interface Row {
   event: QuadrantEvent
   group?: EventGroup
+  members: QuadrantEvent[]
   localCount: number
   totalCount: number
+  isChild?: boolean
 }
 
 interface Point { x: number; y: number }
@@ -68,9 +71,10 @@ function makeRows(events: QuadrantEvent[], groups: EventGroup[]): Record<Quadran
     const stack = group ? stacks[event.quadrant].get(group.id) : undefined
     if (stack) {
       stack.localCount++
+      stack.members.push(event)
       continue
     }
-    const row = { event, group, localCount: 1, totalCount: group ? (totals.get(group.id) ?? 1) : 1 }
+    const row: Row = { event, group, members: [event], localCount: 1, totalCount: group ? (totals.get(group.id) ?? 1) : 1 }
     rows[event.quadrant].push(row)
     if (group) stacks[event.quadrant].set(group.id, row)
   }
@@ -78,7 +82,7 @@ function makeRows(events: QuadrantEvent[], groups: EventGroup[]): Record<Quadran
 }
 
 function isMainStack(row: Row): boolean {
-  return row.group?.anchorQuadrant === row.event.quadrant
+  return !row.isChild && row.group?.anchorQuadrant === row.event.quadrant
 }
 
 function direction(from: Quadrant, to: Quadrant): string {
@@ -113,7 +117,7 @@ function clearDrag(state: DragState): void {
 }
 
 export default function QuadrantList({
-  events, groups, scrollPosition, onInteract, onEdit, onDelete, onMove, onMoveGroup, onOpenGroup, onGroupDrop
+  events, groups, scrollPosition, onInteract, onEdit, onDelete, onDeleteGroup, onMove, onMoveGroup, onOpenGroup, onGroupDrop
 }: Props): JSX.Element {
   const dragRef = useRef<DragState | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -121,22 +125,26 @@ export default function QuadrantList({
     if (listRef.current) listRef.current.scrollTop = scrollPosition.current
   }, [scrollPosition])
   const [preview, setPreview] = useState<DragPreview | null>(null)
+  const [expandedStacks, setExpandedStacks] = useState<Set<string>>(() => new Set())
+  const toggleStack = (key: string): void => {
+    setExpandedStacks((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
   const rows = useMemo(() => makeRows(events, groups), [events, groups])
   const eventsById = useMemo(() => new Map(events.map((event) => [event.id, event])), [events])
   const emptyAnchors = useMemo(() => {
     const anchors: Record<Quadrant, EventGroup[]> = { 1: [], 2: [], 3: [], 4: [] }
-    const counted = new Set<string>()
-    for (const q of QUADRANT_ORDER) {
-      for (const { group } of rows[q]) {
-        if (!group || counted.has(group.id)) continue
-        counted.add(group.id)
-        if (!rows[group.anchorQuadrant].some((row) => row.group?.id === group.id)) {
-          anchors[group.anchorQuadrant].push(group)
-        }
+    for (const group of groups) {
+      if (!rows[group.anchorQuadrant].some((row) => row.group?.id === group.id)) {
+        anchors[group.anchorQuadrant].push(group)
       }
     }
     return anchors
-  }, [rows])
+  }, [groups, rows])
 
   const stopDrag = useCallback((): DragState | null => {
     const state = dragRef.current
@@ -250,10 +258,12 @@ export default function QuadrantList({
 
     const source = eventsById.get(state.source.event.id)
     if (!source || source.quadrant !== state.source.event.quadrant || source.groupId !== state.source.event.groupId) return
-    const currentRow = rows[source.quadrant].find((row) => row.event.id === source.id)
-    if (!currentRow || currentRow.localCount !== state.source.localCount ||
-      currentRow.group?.anchorQuadrant !== state.source.group?.anchorQuadrant) return
-    state.source = currentRow
+    if (!state.source.isChild) {
+      const currentRow = rows[source.quadrant].find((row) => row.event.id === source.id)
+      if (!currentRow || currentRow.localCount !== state.source.localCount ||
+        currentRow.group?.anchorQuadrant !== state.source.group?.anchorQuadrant) return
+      state.source = currentRow
+    }
     state.point = { x: event.clientX, y: event.clientY }
     const drop = getDropPreview(state, performance.now())
     if (drop.groupTargetId) {
@@ -283,53 +293,121 @@ export default function QuadrantList({
             <header><span>{QUADRANT_META[q].label}</span><strong aria-label={`${count} 张卡`}>{count}</strong></header>
             <div className="quadrant-list-items">
               {visible.map((row) => {
-                const { event, group, localCount, totalCount } = row
+                const { event, group, members, localCount, totalCount } = row
                 const mainStack = isMainStack(row)
                 const title = group ? group.name : event.text
                 const canMove = mainStack || localCount === 1
                 const armed = preview?.groupTargetId === event.id
+                const stackKey = group ? `${q}:${group.id}` : ''
+                const isExpanded = Boolean(group && expandedStacks.has(stackKey))
                 return (
-                  <article className={`quadrant-list-event${armed ? ' group-drop-target' : ''}${preview?.sourceId === event.id ? ' is-list-dragging' : ''}`}
-                    data-event-id={event.id} data-group-id={group?.id} data-stacked={localCount > 1 || undefined}
+                  <div className={group ? 'quadrant-list-group-block' : undefined}
                     key={group ? `group:${group.id}` : `event:${event.id}`}>
-                    {canMove && (
-                      <button className="quadrant-list-drag" type="button"
-                        aria-label={`拖动${mainStack ? '卡组' : '卡片'}「${title}」`}
-                        onPointerDown={(pointer) => begin(row, pointer)}
-                        onClick={(click) => {
-                          if (click.detail !== 0) return
-                          const action = mainStack ? '.quadrant-list-title' : '.quadrant-list-detail'
-                          click.currentTarget.closest('article')?.querySelector<HTMLButtonElement>(action)?.focus()
-                        }}>
-                        <span aria-hidden="true">⠿</span>
-                      </button>
+                    <article className={`quadrant-list-event${armed ? ' group-drop-target' : ''}${preview?.sourceId === event.id ? ' is-list-dragging' : ''}`}
+                      data-event-id={event.id} data-group-id={group?.id} data-stacked={(localCount > 1 && !isExpanded) || undefined}>
+                      {canMove && (
+                        <button className="quadrant-list-drag" type="button"
+                          aria-label={`拖动${mainStack ? '卡组' : '卡片'}「${title}」`}
+                          onPointerDown={(pointer) => begin(row, pointer)}
+                          onClick={(click) => {
+                            if (click.detail !== 0) return
+                            const action = mainStack ? '.quadrant-list-title' : '.quadrant-list-detail'
+                            click.currentTarget.closest('article')?.querySelector<HTMLButtonElement>(action)?.focus()
+                          }}>
+                          <span aria-hidden="true">⠿</span>
+                        </button>
+                      )}
+                      <div className="quadrant-list-copy">
+                        <button className="quadrant-list-title" type="button"
+                          aria-expanded={group ? isExpanded : undefined}
+                          onClick={() => group ? toggleStack(stackKey) : onEdit(event)}>
+                          <span className="quadrant-list-title-row">
+                            {group && (isExpanded
+                              ? <ChevronDown size={15} aria-hidden="true" />
+                              : <ChevronRight size={15} aria-hidden="true" />)}
+                            <span>{group && !mainStack ? `${direction(q, group.anchorQuadrant)} ` : ''}{title}</span>
+                          </span>
+                          {group && <small className="quadrant-list-group">{localCount} 张在此 · 全组 {totalCount} 张</small>}
+                        </button>
+                        {!group && event.deadline && <small>截止 {new Date(event.deadline).toLocaleString()}</small>}
+                      </div>
+                      <div className="quadrant-list-actions">
+                        <button type="button" className="quadrant-list-detail"
+                          aria-label={group ? `组详细信息「${group.name}」` : `详细信息「${event.text}」`}
+                          title={group ? '组详细信息' : '详细信息'}
+                          onClick={(click) => group ? onOpenGroup(group.id, click.currentTarget) : onEdit(event)}>
+                          <Info size={17} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="quadrant-list-delete"
+                          aria-label={group ? `删除卡组「${group.name}」` : `删除事件「${event.text}」`}
+                          title={group ? '删除卡组' : '删除事件'}
+                          onClick={() => group ? onDeleteGroup(group) : onDelete(event)}>
+                          <Trash2 size={17} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </article>
+                    {group && isExpanded && (
+                      <div className="quadrant-list-children">
+                        {members.map((member) => {
+                          const childRow: Row = { event: member, group, members: [member], localCount: 1, totalCount, isChild: true }
+                          return (
+                            <article className={`quadrant-list-event is-group-member${preview?.sourceId === member.id ? ' is-list-dragging' : ''}`}
+                              data-event-id={member.id} data-group-id={group.id} key={member.id}>
+                              <button className="quadrant-list-drag" type="button"
+                                aria-label={`拖动卡片「${member.text}」`}
+                                onPointerDown={(pointer) => begin(childRow, pointer)}>
+                                <span aria-hidden="true">⠿</span>
+                              </button>
+                              <div className="quadrant-list-copy">
+                                <button className="quadrant-list-title" type="button" onClick={() => onEdit(member)}>
+                                  <span>{member.text}</span>
+                                </button>
+                                {member.deadline && <small>截止 {new Date(member.deadline).toLocaleString()}</small>}
+                              </div>
+                              <div className="quadrant-list-actions">
+                                <button type="button" className="quadrant-list-detail"
+                                  aria-label={`详细信息「${member.text}」`} title="详细信息"
+                                  onClick={() => onEdit(member)}>
+                                  <Info size={16} aria-hidden="true" />
+                                </button>
+                                <button type="button" className="quadrant-list-delete"
+                                  aria-label={`删除事件「${member.text}」`} title="删除事件"
+                                  onClick={() => onDelete(member)}>
+                                  <Trash2 size={16} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
                     )}
-                    <div className="quadrant-list-copy">
-                      <button className="quadrant-list-title" type="button"
-                        onClick={(click) => group ? onOpenGroup(group.id, click.currentTarget) : onEdit(event)}>
-                        <span>{group && !mainStack ? `${direction(q, group.anchorQuadrant)} ` : ''}{title}</span>
-                        {group && <small className="quadrant-list-group">{localCount} 张在此 · 全组 {totalCount} 张</small>}
-                      </button>
-                      {!group && event.deadline && <small>截止 {new Date(event.deadline).toLocaleString()}</small>}
-                    </div>
-                    <div className="quadrant-list-actions">
-                      <button type="button" className="quadrant-list-detail" aria-label={`详细信息「${event.text}」`}
-                        title="详细信息" onClick={() => onEdit(event)}>
-                        <Info size={17} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="quadrant-list-delete" aria-label={`删除事件「${event.text}」`}
-                        title="删除事件" onClick={() => onDelete(event)}>
-                        <Trash2 size={17} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </article>
+                  </div>
                 )
               })}
               {emptyAnchors[q].map((group) => (
-                <button className="quadrant-list-anchor" data-group-id={group.id} key={group.id}
-                  type="button" onClick={(click) => onOpenGroup(group.id, click.currentTarget)}>
-                  <span>{group.name}</span><small>主象限暂空 · 查看组员</small>
-                </button>
+                <article className="quadrant-list-event quadrant-list-anchor" data-group-id={group.id} key={group.id}>
+                  <div className="quadrant-list-copy">
+                    <button className="quadrant-list-title" type="button"
+                      onClick={(click) => onOpenGroup(group.id, click.currentTarget)}>
+                      <span>{group.name}</span>
+                      <small className="quadrant-list-group">
+                        {events.some((event) => event.groupId === group.id) ? '主象限暂空 · 查看组员' : '空卡组 · 点击管理'}
+                      </small>
+                    </button>
+                  </div>
+                  <div className="quadrant-list-actions">
+                    <button type="button" className="quadrant-list-detail"
+                      aria-label={`组详细信息「${group.name}」`} title="组详细信息"
+                      onClick={(click) => onOpenGroup(group.id, click.currentTarget)}>
+                      <Info size={17} aria-hidden="true" />
+                    </button>
+                    <button type="button" className="quadrant-list-delete"
+                      aria-label={`删除卡组「${group.name}」`} title="删除卡组"
+                      onClick={() => onDeleteGroup(group)}>
+                      <Trash2 size={17} aria-hidden="true" />
+                    </button>
+                  </div>
+                </article>
               ))}
             </div>
           </section>

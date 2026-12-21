@@ -54,6 +54,17 @@ export function readLayout(): WallpaperLayout {
   } catch { return DEFAULT_LAYOUT }
 }
 
+// Use the rendered body/root box so iOS standalone (where innerHeight can be shorter than 100lvh)
+// sizes cover/center wallpapers against the full-screen canvas without leaving a bottom gap.
+export function wallpaperViewport(): [number, number] {
+  if (typeof window === 'undefined') return [1, 1]
+  const rootRect = typeof document !== 'undefined' ? document.documentElement?.getBoundingClientRect() : undefined
+  const bodyRect = typeof document !== 'undefined' ? document.body?.getBoundingClientRect() : undefined
+  const width = Math.max(1, bodyRect?.width || 0, rootRect?.width || 0, window.innerWidth || 0)
+  const height = Math.max(1, bodyRect?.height || 0, rootRect?.height || 0, window.innerHeight || 0)
+  return [width, height]
+}
+
 // Use the same viewport-relative dimensions for the background, dashboard texture and thumbnail.
 export function wallpaperSize(image: Wallpaper, layout: WallpaperLayout, width: number, height: number): string {
   const factor = layout.zoom / 100
@@ -97,7 +108,8 @@ export function showWallpaper(item: Wallpaper, layout: WallpaperLayout): void {
     root.style.setProperty('--desktop-wallpaper-frosted', texture(item.frosted ?? ''))
     active = item
   }
-  root.style.setProperty('--wallpaper-size', wallpaperSize(item, layout, innerWidth, innerHeight))
+  const [width, height] = wallpaperViewport()
+  root.style.setProperty('--wallpaper-size', wallpaperSize(item, layout, width, height))
   root.style.setProperty('--wallpaper-position', `calc(50% + ${layout.x}vw) calc(50% + ${layout.y}vh)`)
 }
 
@@ -154,9 +166,22 @@ export async function restoreDesktopWallpaper(): Promise<void> {
   if (item && readLayout().id === item.id) showWallpaper(item, layout)
 }
 
-if (typeof window !== 'undefined') window.addEventListener('resize', () => {
-  if (active) showWallpaper(active, readLayout())
-})
+if (typeof window !== 'undefined') {
+  const syncActiveWallpaper = (): void => {
+    if (active) showWallpaper(active, readLayout())
+  }
+  window.addEventListener('resize', syncActiveWallpaper)
+  window.visualViewport?.addEventListener('resize', syncActiveWallpaper)
+  if (typeof ResizeObserver === 'function' && typeof document !== 'undefined') {
+    const observeBody = (): void => {
+      if (!document.body) return
+      const observer = new ResizeObserver(syncActiveWallpaper)
+      observer.observe(document.body)
+    }
+    if (document.body) observeBody()
+    else window.addEventListener('DOMContentLoaded', observeBody, { once: true })
+  }
+}
 
 function wallpaperTexture(bitmap: ImageBitmap, maxEdge: number, blur: number): string {
   const ratio = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))

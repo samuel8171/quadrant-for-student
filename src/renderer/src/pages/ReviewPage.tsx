@@ -122,7 +122,6 @@ export default function ReviewPage(): JSX.Element {
               返回
             </button>
             <h1>复盘记录</h1>
-            <span className="title-underline" />
           </header>
           <ReviewRecords />
         </div>
@@ -135,19 +134,19 @@ export default function ReviewPage(): JSX.Element {
       <div key="compose" className={`review-view review-compose ${navDir === 'back' ? 'page-enter-left' : ''}`}>
         <header className="page-header review-header">
           <h1>周日复盘</h1>
-          <span className="title-underline" />
           <div className="review-header-actions">
             <button className="review-btn ghost" onClick={() => { saveReviewDraft(); showToast('草稿已保存') }}>
               <BookMarked size={15} />
-              保存草稿
+              <span>保存草稿</span>
             </button>
             <button className="review-btn primary" onClick={() => void saveWord()}>
               <FileDown size={15} />
-              {isDesktopRuntime() ? '保存为 Word' : '保存记录'}
+              <span className="review-btn-label-desktop">{isDesktopRuntime() ? '保存为 Word' : '保存记录'}</span>
+              <span className="review-btn-label-mobile">保存</span>
             </button>
-            <button className="review-btn ghost" onClick={goRecords}>
+            <button className="review-btn ghost review-btn-records" aria-label="复盘记录" title="复盘记录" onClick={goRecords}>
               <FolderOpen size={15} />
-              复盘记录
+              <span className="review-btn-label-desktop">复盘记录</span>
             </button>
           </div>
         </header>

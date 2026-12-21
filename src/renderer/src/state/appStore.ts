@@ -76,10 +76,16 @@ function withQuadrantLayout(current: AppData, events: QuadrantEvent[], eventGrou
   return { ...current, events, eventGroups, ...(expanded ? { canvasBounds: required } : {}) }
 }
 
-function pruneEmptyEventGroups(events: QuadrantEvent[], groups: EventGroup[] | undefined): EventGroup[] | undefined {
+function pruneEmptyEventGroups(
+  events: QuadrantEvent[],
+  groups: EventGroup[] | undefined,
+  onlyGroupIds?: Iterable<string | undefined>
+): EventGroup[] | undefined {
   if (!groups) return groups
+  const scope = onlyGroupIds ? new Set(Array.from(onlyGroupIds).filter((id): id is string => Boolean(id))) : null
+  if (scope && scope.size === 0) return groups
   const used = new Set(events.map((event) => event.groupId).filter((id): id is string => Boolean(id)))
-  const next = groups.filter((group) => used.has(group.id))
+  const next = groups.filter((group) => used.has(group.id) || (scope !== null && !scope.has(group.id)))
   return next.length === groups.length ? groups : next
 }
 
@@ -157,11 +163,15 @@ interface AppState {
   deleteEvent: (id: string, cancelBinding?: boolean) => void
   moveEvent: (id: string, worldX: number, worldY: number, view: ViewState) => void
   moveEventToQuadrant: (id: string, quadrant: Quadrant) => void
+  createEmptyEventGroup: (fields: Omit<EventGroup, 'id'>) => string
   createEventGroupWithEvents: (fields: Omit<EventGroup, 'id'>, eventIds: string[], moveEventId?: string, quadrant?: Quadrant) => string
   renameEventGroup: (id: string, name: string) => void
+  deleteEventGroup: (id: string) => void
   assignEventToGroup: (eventId: string, groupId: string | undefined, quadrant?: Quadrant, targetPoint?: { x: number; y: number }) => void
   moveEventGroup: (eventId: string, quadrant: Quadrant, deltaX?: number, deltaY?: number, anchorPoint?: { x: number; y: number }) => void
+  moveEventGroupById: (groupId: string, quadrant: Quadrant, anchorPoint?: { x: number; y: number }) => void
   moveEventGroupAnchor: (groupId: string, x: number, y: number) => void
+  duplicateEvent: (id: string, view: ViewState) => string | null
   copyEvent: (id: string) => void
   cutEvent: (id: string) => void
   pasteEvent: (view: ViewState, targetX?: number, targetY?: number) => void
@@ -694,11 +704,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteEvent: (id, cancelBinding) => {
     const current = get().data
+    const removedGroupId = current.events.find((event) => event.id === id)?.groupId
     const events = eventRules.deleteEventFromList(current.events, id)
     let data: AppData = {
       ...current,
       events,
-      eventGroups: pruneEmptyEventGroups(events, current.eventGroups),
+      eventGroups: pruneEmptyEventGroups(events, current.eventGroups, [removedGroupId]),
       /*
        * 顺带解除周计划的镜像链接。**这不是可选的清理**：留着悬空的
        * `quadrantEventId` 会让用户下次编辑那条周事件时凭空长出一张新卡片
@@ -736,17 +747,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ data })
   },
 
+  createEmptyEventGroup: (fields) => {
+    const current = get().data
+    const raw: EventGroup = { ...fields, id: crypto.randomUUID(), name: fields.name.trim() || '新分组' }
+    const group = placeGroupAnchor(raw, fields.anchorQuadrant, { x: fields.anchorX, y: fields.anchorY })
+    const groups = [...(current.eventGroups ?? []), group]
+    const data = withQuadrantLayout(current, current.events, groups)
+    saveSoon(data)
+    set({ data })
+    return group.id
+  },
+
   createEventGroupWithEvents: (fields, eventIds, moveEventId, quadrant) => {
     const group: EventGroup = { ...fields, id: crypto.randomUUID(), name: fields.name.trim() }
     const current = get().data
     const ids = new Set(eventIds)
+    const previousGroupIds = current.events.filter((event) => ids.has(event.id)).map((event) => event.groupId)
     const events = current.events.map((event) => {
       if (!ids.has(event.id)) return event
       const member = { ...event, groupId: group.id }
       if (event.id !== moveEventId || quadrant === undefined) return member
       return setEventQuadrant({ ...member, x: group.anchorX, y: group.anchorY }, quadrant)
     })
-    const groups = pruneEmptyEventGroups(events, [...(current.eventGroups ?? []), group])
+    const groups = pruneEmptyEventGroups(events, [...(current.eventGroups ?? []), group], previousGroupIds)
     const data = withQuadrantLayout(current, events, groups)
     saveSoon(data)
     set({ data })
@@ -763,19 +786,36 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ data })
   },
 
+  deleteEventGroup: (id) => {
+    const current = get().data
+    const groups = current.eventGroups?.filter((group) => group.id !== id)
+    const events = current.events.map((event) => {
+      if (event.groupId !== id) return event
+      const { groupId: _removed, ...rest } = event
+      return rest
+    })
+    const data = {
+      ...current,
+      events,
+      eventGroups: groups
+    }
+    saveSoon(data)
+    set({ data })
+  },
+
   assignEventToGroup: (eventId, groupId, quadrant, targetPoint) => {
     const current = get().data
     const target = current.events.find((event) => event.id === eventId)
     const group = current.eventGroups?.find((item) => item.id === groupId)
     if (!target || (groupId !== undefined && !group)) return
-    const { groupId: _previousGroup, ...independent } = target
+    const { groupId: previousGroupId, ...independent } = target
     let updated: QuadrantEvent = group ? { ...independent, groupId: group.id } : independent
     if (quadrant !== undefined) {
       const destination = targetPoint ?? (group ? { x: group.anchorX, y: group.anchorY } : target)
       updated = setEventQuadrant({ ...updated, x: destination.x, y: destination.y }, quadrant)
     }
     const events = current.events.map((event) => event === target ? updated : event)
-    const data = withQuadrantLayout(current, events, pruneEmptyEventGroups(events, current.eventGroups))
+    const data = withQuadrantLayout(current, events, pruneEmptyEventGroups(events, current.eventGroups, [previousGroupId]))
     saveSoon(data)
     set({ data })
   },
@@ -800,6 +840,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ data })
   },
 
+  moveEventGroupById: (groupId, quadrant, anchorPoint) => {
+    const current = get().data
+    const targetGroup = current.eventGroups?.find((group) => group.id === groupId)
+    if (!targetGroup) return
+    const member = current.events.find((item) => item.groupId === groupId)
+    if (member) {
+      const nextAnchor = anchorPoint ?? positionInQuadrant(targetGroup.anchorX, targetGroup.anchorY, MIN_EVENT_WIDTH_UNITS, targetGroup.anchorQuadrant, quadrant)
+      get().moveEventGroup(member.id, quadrant, undefined, undefined, nextAnchor)
+      return
+    }
+    const nextAnchor = anchorPoint ?? positionInQuadrant(targetGroup.anchorX, targetGroup.anchorY, MIN_EVENT_WIDTH_UNITS, targetGroup.anchorQuadrant, quadrant)
+    const groups = current.eventGroups?.map((group) => group.id === groupId
+      ? placeGroupAnchor(group, quadrant, nextAnchor)
+      : group)
+    const data = withQuadrantLayout(current, current.events, groups)
+    saveSoon(data)
+    set({ data })
+  },
+
   moveEventGroupAnchor: (groupId, x, y) => {
     const current = get().data
     const target = current.eventGroups?.find((group) => group.id === groupId)
@@ -809,6 +868,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     const data = withQuadrantLayout(current, current.events, groups)
     saveSoon(data)
     set({ data })
+  },
+
+  duplicateEvent: (id, view) => {
+    const current = get().data
+    const source = current.events.find((e) => e.id === id)
+    if (!source) return null
+    const extraOccupied = (current.eventGroups ?? [])
+      .filter((group) => group.anchorQuadrant === source.quadrant)
+      .map((group) => ({ left: group.anchorX, top: group.anchorY, width: 8, height: EVENT_HEIGHT_UNITS }))
+    const result = eventRules.duplicateEventInList(current.events, id, view, extraOccupied)
+    if (!result) return null
+    const data = withQuadrantLayout(current, result.events)
+    saveSoon(data)
+    set({ data })
+    return result.created.id
   },
 
   copyEvent: (id) => {
@@ -823,7 +897,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const data = {
         ...current,
         events,
-        eventGroups: pruneEmptyEventGroups(events, current.eventGroups),
+        eventGroups: pruneEmptyEventGroups(events, current.eventGroups, [clipboard.groupId]),
         // 剪切同样是一次"删除"：镜像没了，链接必须一起解除（粘贴出来的那张是**新 id**，
         // 永远不会自动接回原来的周事件上）。理由见 weekRules.unlinkQuadrantEvent。
         weekEvents: weekRules.unlinkQuadrantEvent(current.weekEvents, id)
@@ -976,7 +1050,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const events = card ? eventRules.deleteEventFromList(data.events, card.id) : data.events
     const past = preservePastSchedule(data.weekEvents, completed, now)
     const weekEvents = card ? weekRules.unlinkQuadrantEvent(past, card.id) : past
-    let next = writeCommitment({ ...data, events, eventGroups: pruneEmptyEventGroups(events, data.eventGroups) },
+    let next = writeCommitment({ ...data, events, eventGroups: pruneEmptyEventGroups(events, data.eventGroups, [card?.groupId]) },
       completed, weekEvents)
     if (billing && canBillCommitmentOnDate(data.money, actualDate, commitmentToday(now, commitment.timeZone))) {
       const sourceEvent = card ?? { id: commitment.quadrantEventId, text: commitment.title, quadrant: commitment.quadrant }
@@ -1088,8 +1162,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         events = [...withoutOld, synced]
       }
     }
+    const removedGroupId = current.quadrantEventId
+      ? currentData.events.find((e) => e.id === current.quadrantEventId)?.groupId
+      : undefined
     const data = {
-      ...withQuadrantLayout(currentData, events, pruneEmptyEventGroups(events, currentData.eventGroups)),
+      ...withQuadrantLayout(currentData, events, pruneEmptyEventGroups(events, currentData.eventGroups, [removedGroupId])),
       weekEvents: nextWeekEvents
     }
     saveSoon(data)
@@ -1103,10 +1180,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     const events = current?.quadrantEventId
       ? currentData.events.filter((e) => e.id !== current.quadrantEventId)
       : currentData.events
+    const removedGroupId = current?.quadrantEventId
+      ? currentData.events.find((e) => e.id === current.quadrantEventId)?.groupId
+      : undefined
     const data = {
       ...currentData,
       events,
-      eventGroups: pruneEmptyEventGroups(events, currentData.eventGroups),
+      eventGroups: pruneEmptyEventGroups(events, currentData.eventGroups, [removedGroupId]),
       weekEvents: weekRules.deleteWeekEventFromList(currentData.weekEvents, id)
     }
     saveSoon(data)
@@ -1439,9 +1519,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!data.events.some((item) => item.id === event.id) &&
         data.commitments?.some((item) => item.quadrantEventId === event.id && item.completion)) return false
     const mirroredWeekId = data.weekEvents.find((w) => w.quadrantEventId === event.id)?.id
+    const removedGroupId = data.events.find((item) => item.id === event.id)?.groupId
     const events = eventRules.deleteEventFromList(data.events, event.id)
     const weekEvents = weekRules.unlinkQuadrantEvent(data.weekEvents, event.id)
-    let next: AppData = { ...data, events, eventGroups: pruneEmptyEventGroups(events, data.eventGroups), weekEvents }
+    let next: AppData = { ...data, events, eventGroups: pruneEmptyEventGroups(events, data.eventGroups, [removedGroupId]), weekEvents }
     if (answer.billable) next = withQuadrantBilling(next, event, date, { actualMin: answer.actualMin, nowMin }, undefined, mirroredWeekId)
     saveSoon(next)
     set({ data: next })

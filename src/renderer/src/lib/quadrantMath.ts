@@ -1,4 +1,4 @@
-import type { Quadrant, QuadrantEvent } from '../../../shared/types'
+import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 
 export interface ViewState {
   zoom: number
@@ -200,4 +200,131 @@ export function escalateEvent(e: QuadrantEvent, now: Date): QuadrantEvent {
   if (new Date(e.escalateAt).getTime() > now.getTime()) return e
   const target: Quadrant = e.quadrant === 2 ? 1 : 4
   return { ...e, quadrant: target, x: -e.x - e.width, escalateAt: undefined }
+}
+
+export const BUBBLE_GAP_PX = 8
+export const BUBBLE_MARGIN_PX = 8
+export const ESTIMATED_BUBBLE_HEIGHT_PX = 160
+
+export function computeBubbleCenter(
+  cardLeft: number,
+  cardTop: number,
+  cardBottom: number,
+  viewportHeight: number,
+  measuredHeight: number
+): { top: string; left: string; placement: 'above' | 'below' } {
+  const height = measuredHeight > 0 ? measuredHeight : ESTIMATED_BUBBLE_HEIGHT_PX
+  const fitsAbove = cardTop - BUBBLE_GAP_PX - height >= BUBBLE_MARGIN_PX
+  const fitsBelow = viewportHeight <= 0 || cardBottom + BUBBLE_GAP_PX + height <= viewportHeight - BUBBLE_MARGIN_PX
+  const placement: 'above' | 'below' = fitsAbove
+    ? 'above'
+    : fitsBelow
+      ? 'below'
+      : cardTop >= viewportHeight - cardBottom
+        ? 'above'
+        : 'below'
+  const targetY = placement === 'above'
+    ? `calc(${cardTop}px - ${BUBBLE_GAP_PX}px - var(--gs-panel-h, 0px) / 2)`
+    : `calc(${cardBottom}px + ${BUBBLE_GAP_PX}px + var(--gs-panel-h, 0px) / 2)`
+  const targetX = `calc(${cardLeft}px + var(--gs-panel-w, 0px) / 2)`
+  return {
+    top: `max(calc(var(--gs-panel-h, 0px) / 2 + ${BUBBLE_MARGIN_PX}px), min(${targetY}, calc(100% - var(--gs-panel-h, 0px) / 2 - ${BUBBLE_MARGIN_PX}px)))`,
+    left: `max(calc(var(--gs-panel-w, 0px) / 2 + ${BUBBLE_MARGIN_PX}px), min(${targetX}, calc(100% - var(--gs-panel-w, 0px) / 2 - ${BUBBLE_MARGIN_PX}px)))`,
+    placement
+  }
+}
+
+export const EXPANDED_GROUP_ROW_STEP = 1.95
+
+export interface BoardCard {
+  event: QuadrantEvent
+  display: QuadrantEvent
+  group?: EventGroup
+  total: number
+  local: number
+  expandedMember?: boolean
+}
+
+export interface ExpandedGroupHeader {
+  key: string
+  group: EventGroup
+  quadrant: Quadrant
+  x: number
+  y: number
+  width: number
+  local: number
+  total: number
+  isRemote: boolean
+  memberCount: number
+}
+
+export function layoutCanvasGroups(
+  events: readonly QuadrantEvent[],
+  groups: readonly EventGroup[],
+  revealedId: string | null,
+  expandedKeys: ReadonlySet<string>
+): { cards: BoardCard[]; expandedHeaders: ExpandedGroupHeader[] } {
+  const groupsById = new Map(groups.map((group) => [group.id, group]))
+  const members = new Map<string, QuadrantEvent[]>()
+  const cards: BoardCard[] = []
+  const expandedHeaders: ExpandedGroupHeader[] = []
+
+  for (const event of events) {
+    if (!event.groupId || !groupsById.has(event.groupId)) {
+      cards.push({ event, display: event, total: 1, local: 1 })
+      continue
+    }
+    const existing = members.get(event.groupId) ?? []
+    existing.push(event)
+    members.set(event.groupId, existing)
+  }
+
+  const identityView: ViewState = { zoom: 1, panX: 0, panY: 0 }
+  for (const [id, all] of members) {
+    const group = groupsById.get(id)!
+    for (const quadrant of QUADRANT_ORDER) {
+      const local = all.filter((event) => event.quadrant === quadrant)
+      if (local.length === 0) continue
+      const main = quadrant === group.anchorQuadrant
+      const distance = (event: QuadrantEvent): number => Math.hypot(event.x - group.anchorX, event.y - group.anchorY)
+      const representative = main
+        ? local.reduce((closest, candidate) => distance(candidate) < distance(closest) ? candidate : closest)
+        : local[0]
+      const baseX = main ? group.anchorX : representative.x
+      const baseY = main ? group.anchorY : representative.y
+      const key = `${quadrant}:${group.id}`
+      if (!expandedKeys.has(key)) {
+        const event = local.find((member) => member.id === revealedId) ?? representative
+        const display = clampEventToQuadrant({ ...event, x: baseX, y: baseY }, identityView)
+        cards.push({ event, display, group, total: all.length, local: local.length })
+        continue
+      }
+      const headerWidth = Math.max(8, ...local.map((member) => member.width))
+      const clampedHeader = clampEventToQuadrant(
+        { id: group.id, text: group.name, remark: '', quadrant, x: baseX, y: baseY, width: headerWidth, createdAt: '' },
+        identityView
+      )
+      expandedHeaders.push({
+        key,
+        group,
+        quadrant,
+        x: clampedHeader.x,
+        y: clampedHeader.y,
+        width: headerWidth,
+        local: local.length,
+        total: all.length,
+        isRemote: !main,
+        memberCount: local.length
+      })
+      local.forEach((member, index) => {
+        const display = clampEventToQuadrant(
+          { ...member, x: clampedHeader.x, y: clampedHeader.y - (index + 1) * EXPANDED_GROUP_ROW_STEP },
+          identityView
+        )
+        cards.push({ event: member, display, group, total: all.length, local: local.length, expandedMember: true })
+      })
+    }
+  }
+
+  return { cards, expandedHeaders }
 }

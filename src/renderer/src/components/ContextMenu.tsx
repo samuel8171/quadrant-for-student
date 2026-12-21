@@ -1,19 +1,28 @@
-import { Check, ClipboardPaste, Copy, ImagePlus, Info, Save, Scissors, Trash2 } from 'lucide-react'
+import { Check, CopyPlus, FolderPlus, ImagePlus, Info, Pencil, Trash2 } from 'lucide-react'
 import AnimatedGlassMenu from './glass/AnimatedGlassMenu'
 
 export interface ContextMenuState {
   x: number
   y: number
   eventId?: string
+  groupId?: string
   worldX?: number
   worldY?: number
 }
 
-type MenuAction = 'complete' | 'cut' | 'copy' | 'paste' | 'delete' | 'save' | 'detail' | 'photo'
+export type MenuAction =
+  | 'complete'
+  | 'duplicate'
+  | 'photo'
+  | 'delete'
+  | 'detail'
+  | 'add-group'
+  | 'detail-group'
+  | 'rename-group'
+  | 'delete-group'
 
 interface Props {
   menu: ContextMenuState | null
-  canPaste: boolean
   /** 该事件还能不能再加照片（未达上限）。画布上的空白菜单不显示本项。 */
   canAddPhoto: boolean
   /**
@@ -25,35 +34,43 @@ interface Props {
   onClose: () => void
 }
 
-const ITEMS: { action: MenuAction; label: string; icon: typeof Copy }[] = [
+const EVENT_ITEMS: { action: MenuAction; label: string; icon: typeof CopyPlus }[] = [
   { action: 'complete', label: '标记完成', icon: Check },
-  { action: 'cut', label: '剪切', icon: Scissors },
-  { action: 'copy', label: '复制', icon: Copy },
-  { action: 'paste', label: '粘贴', icon: ClipboardPaste },
+  { action: 'duplicate', label: '添加副本', icon: CopyPlus },
   { action: 'photo', label: '添加照片', icon: ImagePlus },
   { action: 'delete', label: '删除', icon: Trash2 },
-  { action: 'save', label: '保存', icon: Save },
   { action: 'detail', label: '详细信息', icon: Info }
+]
+
+const CANVAS_ITEMS: { action: MenuAction; label: string; icon: typeof CopyPlus }[] = [
+  { action: 'add-group', label: '添加组', icon: FolderPlus }
+]
+
+const GROUP_ITEMS: { action: MenuAction; label: string; icon: typeof CopyPlus }[] = [
+  { action: 'detail-group', label: '组详细信息', icon: Info },
+  { action: 'rename-group', label: '修改组名称', icon: Pencil },
+  { action: 'delete-group', label: '删除', icon: Trash2 }
 ]
 
 export default function ContextMenu({
   menu,
-  canPaste,
   canAddPhoto,
   canComplete,
   onAction,
   onClose
 }: Props): JSX.Element {
-  const items = menu?.eventId
-    ? ITEMS.filter(
-        (item) =>
-          (item.action !== 'photo' || canAddPhoto) &&
-          (item.action !== 'complete' || canComplete)
-      )
-    : ITEMS.filter((item) => item.action === 'paste')
+  const items = menu?.groupId
+    ? GROUP_ITEMS
+    : menu?.eventId
+      ? EVENT_ITEMS.filter(
+          (item) =>
+            (item.action !== 'photo' || canAddPhoto) &&
+            (item.action !== 'complete' || canComplete)
+        )
+      : CANVAS_ITEMS
 
   return <AnimatedGlassMenu placement={menu} onClose={onClose} items={items.map(({ action, label, icon }) => ({
-    key: action, label, icon, danger: action === 'delete', disabled: action === 'paste' && !canPaste,
+    key: action, label, icon, danger: action === 'delete' || action === 'delete-group',
     onSelect: () => onAction(action)
   }))} />
 }

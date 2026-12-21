@@ -77,11 +77,23 @@
   box-sizing: border-box;
 }
 
+html {
+  background: var(--bg);
+}
+
+/*
+ * 根容器与 body 同样按 max(100%, --app-height) 撑满全屏（与 glass.css 的 .gs-viewport 同口径）：
+ * iOS PWA standalone 下初始包含块（100%）会比真实屏幕矮一个状态栏安全区（402×874 上报 812px），
+ * 若 html/body 停在 100%，body 上挂的自定义壁纸在 cover/center 模式下会在 y=812 处截断，
+ * 底部露出一条 62px 的纯色留白；同时给 html 补上 --bg 兜底，避免壁纸画布回退到较矮的 ICB。
+ */
 html,
 body,
 #root {
   height: 100%;
+  height: max(100%, var(--app-height, 0px));
   min-height: 100%;
+  min-height: max(100%, var(--app-height, 0px));
   margin: 0;
 }
 
@@ -285,21 +297,6 @@ body {
 .page-header h1 {
   margin: 0;
   font-size: 26px;
-}
-
-/*
- * 标题旁的强调条。必须 `align-self: center` 而不是随容器 align-items 走：
- * 移动端 `.review-header` 是 flex-start（为了让操作按钮换行后靠上），
- * 这时 3px 高的强调条会贴到标题**上沿**，实测垂直中心比标题低 11.5px，
- * 看着就是"没对齐"。固定自居中后，无论容器怎么设都跟标题中线齐平。
- */
-.title-underline {
-  width: 44px;
-  height: 3px;
-  flex: none;
-  align-self: center;
-  border-radius: 2px;
-  background: var(--accent);
 }
 
 .placeholder {
@@ -1313,12 +1310,49 @@ body {
 }
 .event-card.group-drop-target,
 .quadrant-list-event.group-drop-target { outline: 2px solid #a9d2ff; outline-offset: 3px; }
-.event-group-badge {
+.event-group-badge-wrap {
   position: absolute; z-index: 4; right: -2px; bottom: calc(100% - 3px);
-  max-width: min(100%, 190px); min-height: 21px; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px;
+  display: inline-flex; align-items: center; gap: 3px;
+  max-width: min(100%, 216px);
+}
+.event-group-badge {
+  display: inline-flex; align-items: center; gap: 2px;
+  min-width: 0; max-width: 190px; min-height: 21px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px;
   border: 1px solid #516883; border-radius: 5px;
   color: #ebf2ff; background: #243143; font: inherit; font-size: 11px; cursor: pointer;
+}
+.event-group-badge > svg { flex: none; opacity: .85; }
+.event-group-badge > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-group-info-btn {
+  display: grid; place-items: center; flex: none;
+  width: 21px; height: 21px; padding: 0;
+  border: 1px solid #516883; border-radius: 5px;
+  color: #ebf2ff; background: #243143; cursor: pointer;
+}
+.event-group-info-btn:hover { border-color: #a9d2ff; color: #fff; }
+.quadrant-group-expanded-frame {
+  position: absolute; z-index: 0; pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--quadrant-ink) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--quadrant-ink) 7%, transparent);
+}
+.quadrant-group-expanded-header {
+  position: absolute; z-index: 3; height: 32px;
+  display: flex; align-items: center; gap: 5px; padding: 0 6px 0 8px;
+  border: 1px solid #516883; border-radius: 7px;
+  background: #243143; color: #ebf2ff; font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; user-select: none;
+}
+.quadrant-group-expanded-header > svg { flex: none; opacity: .85; }
+.quadrant-group-expanded-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.quadrant-group-expanded-header .event-group-info-btn {
+  border-color: transparent; background: transparent;
+}
+.quadrant-group-expanded-header .event-group-info-btn:hover {
+  border-color: #516883; background: rgba(255, 255, 255, .08);
 }
 .event-card.stacked::before,
 .event-card.group-drop-target::before {
@@ -1348,11 +1382,23 @@ body {
 .quadrant-compass.q4 { bottom: 8px; right: 8px; }
 .quadrant-drop-ghost { position: absolute; height: 32px; border: 1px dashed var(--quadrant-ink); border-radius: 7px; pointer-events: none; }
 .quadrant-group-anchor {
-  position: absolute; width: 160px; min-height: 32px; padding: 4px 8px;
+  position: absolute; display: inline-flex; align-items: center; gap: 6px;
+  width: 160px; min-height: 32px; padding: 4px 8px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border: 1px dashed var(--quadrant-ink); border-radius: 6px;
-  background: #1c2028; color: var(--quadrant-ink); font: inherit; cursor: pointer;
+  background: #1c2028; color: var(--quadrant-ink); font: inherit;
+  cursor: pointer; user-select: none; touch-action: none;
 }
+.quadrant-group-anchor > svg { flex: none; opacity: .85; }
+.quadrant-group-anchor > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quadrant-group-anchor.armed { transform: scale(1.04); box-shadow: 0 0 0 2px color-mix(in srgb, var(--quadrant-ink) 45%, transparent); }
+.quadrant-group-anchor.dragging { z-index: 6; opacity: .88; pointer-events: none; }
+.quadrant-group-anchor.group-drop-target {
+  border-style: solid;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--quadrant-ink) 32%, transparent);
+}
+.quadrant-group-empty { margin: 8px 0; font-size: 13px; color: var(--text-secondary); text-align: center; }
+.quadrant-group-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .quadrant-overview-marker {
   position: absolute; transform: translate(-50%, -50%);
   display: grid; place-items: center; width: 28px; height: 28px;
@@ -2976,6 +3022,10 @@ body {
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
+}
+
+.review-btn-label-mobile {
+  display: none;
 }
 
 .review-btn.ghost {
@@ -4786,24 +4836,49 @@ body {
   }
 
   .review-header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 6px;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .review-header h1 {
+    font-size: 19px;
+    white-space: nowrap;
+    flex: none;
   }
 
   .review-header-actions {
-    width: 100%;
-    margin-left: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: auto;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
     gap: 6px;
+    min-width: 0;
   }
 
   .review-btn {
     justify-content: center;
     min-width: 0;
-    padding: 7px 5px;
+    padding: 6px 8px;
+    gap: 4px;
     font-size: 12px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .review-btn-records {
+    width: 40px;
+    min-width: 40px;
+    padding: 6px;
+  }
+
+  .review-btn-label-desktop {
+    display: none;
+  }
+
+  .review-btn-label-mobile {
+    display: inline;
   }
 
   .review-sliders {
@@ -5266,17 +5341,53 @@ body {
   }
 
   .subtask-topbar {
-    align-items: flex-start;
-    flex-wrap: wrap;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .subtask-topbar .back-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 6px 10px;
+    gap: 4px;
+    font-size: 13px;
   }
 
   .subtask-topbar .subtask-header {
+    flex: 1 1 0;
     min-width: 0;
-    flex-basis: calc(100% - 56px);
+    flex-basis: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .subtask-topbar .subtask-header h1 {
+    width: 100%;
+    font-size: 17px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtask-topbar .subtask-progress {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
   }
 
   .subtask-topbar .add-group-btn {
-    margin-left: auto;
+    margin-left: 0;
+    flex: none;
+    white-space: nowrap;
+    padding: 6px 10px;
+    gap: 4px;
+    font-size: 12px;
   }
 
   .subtask-area {
@@ -5644,7 +5755,7 @@ body {
 @media (max-width: 767px) {
   /* 窄屏下可输入控件已被全局规则抬到 16px（防 iOS 聚焦缩放），气泡随之放宽以免挤爆。 */
   .quadrant-cost-bubble {
-    width: 260px;
+    width: 100%;
     font-size: 14px;
   }
   .qcb-opt,
@@ -5697,7 +5808,63 @@ html[data-standalone='true'] {
 }
 
 .storage-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
   padding: 0.6rem 1rem;
   color: #ffdb99;
   background: #34291b;
+  font-size: 13px;
+}
+
+.storage-notice button {
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  /*
+   * 移动端提示条必须自带顶部安全区避让，避免正文或按钮被钻进状态栏/灵动岛下方
+   * 被系统模糊成异色条块；同时避免下方页面再叠算一次 --safe-top。
+   */
+  .storage-notice {
+    padding: calc(12px + var(--safe-top)) 14px 10px;
+  }
+
+  .storage-notice + .page-switch :is(.page, .quadrant-page, .weekly-page, .review-page, .day-page, .page.mine-page) {
+    padding-top: 12px;
+  }
+
+  .storage-notice + .page-switch :is(.planner-header, .settle-card) {
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 369px) {
+  .review-header h1 {
+    font-size: 17px;
+  }
+  .review-header-actions {
+    gap: 4px;
+  }
+  .review-btn {
+    padding: 6px 6px;
+    font-size: 11px;
+  }
+  .review-btn-records {
+    width: 36px;
+    min-width: 36px;
+  }
+  .subtask-topbar .back-btn,
+  .subtask-topbar .add-group-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
 }

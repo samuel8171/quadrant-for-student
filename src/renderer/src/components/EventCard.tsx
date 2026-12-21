@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { ChevronRight, Info, X } from 'lucide-react'
 import type { QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
 import { UNIT } from '../lib/quadrantMath'
@@ -25,8 +25,11 @@ interface Props {
   groupLabel?: string
   groupActionLabel?: string
   stacked?: boolean
+  expandedMember?: boolean
   overview?: boolean
   onOpenGroup?: (trigger: HTMLButtonElement) => void
+  onToggleGroupExpand?: () => void
+  onGroupContextMenu?: (e: React.MouseEvent, groupId: string) => void
   onActivate?: (trigger: HTMLDivElement) => void
   onSelect: () => void
   /** 短按缩略图 → 打开大图查看器，参数为该图在本事件照片里的下标。 */
@@ -64,8 +67,11 @@ export default function EventCard({
   groupLabel,
   groupActionLabel,
   stacked = false,
+  expandedMember = false,
   overview = false,
   onOpenGroup,
+  onToggleGroupExpand,
+  onGroupContextMenu,
   onActivate,
   onSelect,
   onOpenPhoto,
@@ -127,7 +133,7 @@ export default function EventCard({
         dragging ? ' dragging' : ''
       }${overdue ? ' overdue' : ''}${selected ? ' selected' : ''}${
         photosOpen ? ' photos-open' : ''
-      }${stacked ? ' stacked' : ''}${groupDropTarget ? ' group-drop-target' : ''}`}
+      }${stacked ? ' stacked' : ''}${expandedMember ? ' is-expanded-member' : ''}${groupDropTarget ? ' group-drop-target' : ''}`}
       style={{ left: event.x * UNIT, top: -event.y * UNIT, width: event.width * UNIT }}
       onPointerDown={onSelect}
       onFocus={onSelect}
@@ -146,15 +152,48 @@ export default function EventCard({
     >
       {(hover || selected) && <span className="event-handle" />}
       <span className="event-text">{event.text}</span>
-      {event.groupId && <button
-        type="button"
-        className="event-group-badge"
-        tabIndex={overview ? -1 : 0}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => { e.stopPropagation(); onOpenGroup?.(e.currentTarget) }}
-        aria-label={groupActionLabel ?? `打开卡组，共 ${groupCount} 张卡`}
-        title={groupLabel}
-      >{groupLabel}</button>}
+      {event.groupId && !expandedMember && (
+        <div
+          className="event-group-badge-wrap"
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => {
+            if (!onGroupContextMenu || !event.groupId) return
+            e.preventDefault()
+            e.stopPropagation()
+            onGroupContextMenu(e, event.groupId)
+          }}
+        >
+          <button
+            type="button"
+            className="event-group-badge"
+            tabIndex={overview ? -1 : 0}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (onToggleGroupExpand) onToggleGroupExpand()
+              else onOpenGroup?.(e.currentTarget)
+            }}
+            aria-label={`展开卡组「${groupLabel ?? ''}」`}
+            aria-expanded={false}
+            title={groupLabel}
+          >
+            <ChevronRight size={12} aria-hidden="true" />
+            <span>{groupLabel}</span>
+          </button>
+          <button
+            type="button"
+            className="event-group-info-btn"
+            tabIndex={overview ? -1 : 0}
+            onClick={(e) => {
+              e.stopPropagation()
+              onOpenGroup?.(e.currentTarget)
+            }}
+            aria-label={groupActionLabel ?? `打开组详细信息，共 ${groupCount} 张卡`}
+            title="组详细信息"
+          >
+            <Info size={12} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {event.deadline && (
         <span className="event-deadline">截止：{formatDeadline(event.deadline)}</span>
       )}

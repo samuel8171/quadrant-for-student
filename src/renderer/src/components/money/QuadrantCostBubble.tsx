@@ -1,8 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { MoneyConfig, QuadrantEvent } from '../../../../shared/types'
 import { quadrantCostOf } from '../../../../shared/money'
 import { MAX_DURATION_MIN } from '../../lib/weekRules'
-import { worldToScreenX, worldToScreenY, type ViewState } from '../../lib/quadrantMath'
+import {
+  ESTIMATED_BUBBLE_HEIGHT_PX,
+  EVENT_HEIGHT_UNITS,
+  computeBubbleCenter,
+  worldToScreenX,
+  worldToScreenY,
+  type ViewState
+} from '../../lib/quadrantMath'
 import GlassSurface from '../glass/GlassSurface'
 
 /** 小时输入的允许上界，由域模型的时长上限换算（10 小时）。 */
@@ -25,6 +32,7 @@ interface Props {
    * 详见组件头注释。
    */
   view: ViewState
+  viewport: { width: number; height: number }
   /**
    * 完成时刻自 0 点起的分钟数。
    *
@@ -66,6 +74,7 @@ interface Props {
 export default function QuadrantCostBubble({
   event,
   view,
+  viewport,
   nowMin,
   config,
   alreadyBilled,
@@ -76,6 +85,10 @@ export default function QuadrantCostBubble({
   const [billable, setBillable] = useState(false)
   // 刻意不预填（spec 13.1 决策 2）。
   const [hoursText, setHoursText] = useState('')
+  const [panelHeight, setPanelHeight] = useState(ESTIMATED_BUBBLE_HEIGHT_PX)
+  const handleGeometry = useCallback((geometry: { width: number; height: number }) => {
+    setPanelHeight((prev) => (prev === geometry.height ? prev : geometry.height))
+  }, [])
 
   const hours = Number(hoursText)
   const validHours = Number.isFinite(hours) && hours > 0
@@ -112,6 +125,11 @@ export default function QuadrantCostBubble({
    */
   const cardLeft = worldToScreenX(event.x, view)
   const cardTop = worldToScreenY(event.y, view)
+  const cardBottom = worldToScreenY(event.y - EVENT_HEIGHT_UNITS, view)
+  const center = computeBubbleCenter(cardLeft, cardTop, cardBottom, viewport.height, panelHeight)
+  const contentWidth = viewport.width > 0
+    ? `${Math.min(248, Math.max(180, Math.floor(viewport.width - 40)))}px`
+    : '232px'
 
   return (
     /*
@@ -178,12 +196,10 @@ export default function QuadrantCostBubble({
      * 任何指针行为（R3-D 的硬要求，探针里单列一条）。
      */
     <GlassSurface
-      center={{
-        top: `calc(${cardTop}px - 8px - var(--gs-panel-h, 0px) / 2)`,
-        left: `calc(${cardLeft}px + var(--gs-panel-w, 0px) / 2)`
-      }}
-      contentWidth="232px"
+      center={{ top: center.top, left: center.left }}
+      contentWidth={contentWidth}
       padding="12px"
+      onGeometry={handleGeometry}
       layerClassName="gs-layer--bubble"
       panelClassName="quadrant-cost-bubble-panel"
       contentClassName="quadrant-cost-bubble"

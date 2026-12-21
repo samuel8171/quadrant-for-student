@@ -202,6 +202,19 @@ html[data-theme='light'] .settings-pane .global-glass-preview {
   background-color: var(--wash);
   border-radius: 12px;
 }
+.settings-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings-frame .settings-actions-row .settings-reset {
+  margin-top: 0;
+  flex: 1 1 auto;
+}
+.settings-frame .settings-reset--danger {
+  color: var(--danger);
+}
 .settings-slider { padding-top: 14px; }
 .settings-slider + .settings-slider { border-top: 1px solid var(--line); }
 .settings-slider > div { display: flex; align-items: center; justify-content: space-between; font-weight: 500; }

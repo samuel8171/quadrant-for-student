@@ -3,10 +3,13 @@ import type { QuadrantEvent } from '../src/shared/types'
 import {
   applyEscalations,
   createEvent,
+  duplicateEventInList,
   moveEvent,
+  nextDuplicateTitle,
   pasteEvent,
   updateEventInList
 } from '../src/renderer/src/lib/eventRules'
+import { quadrantEventRect, rectsOverlap } from '../src/renderer/src/lib/quadrantSync'
 import type { ViewState } from '../src/renderer/src/lib/quadrantMath'
 
 const view: ViewState = { zoom: 1, panX: 200, panY: 150 }
@@ -57,5 +60,39 @@ describe('eventRules', () => {
     const result = applyEscalations([due, notDue], new Date('2026-08-12T00:00:00.000Z'))
     expect(result[0].quadrant).toBe(1)
     expect(result[1].quadrant).toBe(3)
+  })
+
+  it('numbers duplicate titles sequentially and strips existing suffixes', () => {
+    expect(nextDuplicateTitle('任务', [{ text: '任务' }])).toBe('任务（1）')
+    expect(nextDuplicateTitle('任务', [{ text: '任务' }, { text: '任务（1）' }])).toBe('任务（2）')
+    expect(nextDuplicateTitle('任务（1）', [{ text: '任务' }, { text: '任务（1）' }])).toBe('任务（2）')
+    expect(nextDuplicateTitle('任务', [{ text: '任务' }, { text: '任务（2）' }])).toBe('任务（1）')
+  })
+
+  it('duplicates an event into a free spot in the same quadrant without grouping', () => {
+    const source: QuadrantEvent = {
+      ...createEvent('写周报', 1, 3, 3, view),
+      remark: '重点',
+      deadline: '2026-12-30T12:00:00.000Z',
+      groupId: 'group-1'
+    }
+    const anchor = { left: 3, top: 0.8, width: 8, height: 1.6 }
+    const first = duplicateEventInList([source], source.id, view, [anchor])
+    expect(first).not.toBeNull()
+    expect(first!.created.id).not.toBe(source.id)
+    expect(first!.created.text).toBe('写周报（1）')
+    expect(first!.created.quadrant).toBe(1)
+    expect(first!.created.remark).toBe('重点')
+    expect(first!.created.deadline).toBe('2026-12-30T12:00:00.000Z')
+    expect(first!.created.groupId).toBeUndefined()
+    expect(rectsOverlap(quadrantEventRect(first!.created), quadrantEventRect(source))).toBe(false)
+    expect(rectsOverlap(quadrantEventRect(first!.created), anchor)).toBe(false)
+
+    const second = duplicateEventInList(first!.events, source.id, view, [anchor])
+    expect(second).not.toBeNull()
+    expect(second!.created.text).toBe('写周报（2）')
+    expect(second!.created.quadrant).toBe(1)
+    expect(rectsOverlap(quadrantEventRect(second!.created), quadrantEventRect(source))).toBe(false)
+    expect(rectsOverlap(quadrantEventRect(second!.created), quadrantEventRect(first!.created))).toBe(false)
   })
 })

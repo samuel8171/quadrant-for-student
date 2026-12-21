@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { ChevronDown, Folder, Info } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
@@ -25,6 +26,7 @@ import {
   AXIS_GAP_PX,
   DEFAULT_WORLD_BOUNDS,
   EVENT_HEIGHT_UNITS,
+  EXPANDED_GROUP_ROW_STEP,
   MAX_ZOOM,
   MIN_ZOOM,
   QUADRANT_META,
@@ -36,6 +38,7 @@ import {
   clampEventToQuadrant,
   boundsForEvents,
   fitBounds,
+  layoutCanvasGroups,
   quadrantOfWorldPoint,
   shouldClearDragOnPointerLeave,
   screenToWorldX,
@@ -43,11 +46,12 @@ import {
   worldToScreenX,
   worldToScreenY,
   zoomAt,
+  type BoardCard,
   type ViewState
 } from '../lib/quadrantMath'
 import { useCanvasGestures, type GestureContext } from '../hooks/useCanvasGestures'
 import { useQuadrantViewMode, type QuadrantViewMode } from '../hooks/useQuadrantViewMode'
-import { hasClipboardEvent, useAppStore } from '../state/appStore'
+import { useAppStore } from '../state/appStore'
 import { useThemeStore } from '../lib/themeSettings'
 
 const CANVAS_COLORS = {
@@ -130,14 +134,6 @@ interface Camera {
   zoom: number
 }
 
-interface BoardCard {
-  event: QuadrantEvent
-  display: QuadrantEvent
-  group?: EventGroup
-  total: number
-  local: number
-}
-
 interface GroupDrop {
   eventId: string
   targetId?: string
@@ -146,12 +142,37 @@ interface GroupDrop {
   targetQuadrant: Quadrant
 }
 
+type GroupDropTarget = { kind: 'event'; id: string } | { kind: 'group'; id: string }
+
+interface AnchorDragState {
+  group: EventGroup
+  grabOffsetX: number
+  grabOffsetY: number
+}
+
+interface AnchorPreviewState {
+  groupId: string
+  x: number
+  y: number
+  quadrant: Quadrant
+  floatingX: number
+  floatingY: number
+}
+
 const CAMERA_STORAGE_KEY = 'quadrant-local-camera-v1'
 const EMPTY_GROUPS: EventGroup[] = []
 const GROUP_DWELL_MS = 400
+const ANCHOR_DWELL_MS = 80
 const OVERVIEW_MARKER_ZOOM = 0.24
 
-function directionToAnchor(card: QuadrantEvent, group: EventGroup): string {
+function nextGroupName(groups: readonly EventGroup[]): string {
+  const used = new Set(groups.map((group) => group.name))
+  let index = 1
+  while (used.has(`分组 ${index}`)) index += 1
+  return `分组 ${index}`
+}
+
+function directionToAnchor(card: Pick<QuadrantEvent, 'x' | 'y'>, group: EventGroup): string {
   const dx = group.anchorX - card.x
   const dy = group.anchorY - card.y
   if (Math.abs(dx) > Math.abs(dy) * 2) return dx > 0 ? '→' : '←'
@@ -173,39 +194,6 @@ function connectorPath(from: Pick<QuadrantEvent, 'x' | 'y' | 'width'>, to: Pick<
   const inset = edge(to.width)
   if (outset + inset >= 1) return null
   return `M ${(start.x + dx * outset) * UNIT} ${-(start.y + dy * outset) * UNIT} L ${(end.x - dx * inset) * UNIT} ${-(end.y - dy * inset) * UNIT}`
-}
-
-function groupCards(events: QuadrantEvent[], groups: EventGroup[], revealedId: string | null): BoardCard[] {
-  const groupsById = new Map(groups.map((group) => [group.id, group]))
-  const members = new Map<string, QuadrantEvent[]>()
-  const cards: BoardCard[] = []
-  for (const event of events) {
-    if (!event.groupId || !groupsById.has(event.groupId)) {
-      cards.push({ event, display: event, total: 1, local: 1 })
-      continue
-    }
-    const existing = members.get(event.groupId) ?? []
-    existing.push(event)
-    members.set(event.groupId, existing)
-  }
-  for (const [id, all] of members) {
-    const group = groupsById.get(id)!
-    for (const quadrant of QUADRANT_ORDER) {
-      const local = all.filter((event) => event.quadrant === quadrant)
-      if (local.length === 0) continue
-      const main = quadrant === group.anchorQuadrant
-      const distance = (event: QuadrantEvent): number => Math.hypot(event.x - group.anchorX, event.y - group.anchorY)
-      const representative = main
-        ? local.reduce((closest, candidate) => distance(candidate) < distance(closest) ? candidate : closest)
-        : local[0]
-      const event = local.find((member) => member.id === revealedId) ?? representative
-      const x = main ? group.anchorX : representative.x
-      const y = main ? group.anchorY : representative.y
-      const display = clampEventToQuadrant({ ...event, x, y }, { zoom: 1, panX: 0, panY: 0 })
-      cards.push({ event, display, group, total: all.length, local: local.length })
-    }
-  }
-  return cards
 }
 
 function worldCamera(view: ViewState, { width, height }: ViewportSize): Camera {
@@ -238,9 +226,12 @@ export default function QuadrantPage(): JSX.Element {
   const recoveryMode = useAppStore((s) => s.recoveryMode)
   const groups = useAppStore((s) => s.data.eventGroups ?? EMPTY_GROUPS)
   const savedBounds = useAppStore((s) => s.data.canvasBounds)
+  const createEmptyEventGroup = useAppStore((s) => s.createEmptyEventGroup)
   const createEventGroupWithEvents = useAppStore((s) => s.createEventGroupWithEvents)
+  const deleteEventGroup = useAppStore((s) => s.deleteEventGroup)
   const assignEventToGroup = useAppStore((s) => s.assignEventToGroup)
   const moveEventGroup = useAppStore((s) => s.moveEventGroup)
+  const moveEventGroupById = useAppStore((s) => s.moveEventGroupById)
   const moveEventGroupAnchor = useAppStore((s) => s.moveEventGroupAnchor)
   const moveEventToQuadrant = useAppStore((s) => s.moveEventToQuadrant)
   const renameEventGroup = useAppStore((s) => s.renameEventGroup)
@@ -248,10 +239,10 @@ export default function QuadrantPage(): JSX.Element {
   const updateEvent = useAppStore((s) => s.updateEvent)
   const deleteEvent = useAppStore((s) => s.deleteEvent)
   const moveEvent = useAppStore((s) => s.moveEvent)
+  const duplicateEvent = useAppStore((s) => s.duplicateEvent)
   const copyEvent = useAppStore((s) => s.copyEvent)
   const cutEvent = useAppStore((s) => s.cutEvent)
   const pasteEvent = useAppStore((s) => s.pasteEvent)
-  const saveNow = useAppStore((s) => s.saveNow)
   const completeQuadrantEvent = useAppStore((s) => s.completeQuadrantEvent)
   const money = useAppStore((s) => s.data.money)
   /** 金钱系统是否开启 —— 关闭时「标记完成」入口必须整个消失（spec §4.3）。 */
@@ -262,6 +253,9 @@ export default function QuadrantPage(): JSX.Element {
   const panRef = useRef<{ startX: number; startY: number; startView: ViewState } | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const dragPreviewRef = useRef<PreviewState | null>(null)
+  const anchorDragRef = useRef<AnchorDragState | null>(null)
+  const anchorPreviewRef = useRef<AnchorPreviewState | null>(null)
+  const lastGroupLongPressRef = useRef(0)
   const hoverRef = useRef<{ clientX: number; clientY: number } | null>(null)
   const viewRef = useRef<ViewState>({ zoom: 1, panX: 0, panY: 0 })
   const targetZoomRef = useRef(1)
@@ -299,8 +293,11 @@ export default function QuadrantPage(): JSX.Element {
   const [hasPreviousView, setHasPreviousView] = useState(false)
   const [isOverview, setIsOverview] = useState(false)
   const [groupDialogId, setGroupDialogId] = useState<string | null>(null)
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+  const [deleteGroupPendingId, setDeleteGroupPendingId] = useState<string | null>(null)
   const [revealedMemberId, setRevealedMemberId] = useState<string | null>(null)
-  const [groupDropTargetId, setGroupDropTargetId] = useState<string | null>(null)
+  const [groupDropTarget, setGroupDropTarget] = useState<GroupDropTarget | null>(null)
+  const [anchorDragPreview, setAnchorDragPreview] = useState<AnchorPreviewState | null>(null)
   const [crossGroup, setCrossGroup] = useState<GroupDrop | null>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [editing, setEditing] = useState<EditingState | null>(null)
@@ -317,6 +314,16 @@ export default function QuadrantPage(): JSX.Element {
   const [tick, setTick] = useState(0)
   /** 已展开缩略图条的事件 id 集合（短按切换，可多个同时展开）。 */
   const [photosOpen, setPhotosOpen] = useState<Set<string>>(() => new Set())
+  const [expandedCanvasGroups, setExpandedCanvasGroups] = useState<Set<string>>(() => new Set())
+  const toggleCanvasGroup = useCallback((quadrant: Quadrant, groupId: string): void => {
+    const key = `${quadrant}:${groupId}`
+    setExpandedCanvasGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
   /** 图片查看器：{ 事件 id, 初始下标 }。 */
   const [viewer, setViewer] = useState<{ eventId: string; index: number; origin: FullscreenOrigin } | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -333,8 +340,8 @@ export default function QuadrantPage(): JSX.Element {
   const clickTimerRef = useRef<number | null>(null)
   const previousViewsRef = useRef<Array<{ camera: Camera; overview: boolean }>>([])
   const groupHoverTimerRef = useRef<number | null>(null)
-  const groupCandidateRef = useRef<{ id: string; x: number; y: number } | null>(null)
-  const groupDropTargetRef = useRef<string | null>(null)
+  const groupCandidateRef = useRef<{ target: GroupDropTarget; x: number; y: number } | null>(null)
+  const groupDropTargetRef = useRef<GroupDropTarget | null>(null)
   const edgeFrameRef = useRef<number | null>(null)
   const dragPointerRef = useRef<{ x: number; y: number } | null>(null)
   const groupTriggerRef = useRef<HTMLElement | null>(null)
@@ -343,7 +350,10 @@ export default function QuadrantPage(): JSX.Element {
   const sizeRef = useRef<ViewportSize>({ width: 0, height: 0 })
   const localCameraRef = useRef<Camera | null>(null)
   const lastDragEnd = useRef(0)
-  const boardCards = useMemo(() => groupCards(events, groups, revealedMemberId), [events, groups, revealedMemberId])
+  const { cards: boardCards, expandedHeaders } = useMemo(
+    () => layoutCanvasGroups(events, groups, revealedMemberId, expandedCanvasGroups),
+    [events, groups, revealedMemberId, expandedCanvasGroups]
+  )
 
   const applyView = useCallback((next: ViewState): void => {
     viewRef.current = next
@@ -493,7 +503,7 @@ export default function QuadrantPage(): JSX.Element {
     groupHoverTimerRef.current = null
     groupCandidateRef.current = null
     groupDropTargetRef.current = null
-    setGroupDropTargetId(null)
+    setGroupDropTarget(null)
   }, [])
 
   const clearDragState = useCallback((): void => {
@@ -504,7 +514,10 @@ export default function QuadrantPage(): JSX.Element {
     panRef.current = null
     dragRef.current = null
     dragPreviewRef.current = null
+    anchorDragRef.current = null
+    anchorPreviewRef.current = null
     setDragPreview(null)
+    setAnchorDragPreview(null)
   }, [clearGroupTarget])
 
   const openEditById = useCallback((id: string): void => {
@@ -681,27 +694,55 @@ export default function QuadrantPage(): JSX.Element {
     [applyView, bounds]
   )
 
-  const dragTargetAt = (x: number, y: number, source: BoardCard): string | null => {
-    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('.event-card[data-event-id]')
+  const dragTargetAt = (x: number, y: number, source: BoardCard): GroupDropTarget | null => {
+    const hit = document.elementFromPoint(x, y)
+    const anchor = hit?.closest<HTMLElement>('.quadrant-group-anchor[data-group-id]')
+    const anchorId = anchor?.dataset.groupId
+    if (anchor && anchorId && source.group?.id !== anchorId) {
+      return { kind: 'group', id: anchorId }
+    }
+    const target = hit?.closest<HTMLElement>('.event-card[data-event-id]')
     const id = target?.dataset.eventId
     if (!target || !id || id === source.event.id || (source.group && target.dataset.groupId === source.group.id)) return null
     const box = target.getBoundingClientRect()
     if (Math.abs(x - (box.left + box.right) / 2) > box.width * 0.3 ||
         Math.abs(y - (box.top + box.bottom) / 2) > box.height * 0.32) return null
-    return id
+    return { kind: 'event', id }
   }
 
-  const settleGroupTarget = (id: string | null, x: number, y: number): void => {
+  const settleGroupTarget = (target: GroupDropTarget | null, x: number, y: number): void => {
     const candidate = groupCandidateRef.current
-    if (id && candidate?.id === id && (groupDropTargetRef.current === id || Math.hypot(x - candidate.x, y - candidate.y) < 8)) return
+    const sameTarget = target && candidate &&
+      candidate.target.kind === target.kind && candidate.target.id === target.id
+    const current = groupDropTargetRef.current
+    const alreadyArmed = target && current && current.kind === target.kind && current.id === target.id
+    if (sameTarget && (alreadyArmed || Math.hypot(x - candidate.x, y - candidate.y) < 8)) return
     if (candidate) clearGroupTarget()
-    if (!id) return
-    groupCandidateRef.current = { id, x, y }
+    if (!target) return
+    groupCandidateRef.current = { target, x, y }
     groupHoverTimerRef.current = window.setTimeout(() => {
       groupHoverTimerRef.current = null
-      groupDropTargetRef.current = id
-      setGroupDropTargetId(id)
-    }, GROUP_DWELL_MS)
+      groupDropTargetRef.current = target
+      setGroupDropTarget(target)
+    }, target.kind === 'group' ? ANCHOR_DWELL_MS : GROUP_DWELL_MS)
+  }
+
+  const updateAnchorDragAt = (drag: AnchorDragState, clientX: number, clientY: number): void => {
+    const local = clientToViewport(clientX, clientY)
+    const currentView = viewRef.current
+    const x = screenToWorldX(local.x, currentView)
+    const y = screenToWorldY(local.y, currentView)
+    const temp: QuadrantEvent = {
+      id: drag.group.id, text: drag.group.name, remark: '', quadrant: drag.group.anchorQuadrant,
+      x: drag.group.anchorX, y: drag.group.anchorY, width: 8, createdAt: ''
+    }
+    const next = previewMove(temp, x, y, drag.grabOffsetX, drag.grabOffsetY, currentView)
+    const preview: AnchorPreviewState = {
+      groupId: drag.group.id, quadrant: next.quadrant, x: next.x, y: next.y,
+      floatingX: x - drag.grabOffsetX, floatingY: y - drag.grabOffsetY
+    }
+    anchorPreviewRef.current = preview
+    setAnchorDragPreview(preview)
   }
 
   const updateDragAt = (drag: DragState, clientX: number, clientY: number): void => {
@@ -717,7 +758,7 @@ export default function QuadrantPage(): JSX.Element {
     dragPreviewRef.current = preview
     setDragPreview(preview)
     const { group, event } = drag.card
-    if (group?.anchorQuadrant === event.quadrant) return
+    if (group?.anchorQuadrant === event.quadrant && !drag.card.expandedMember) return
     settleGroupTarget(dragTargetAt(clientX, clientY, drag.card), clientX, clientY)
   }
 
@@ -728,8 +769,9 @@ export default function QuadrantPage(): JSX.Element {
     const step = (now: number): void => {
       edgeFrameRef.current = null
       const drag = dragRef.current
+      const anchorDrag = anchorDragRef.current
       const pointer = dragPointerRef.current
-      if (!drag || !pointer || document.hidden) return
+      if ((!drag && !anchorDrag) || !pointer || document.hidden) return
       const { x, y } = clientToViewport(pointer.x, pointer.y)
       const { width, height } = sizeRef.current
       if (x < 0 || y < 0 || x > width || y > height) return
@@ -743,7 +785,8 @@ export default function QuadrantPage(): JSX.Element {
       lastTime = now
       const current = viewRef.current
       applyView({ ...current, panX: current.panX + vx * frames, panY: current.panY + vy * frames })
-      updateDragAt(drag, pointer.x, pointer.y)
+      if (drag) updateDragAt(drag, pointer.x, pointer.y)
+      else if (anchorDrag) updateAnchorDragAt(anchorDrag, pointer.x, pointer.y)
       edgeFrameRef.current = requestAnimationFrame(step)
     }
     edgeFrameRef.current = requestAnimationFrame(step)
@@ -776,6 +819,9 @@ export default function QuadrantPage(): JSX.Element {
     requiresLongPress: false,
     resolveHit: (e) => {
       const target = e.target as Element | null
+      const anchor = target?.closest('.quadrant-group-anchor[data-group-anchor-id]') as HTMLElement | null
+      const anchorId = anchor?.dataset.groupAnchorId
+      if (anchor && anchorId) return { kind: 'item', id: `group:${anchorId}` }
       const card = target?.closest('.event-card') as HTMLElement | null
       const id = card?.dataset.eventId
       if (!card || !id) return { kind: 'canvas' }
@@ -783,6 +829,25 @@ export default function QuadrantPage(): JSX.Element {
     },
     onDragStart: (ctx: GestureContext) => {
       if (ctx.hit.kind === 'item') {
+        if (ctx.hit.id?.startsWith('group:')) {
+          const groupId = ctx.hit.id.slice(6)
+          const group = groups.find((item) => item.id === groupId)
+          if (!group) return
+          const start = clientToViewport(ctx.start.x, ctx.start.y)
+          const worldX = screenToWorldX(start.x, viewRef.current)
+          const worldY = screenToWorldY(start.y, viewRef.current)
+          const anchorDrag: AnchorDragState = {
+            group,
+            grabOffsetX: worldX - group.anchorX,
+            grabOffsetY: worldY - group.anchorY
+          }
+          anchorDragRef.current = anchorDrag
+          dragPointerRef.current = ctx.current
+          setIsOverview(false)
+          updateAnchorDragAt(anchorDrag, ctx.current.x, ctx.current.y)
+          queueEdgePan()
+          return
+        }
         const card = boardCards.find((item) => item.event.id === ctx.hit.id)
         if (!card) return
         const start = clientToViewport(ctx.start.x, ctx.start.y)
@@ -812,6 +877,13 @@ export default function QuadrantPage(): JSX.Element {
     },
     onDragMove: (ctx: GestureContext) => {
       if (panRef.current) applyPan(ctx.current.x, ctx.current.y)
+      const anchorDrag = anchorDragRef.current
+      if (anchorDrag) {
+        dragPointerRef.current = ctx.current
+        updateAnchorDragAt(anchorDrag, ctx.current.x, ctx.current.y)
+        queueEdgePan()
+        return
+      }
       const drag = dragRef.current
       if (!drag) return
       dragPointerRef.current = ctx.current
@@ -820,23 +892,49 @@ export default function QuadrantPage(): JSX.Element {
     },
     onDragEnd: (ctx: GestureContext) => {
       const wasPanning = panRef.current !== null
+      const anchorDrag = anchorDragRef.current
+      if (anchorDrag) updateAnchorDragAt(anchorDrag, ctx.current.x, ctx.current.y)
+      const anchorPreview = anchorPreviewRef.current
       const drag = dragRef.current
       if (drag) updateDragAt(drag, ctx.current.x, ctx.current.y)
       const preview = dragPreviewRef.current
-      const targetId = groupDropTargetRef.current
+      const target = groupDropTargetRef.current
       clearDragState()
       lastDragEnd.current = performance.now()
       if (wasPanning && Math.hypot(panVelRef.current.x, panVelRef.current.y) > 0.05) {
         startPanInertia()
       }
+      if (anchorDrag && anchorPreview) {
+        if (anchorPreview.x !== anchorDrag.group.anchorX ||
+            anchorPreview.y !== anchorDrag.group.anchorY ||
+            anchorPreview.quadrant !== anchorDrag.group.anchorQuadrant) {
+          moveEventGroupById(anchorDrag.group.id, anchorPreview.quadrant, { x: anchorPreview.x, y: anchorPreview.y })
+        }
+        return
+      }
       if (!drag || !preview) return
       const { event, group, display } = drag.card
       const current = eventsRef.current.find((item) => item.id === event.id)
       if (!current || current.groupId !== event.groupId || current.quadrant !== event.quadrant) return
-      const targetCard = boardCards.find((item) => item.event.id === targetId)
+      if (target?.kind === 'group') {
+        const targetGroup = groups.find((item) => item.id === target.id)
+        if (targetGroup && current.groupId !== targetGroup.id) {
+          if (current.quadrant === targetGroup.anchorQuadrant) {
+            assignEventToGroup(current.id, targetGroup.id, targetGroup.anchorQuadrant, { x: targetGroup.anchorX, y: targetGroup.anchorY })
+          } else {
+            crossTriggerRef.current = canvasCardElement(current.id) ?? document.activeElement as HTMLElement | null
+            setCrossGroup({
+              eventId: current.id, targetGroupId: targetGroup.id,
+              sourceQuadrant: current.quadrant, targetQuadrant: targetGroup.anchorQuadrant
+            })
+          }
+          return
+        }
+      }
+      const targetCard = target?.kind === 'event' ? boardCards.find((item) => item.event.id === target.id) : undefined
       if (targetCard) {
         handleGroupDrop(current, targetCard.display)
-      } else if (group && group.anchorQuadrant === event.quadrant) {
+      } else if (group && group.anchorQuadrant === event.quadrant && !drag.card.expandedMember) {
         if (preview.quadrant === event.quadrant) {
           moveEventGroupAnchor(group.id, preview.x, preview.y)
         } else {
@@ -850,6 +948,12 @@ export default function QuadrantPage(): JSX.Element {
       }
     },
     onLongPress: (ctx: GestureContext) => {
+      if (ctx.hit.kind === 'item' && ctx.hit.id?.startsWith('group:')) {
+        const groupId = ctx.hit.id.slice(6)
+        lastGroupLongPressRef.current = performance.now()
+        setMenu({ x: ctx.current.x, y: ctx.current.y, groupId })
+        return
+      }
       // 桌面已有右键菜单，长按只在触屏/笔上作为菜单入口。
       if (ctx.pointerType === 'mouse') return
       if (ctx.hit.kind === 'item' && ctx.hit.id) {
@@ -872,9 +976,15 @@ export default function QuadrantPage(): JSX.Element {
        */
       if (ctx.pointerType === 'mouse') return
       if (ctx.hit.kind === 'item') {
+        if (ctx.hit.id?.startsWith('group:')) {
+          const groupId = ctx.hit.id.slice(6)
+          const el = viewportRef.current?.querySelector<HTMLElement>(`.quadrant-group-anchor[data-group-anchor-id="${CSS.escape(groupId)}"]`)
+          openGroup(groupId, el)
+          return
+        }
         const card = boardCards.find((item) => item.event.id === ctx.hit.id)
-        if (card?.group) {
-          openGroup(card.group.id, canvasCardElement(card.event.id))
+        if (card?.group && !card.expandedMember) {
+          toggleCanvasGroup(card.event.quadrant, card.group.id)
           return
         }
         if (isDouble && card) {
@@ -1013,8 +1123,9 @@ export default function QuadrantPage(): JSX.Element {
     // 缩略图条里点单张图是"打开大图"，不是"开合缩略图条"。
     if (target?.closest('.event-photos')) return
     const ev = eventsRef.current.find((item) => item.id === id)
-    if (ev?.groupId) {
-      openGroup(ev.groupId, card)
+    const boardCard = boardCards.find((item) => item.event.id === id)
+    if (ev?.groupId && !boardCard?.expandedMember) {
+      toggleCanvasGroup(ev.quadrant, ev.groupId)
       return
     }
     if (!ev || (ev.photos?.length ?? 0) === 0) return
@@ -1043,10 +1154,11 @@ export default function QuadrantPage(): JSX.Element {
       clickTimerRef.current = null
     }
     const target = e.target as Element | null
-    if (target?.closest('button, input, .event-photos')) return
+    if (target?.closest('button, input, .event-photos, .quadrant-group-anchor')) return
     const cardId = (target?.closest('.event-card') as HTMLElement | null)?.dataset.eventId
     if (cardId) {
-      if (eventsRef.current.find((event) => event.id === cardId)?.groupId) return
+      const boardCard = boardCards.find((item) => item.event.id === cardId)
+      if (eventsRef.current.find((event) => event.id === cardId)?.groupId && !boardCard?.expandedMember) return
       openEditById(cardId)
       return
     }
@@ -1428,7 +1540,8 @@ export default function QuadrantPage(): JSX.Element {
 
   const overviewMarkers = view.zoom < OVERVIEW_MARKER_ZOOM
   const selectedCard = boardCards.find((card) => card.event.id === selectedId)
-  const armedDrop = boardCards.find(({ event }) => event.id === groupDropTargetId)
+  const armedDropEvent = groupDropTarget?.kind === 'event' ? boardCards.find(({ event }) => event.id === groupDropTarget.id) : undefined
+  const armedDropGroup = groupDropTarget?.kind === 'group' ? groups.find((group) => group.id === groupDropTarget.id) : undefined
   const anchorCard = selectedGroup && boardCards.find((card) =>
     card.group?.id === selectedGroup.id && card.event.quadrant === selectedGroup.anchorQuadrant)?.display
   const compass = { 1: '↗', 2: '↖', 3: '↙', 4: '↘' } as const
@@ -1501,7 +1614,62 @@ export default function QuadrantPage(): JSX.Element {
               })}
             </svg>
           )}
-          {boardCards.map(({ event, display, group, total, local }) => {
+          {expandedHeaders.map((header) => (
+            <Fragment key={header.key}>
+              <div
+                aria-hidden="true"
+                className={`quadrant-group-expanded-frame q${header.quadrant}`}
+                style={{
+                  left: header.x * UNIT - 6,
+                  top: -header.y * UNIT - 6,
+                  width: header.width * UNIT + 12,
+                  height: (header.memberCount + 1) * EXPANDED_GROUP_ROW_STEP * UNIT + 8
+                }}
+              />
+              <div
+                role="button"
+                tabIndex={overviewMarkers ? -1 : 0}
+                data-group-id={header.group.id}
+                className={`quadrant-group-expanded-header q${header.quadrant}`}
+                style={{ left: header.x * UNIT, top: -header.y * UNIT, width: header.width * UNIT }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleCanvasGroup(header.quadrant, header.group.id)
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setMenu({ x: e.clientX, y: e.clientY, groupId: header.group.id })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' && e.key !== ' ') return
+                  e.preventDefault()
+                  toggleCanvasGroup(header.quadrant, header.group.id)
+                }}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+                <span className="quadrant-group-expanded-title">
+                  {header.isRemote ? `${directionToAnchor(header, header.group)} ` : ''}{header.group.name} · {header.local}/{header.total}
+                </span>
+                <button
+                  type="button"
+                  className="event-group-info-btn"
+                  tabIndex={overviewMarkers ? -1 : 0}
+                  aria-label={`组详细信息「${header.group.name}」`}
+                  title="组详细信息"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openGroup(header.group.id, e.currentTarget)
+                  }}
+                >
+                  <Info size={13} aria-hidden="true" />
+                </button>
+              </div>
+            </Fragment>
+          ))}
+          {boardCards.map(({ event, display, group, total, local, expandedMember }) => {
             if (editing?.id === event.id) return null
             const preview = dragPreview?.id === event.id ? dragPreview : null
             const shown = preview
@@ -1519,18 +1687,20 @@ export default function QuadrantPage(): JSX.Element {
                   dragging={!!preview}
                   photosOpen={photosOpen.has(event.id)}
                   groupCount={total}
-                  stacked={local > 1}
+                  stacked={local > 1 && !expandedMember}
+                  expandedMember={expandedMember}
                   overview={overviewMarkers}
                   groupLabel={group && (isRemote ? `${directionToAnchor(display, group)} ${group.name}` : `${group.name} · ${local}/${total}`)}
-                  groupActionLabel={isRemote ? `定位卡组「${group.name}」` : undefined}
-                  groupDropTarget={groupDropTargetId === event.id}
+                  groupActionLabel={isRemote ? `组详细信息「${group.name}」` : undefined}
+                  groupDropTarget={groupDropTarget?.kind === 'event' && groupDropTarget.id === event.id}
                   onOpenGroup={(trigger) => {
                     if (!group) return
-                    if (isRemote) locateAnchor(group)
-                    else openGroup(group.id, trigger)
+                    openGroup(group.id, trigger)
                   }}
+                  onToggleGroupExpand={group ? () => toggleCanvasGroup(event.quadrant, group.id) : undefined}
+                  onGroupContextMenu={(e, groupId) => setMenu({ x: e.clientX, y: e.clientY, groupId })}
                   onActivate={(trigger) => {
-                    if (group) openGroup(group.id, trigger)
+                    if (group && !expandedMember) toggleCanvasGroup(event.quadrant, group.id)
                     else setDetailId(event.id)
                   }}
                   onSelect={() => setSelectedId(event.id)}
@@ -1544,15 +1714,44 @@ export default function QuadrantPage(): JSX.Element {
               </Fragment>
             )
           })}
-          {vacantAnchors.map((group) => (
-            <button key={group.id} type="button" data-group-id={group.id} className={`quadrant-group-anchor q${group.anchorQuadrant}`}
-              tabIndex={overviewMarkers ? -1 : 0}
-              style={{ left: group.anchorX * UNIT, top: -group.anchorY * UNIT }}
-              onFocus={() => setSelectedId(groupMembers(group.id)[0]?.id ?? null)}
-              onClick={(e) => openGroup(group.id, e.currentTarget)}>
-              {group.name}
-            </button>
-          ))}
+          {vacantAnchors.map((group) => {
+            const preview = anchorDragPreview?.groupId === group.id ? anchorDragPreview : null
+            const isTarget = groupDropTarget?.kind === 'group' && groupDropTarget.id === group.id
+            const isArmed = gestures.armedId === `group:${group.id}`
+            return (
+              <Fragment key={group.id}>
+                {preview && <div aria-hidden="true" className={`quadrant-drop-ghost q${preview.quadrant}`} style={{ left: preview.x * UNIT, top: -preview.y * UNIT, width: 8 * UNIT }} />}
+                <div
+                  role="button"
+                  data-group-id={group.id}
+                  data-group-anchor-id={group.id}
+                  className={`quadrant-group-anchor q${preview ? preview.quadrant : group.anchorQuadrant}${isArmed ? ' armed' : ''}${preview ? ' dragging' : ''}${isTarget ? ' group-drop-target' : ''}`}
+                  tabIndex={overviewMarkers ? -1 : 0}
+                  style={{ left: (preview ? preview.floatingX : group.anchorX) * UNIT, top: -(preview ? preview.floatingY : group.anchorY) * UNIT }}
+                  onFocus={() => setSelectedId(groupMembers(group.id)[0]?.id ?? null)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setMenu({ x: e.clientX, y: e.clientY, groupId: group.id })
+                  }}
+                  onClick={(e) => {
+                    if (lastPointerTypeRef.current !== 'mouse') return
+                    if (lastGroupLongPressRef.current && performance.now() - lastGroupLongPressRef.current < 400) return
+                    if (lastDragEnd.current && performance.now() - lastDragEnd.current < 250) return
+                    openGroup(group.id, e.currentTarget)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    openGroup(group.id, e.currentTarget)
+                  }}
+                >
+                  <Folder size={13} aria-hidden="true" />
+                  <span>{group.name}</span>
+                </div>
+              </Fragment>
+            )
+          })}
           {editing && (
             <input
               className="event-input"
@@ -1582,11 +1781,15 @@ export default function QuadrantPage(): JSX.Element {
             />
           )}
         </div>
-        {armedDrop && (
+        {(armedDropEvent || armedDropGroup) && (
           <output className="quadrant-drop-instruction">
-            {armedDrop.event.quadrant !== dragRef.current?.card.event.quadrant
-              ? '松手后确认归属'
-              : armedDrop.group ? '松手加入卡组' : '松手叠成卡组'}
+            {armedDropGroup
+              ? armedDropGroup.anchorQuadrant !== dragRef.current?.card.event.quadrant
+                ? '松手后确认归属'
+                : '松手加入卡组'
+              : armedDropEvent!.event.quadrant !== dragRef.current?.card.event.quadrant
+                ? '松手后确认归属'
+                : armedDropEvent!.group ? '松手加入卡组' : '松手叠成卡组'}
           </output>
         )}
         {overviewMarkers && (
@@ -1631,8 +1834,9 @@ export default function QuadrantPage(): JSX.Element {
         */}
         {moneyEnabled && billingEvent && (
           <QuadrantCostBubble
-            event={billingEvent}
+            event={boardCards.find((card) => card.event.id === billingEvent.id)?.display ?? billingEvent}
             view={view}
+            viewport={size}
             nowMin={nowMin}
             config={money?.config ?? DEFAULT_MONEY_CONFIG}
             alreadyBilled={billingAlreadyDone}
@@ -1672,6 +1876,7 @@ export default function QuadrantPage(): JSX.Element {
           onInteract={stopViewMotion}
           onEdit={(event) => { setSelectedId(event.id); setDetailId(event.id) }}
           onDelete={(event) => setDeletePendingId(event.id)}
+          onDeleteGroup={(group) => setDeleteGroupPendingId(group.id)}
           onMove={(event, quadrant) => moveEventToQuadrant(event.id, quadrant)}
           onMoveGroup={(event, quadrant) => moveEventGroup(event.id, quadrant)}
           onOpenGroup={openGroup}
@@ -1680,7 +1885,6 @@ export default function QuadrantPage(): JSX.Element {
       )}
       <ContextMenu
           menu={menu}
-          canPaste={hasClipboardEvent()}
           canAddPhoto={canAddPhotoTo(menu?.eventId)}
           canComplete={!recoveryMode && (moneyEnabled || Boolean(menuCommitment))}
           onAction={(action) => {
@@ -1689,21 +1893,35 @@ export default function QuadrantPage(): JSX.Element {
               if (menuCommitment) setCompleting(menuCommitment)
               else setBillingId(menu.eventId)
             }
-            if (action === 'cut') {
-              cutEvent(menu.eventId!)
-              if (selectedId === menu.eventId) setSelectedId(null)
+            if (action === 'duplicate' && menu.eventId) {
+              const newId = duplicateEvent(menu.eventId, viewRef.current)
+              if (newId) setSelectedId(newId)
             }
-            if (action === 'copy') {
-              copyEvent(menu.eventId!)
-              setSelectedId(menu.eventId!)
-            }
-            if (action === 'paste') pasteEvent(view, menu.worldX, menu.worldY)
             if (action === 'photo' && menu.eventId) startAddPhoto(menu.eventId)
-            if (action === 'delete') {
-              setDeletePendingId(menu.eventId!)
+            if (action === 'delete' && menu.eventId) {
+              setDeletePendingId(menu.eventId)
             }
-            if (action === 'save') void saveNow().catch(() => undefined)
-            if (action === 'detail') setDetailId(menu.eventId!)
+            if (action === 'detail' && menu.eventId) setDetailId(menu.eventId)
+            if (action === 'add-group') {
+              const fallback = worldCamera(viewRef.current, sizeRef.current)
+              const wx = menu.worldX ?? fallback.x
+              const wy = menu.worldY ?? fallback.y
+              createEmptyEventGroup({
+                name: nextGroupName(groups),
+                anchorQuadrant: quadrantOfWorldPoint(wx, wy),
+                anchorX: wx,
+                anchorY: wy
+              })
+            }
+            if (action === 'detail-group' && menu.groupId) {
+              openGroup(menu.groupId)
+            }
+            if (action === 'rename-group' && menu.groupId) {
+              setRenamingGroupId(menu.groupId)
+            }
+            if (action === 'delete-group' && menu.groupId) {
+              setDeleteGroupPendingId(menu.groupId)
+            }
           }}
           onClose={() => setMenu((current) => current === menu ? null : current)}
       />
@@ -1746,7 +1964,7 @@ export default function QuadrantPage(): JSX.Element {
             </form>
           </QuadrantDialog>
         )}
-        {openedGroup && openedMembers.length > 0 && !crossGroup && !detailEvent && (
+        {openedGroup && !crossGroup && !detailEvent && (
           <QuadrantGroupDialog
             key={openedGroup.id}
             group={openedGroup}
@@ -1754,17 +1972,55 @@ export default function QuadrantPage(): JSX.Element {
             candidates={events.filter((event) => event.groupId !== openedGroup.id)}
             onClose={closeGroupDialog}
             onRename={(name) => renameEventGroup(openedGroup.id, name)}
-            onMoveGroup={(quadrant) => moveEventGroup(openedMembers[0].id, quadrant)}
+            onMoveGroup={(quadrant) => moveEventGroupById(openedGroup.id, quadrant)}
             onMoveMember={(event, quadrant) => moveEventToQuadrant(event.id, quadrant)}
             onLocate={(event) => { setGroupDialogId(null); locateEvent(event) }}
             onEdit={(event) => setDetailId(event.id)}
             onRemove={(id) => {
-              if (openedMembers.length === 1) closeGroupDialog()
               assignEventToGroup(id, undefined)
             }}
             onAdd={addToOpenedGroup}
+            onDeleteGroup={() => {
+              setGroupDialogId(null)
+              setDeleteGroupPendingId(openedGroup.id)
+            }}
           />
         )}
+        {renamingGroupId && (() => {
+          const targetGroup = groups.find((group) => group.id === renamingGroupId)
+          if (!targetGroup) return null
+          return (
+            <QuadrantDialog key={`rename-group-${targetGroup.id}`} title="修改组名称" width={360} onClose={() => setRenamingGroupId(null)}>
+              <form className="quadrant-create-form" onSubmit={(e) => {
+                e.preventDefault()
+                const form = new FormData(e.currentTarget)
+                const nextName = String(form.get('name') ?? '').trim()
+                if (nextName) renameEventGroup(targetGroup.id, nextName)
+                setRenamingGroupId(null)
+              }}>
+                <label className="modal-field">组名称<input name="name" defaultValue={targetGroup.name} autoFocus enterKeyHint="done" required /></label>
+                <div className="modal-actions">
+                  <button type="button" className="modal-btn" onClick={() => setRenamingGroupId(null)}>取消</button>
+                  <button type="submit" className="modal-btn primary">保存</button>
+                </div>
+              </form>
+            </QuadrantDialog>
+          )
+        })()}
+        {deleteGroupPendingId && (() => {
+          const targetGroup = groups.find((group) => group.id === deleteGroupPendingId)
+          if (!targetGroup) return null
+          const memberCount = groupMembers(targetGroup.id).length
+          return (
+            <ConfirmDialog
+              key={`delete-group-${targetGroup.id}`}
+              message={`确定删除卡组「${targetGroup.name}」？`}
+              detail={memberCount > 0 ? `组内 ${memberCount} 个事件会保留在画布上。` : undefined}
+              onConfirm={() => deleteEventGroup(targetGroup.id)}
+              onCancel={() => setDeleteGroupPendingId(null)}
+            />
+          )
+        })()}
         {crossGroup && pendingEvent && (pendingGroup || pendingTarget) && (
           <QuadrantDialog key="join-group" title="加入卡组？" width={480} onClose={closeCrossGroup}>
             <p className="quadrant-cross-description">

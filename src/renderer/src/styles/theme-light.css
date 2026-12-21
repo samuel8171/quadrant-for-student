@@ -214,8 +214,8 @@ html[data-theme='light'][data-light-style='paper'] .content {
   background: var(--bg);
 }
 
-html[data-theme='light'][data-light-style='frost'] body,
-html[data-theme='light'][data-light-style='frost'] .content {
+html[data-theme='light'][data-light-style='frost']:not([data-desktop-wallpaper]) body,
+html[data-theme='light'][data-light-style='frost']:not([data-desktop-wallpaper]) .content {
   background:
     radial-gradient(ellipse at 12% 8%, rgba(164, 206, 255, 0.42), transparent 52%),
     radial-gradient(ellipse at 88% 14%, rgba(206, 192, 255, 0.36), transparent 50%),
@@ -591,6 +591,10 @@ html[data-theme='light'] .storage-notice {
   border-color: #ead08d;
 }
 
+html[data-theme='light'] .storage-notice button {
+  color: inherit;
+}
+
 /* ---------- 7. 长期目标页 ---------- */
 
 html[data-theme='light'] .accent-blue .goal-column-title {
@@ -782,10 +786,26 @@ html[data-theme='light'] .quadrant-view-toggle button[aria-pressed='true'] {
   color: var(--accent);
 }
 
-html[data-theme='light'] .event-group-badge {
+html[data-theme='light'] .event-group-badge,
+html[data-theme='light'] .event-group-info-btn,
+html[data-theme='light'] .quadrant-group-expanded-header {
   border-color: rgba(34, 114, 216, 0.32);
   color: #164e9e;
-  background: rgba(34, 114, 216, 0.10);
+  background: rgba(235, 244, 255, 0.94);
+}
+
+html[data-theme='light'] .quadrant-group-expanded-header .event-group-info-btn {
+  border-color: transparent;
+  background: transparent;
+}
+
+html[data-theme='light'] .quadrant-group-expanded-header .event-group-info-btn:hover {
+  border-color: rgba(34, 114, 216, 0.32);
+  background: rgba(34, 114, 216, 0.12);
+}
+
+html[data-theme='light'] .quadrant-group-expanded-frame {
+  background: color-mix(in srgb, var(--quadrant-ink) 8%, rgba(255, 255, 255, 0.35));
 }
 
 html[data-theme='light'] .quadrant-group-connectors path {
@@ -854,6 +874,14 @@ html[data-theme='light'] .quadrant-list-event.group-drop-target::after {
   border-color: rgba(34, 114, 216, 0.55);
 }
 
+html[data-theme='light'] .quadrant-list-children {
+  border-left-color: rgba(34, 114, 216, 0.32);
+}
+
+html[data-theme='light'] .quadrant-list-event.is-group-member {
+  background: color-mix(in srgb, var(--quadrant-ink) 5%, rgba(255, 255, 255, 0.92));
+}
+
 html[data-theme='light'] .quadrant-list-group {
   border-color: rgba(34, 114, 216, 0.24);
   color: #1954a6;
@@ -881,9 +909,17 @@ html[data-theme='light'] .quadrant-dialog-close {
 }
 
 html[data-theme='light'] .quadrant-group-move select,
-html[data-theme='light'] .quadrant-group-add select {
+html[data-theme='light'] .quadrant-group-add select,
+html[data-theme='light'] .quadrant-group-member-actions > select,
+html[data-theme='light'] .quadrant-group-member-actions > button {
   background: var(--card);
   color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme='light'] .quadrant-group-member-actions > button:hover {
+  background: var(--light-hover);
+  border-color: var(--accent);
 }
 
 /* ---------- 9. 周计划、日视图、课表与日程 ---------- */
@@ -1204,6 +1240,25 @@ html[data-theme='light'] .planner-course.planner-commitment {
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--planner-item-color) 20%, transparent), transparent 55%),
     var(--planner-card-floor);
+}
+
+html[data-theme='light'] .planner-status-badge {
+  background: rgba(28, 34, 46, 0.08);
+}
+
+html[data-theme='light'] .planner-status-badge[data-status='grace'],
+html[data-theme='light'] .planner-meta-chip.is-warn {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.14);
+}
+
+html[data-theme='light'] .planner-meta-chip.is-warn {
+  background: transparent;
+}
+
+html[data-theme='light'] .planner-status-badge[data-status='expired'] {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.12);
 }
 
 /* ---------- 10. 周日复盘页与滑块 ---------- */

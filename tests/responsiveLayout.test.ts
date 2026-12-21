@@ -70,10 +70,27 @@ describe('responsive layout metrics', () => {
     expect(mobileCss).toMatch(/\.quadrant-header\s*\{\s*flex:\s*none;\s*margin-bottom:\s*10px/)
   })
 
-  it('aligns the accent bar with the page title on every header variant', () => {
-    // 移动端 .review-header 是 flex-start，3px 高的强调条会贴到标题上沿，
-    // 必须自我居中，否则视觉上"没对齐"。
-    expect(themeCss).toMatch(/\.title-underline\s*\{[\s\S]*align-self:\s*center/)
+  it('removes residual header blue accent bars across styles and pages', () => {
+    expect(themeCss).not.toContain('.title-underline')
+    for (const rel of [
+      'src/renderer/src/pages/GoalsPage.tsx',
+      'src/renderer/src/pages/ReviewPage.tsx',
+      'src/renderer/src/pages/PlaceholderPage.tsx'
+    ]) {
+      const source = readFileSync(resolve(process.cwd(), rel), 'utf8')
+      expect(source).not.toContain('title-underline')
+    }
+  })
+
+  it('keeps mobile review header and goal subpage topbar on a single row', () => {
+    expect(mobileCss).toMatch(/\.review-header\s*\{[\s\S]*flex-wrap:\s*nowrap/)
+    expect(mobileCss).toMatch(/\.subtask-topbar\s*\{[\s\S]*flex-wrap:\s*nowrap/)
+  })
+
+  it('styles quadrant group member controls for light theme', () => {
+    const lightCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme-light.css'), 'utf8')
+    expect(lightCss).toContain("html[data-theme='light'] .quadrant-group-member-actions > select")
+    expect(lightCss).toContain("html[data-theme='light'] .quadrant-group-member-actions > button")
   })
 
   it('sets mobile day timeline minimum height and review slider layout', () => {

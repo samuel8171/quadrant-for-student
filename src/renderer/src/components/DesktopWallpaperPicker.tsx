@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
 import {
   BACKGROUNDS, DEFAULT_LAYOUT, importWallpaper, loadBackgrounds, readLayout, saveLayout,
-  showWallpaper, texture, wallpaperSize, type Wallpaper, type WallpaperLayout
+  showWallpaper, texture, wallpaperSize, wallpaperViewport, type Wallpaper, type WallpaperLayout
 } from '../lib/desktopWallpaper'
 import ValueSlider from './ValueSlider'
 
@@ -18,15 +18,20 @@ export default function DesktopWallpaperPicker(): JSX.Element {
   const [layout, setLayout] = useState(readLayout)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [viewport, setViewport] = useState([innerWidth, innerHeight])
+  const [viewport, setViewport] = useState<[number, number]>(wallpaperViewport)
   const current = images.find(item => item.id === layout.id) ?? images[0]
   const preview = useMemo(() => texture(current.image), [current])
   useEffect(() => {
     let mounted = true
     void loadBackgrounds().then(items => { if (mounted) setImages(items) })
-    const resize = (): void => setViewport([innerWidth, innerHeight])
+    const resize = (): void => setViewport(wallpaperViewport())
     window.addEventListener('resize', resize)
-    return () => { mounted = false; window.removeEventListener('resize', resize) }
+    window.visualViewport?.addEventListener('resize', resize)
+    return () => {
+      mounted = false
+      window.removeEventListener('resize', resize)
+      window.visualViewport?.removeEventListener('resize', resize)
+    }
   }, [])
 
   function apply(next: WallpaperLayout, save = true, item: Wallpaper = current): void {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { BACKGROUNDS, DEFAULT_LAYOUT, texture, wallpaperSize } from '../src/renderer/src/lib/desktopWallpaper'
+import { BACKGROUNDS, DEFAULT_LAYOUT, texture, wallpaperSize, wallpaperViewport } from '../src/renderer/src/lib/desktopWallpaper'
 
 describe('wallpaper preview and page sizing', () => {
   const image = { ...BACKGROUNDS[0], width: 800, height: 400 }
@@ -24,5 +24,26 @@ describe('wallpaper preview and page sizing', () => {
     const wallpaperSource = readFileSync(resolve(process.cwd(), 'src/renderer/src/lib/desktopWallpaper.ts'), 'utf8')
     expect(wallpaperSource).toContain('blob: file')
     expect(wallpaperSource).not.toMatch(/supabase|cloudSync|cloudPhotos/)
+  })
+
+  it('uses the full rendered body/root height instead of a shorter innerHeight in standalone mode', () => {
+    const prevWindow = (globalThis as { window?: unknown }).window
+    const prevDocument = (globalThis as { document?: unknown }).document
+    try {
+      ;(globalThis as { window?: unknown }).window = { innerWidth: 402, innerHeight: 812 }
+      ;(globalThis as { document?: unknown }).document = {
+        documentElement: { getBoundingClientRect: () => ({ width: 402, height: 874 }) },
+        body: { getBoundingClientRect: () => ({ width: 402, height: 874 }) }
+      }
+      expect(wallpaperViewport()).toEqual([402, 874])
+    } finally {
+      ;(globalThis as { window?: unknown }).window = prevWindow
+      ;(globalThis as { document?: unknown }).document = prevDocument
+    }
+  })
+
+  it('sizes html/body/root to at least --app-height so standalone wallpapers cover the full screen', () => {
+    const themeCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme.css'), 'utf8')
+    expect(themeCss).toMatch(/html,\s*body,\s*#root\s*\{[\s\S]*?height:\s*max\(100%,\s*var\(--app-height,\s*0px\)\)/)
   })
 })

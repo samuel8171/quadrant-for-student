@@ -141,6 +141,10 @@ html[data-page-glass] .content :is(
     rgb(14 19 27 / clamp(0.05, calc(0.32 * var(--glass-opacity-scale, 1)), 0.88));
 }
 
+html[data-page-glass] .storage-notice button {
+  color: inherit;
+}
+
 html[data-page-glass] .content .review-textarea {
   background: transparent;
 }

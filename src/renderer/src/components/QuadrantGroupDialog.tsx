@@ -49,10 +49,11 @@ interface GroupProps {
   onEdit: (event: QuadrantEvent) => void
   onRemove: (eventId: string) => void
   onAdd: (eventId: string) => void
+  onDeleteGroup?: () => void
 }
 
 export default function QuadrantGroupDialog({
-  group, members, candidates, onClose, onRename, onMoveGroup, onMoveMember, onLocate, onEdit, onRemove, onAdd
+  group, members, candidates, onClose, onRename, onMoveGroup, onMoveMember, onLocate, onEdit, onRemove, onAdd, onDeleteGroup
 }: GroupProps): JSX.Element {
   const [memberList] = useAutoAnimate<HTMLDivElement>(LIST_MOTION)
   const addSelect = useRef<HTMLSelectElement>(null)
@@ -74,6 +75,9 @@ export default function QuadrantGroupDialog({
         />
       </label>
       <div className="quadrant-group-members" ref={memberList}>
+        {ordered.length === 0 && (
+          <p className="quadrant-group-empty">暂无事件，可将事件块拖入该组或在下方添加</p>
+        )}
         {ordered.map((event) => (
           <article key={event.id}>
             <div className="quadrant-group-member-label">
@@ -107,12 +111,17 @@ export default function QuadrantGroupDialog({
           <button className="modal-btn" type="submit">加入卡组</button>
         </form>
       )}
-      <label className="quadrant-group-move">
-        整组移动到
-        <select value={group.anchorQuadrant} onChange={(e) => onMoveGroup(Number(e.target.value) as Quadrant)}>
-          <QuadrantChoices />
-        </select>
-      </label>
+      <div className="quadrant-group-footer">
+        <label className="quadrant-group-move">
+          整组移动到
+          <select value={group.anchorQuadrant} onChange={(e) => onMoveGroup(Number(e.target.value) as Quadrant)}>
+            <QuadrantChoices />
+          </select>
+        </label>
+        {onDeleteGroup && (
+          <button className="modal-btn danger" type="button" onClick={onDeleteGroup}>删除卡组</button>
+        )}
+      </div>
     </QuadrantDialog>
   )
 }

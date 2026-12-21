@@ -143,7 +143,6 @@ export default function GoalsPage(): JSX.Element {
     <div className={`page goals-page ${returning ? 'page-enter-left' : ''}`}>
       <header className="page-header">
         <h1>目标</h1>
-        <span className="title-underline" />
       </header>
       <div className="goal-columns">
         <GoalColumn
