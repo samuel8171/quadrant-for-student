@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { useReducedMotion } from 'motion/react'
-import { Bell, ChevronLeft, ChevronRight, Coins, Info, Monitor, Settings } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronRight, Coins, GraduationCap, HardDriveDownload, Info, Monitor, Settings } from 'lucide-react'
 import { useModalClosing } from '../hooks/useModalClosing'
 import { isDesktopRuntime } from '../lib/platformApi'
 import { isAndroidRuntime } from '../lib/androidRuntime'
@@ -20,7 +20,8 @@ import {
 import DesktopWallpaperPicker from './DesktopWallpaperPicker'
 import MoneySettingsPanel from './MoneySettingsPanel'
 import ThemeSettingsPanel from './ThemeSettingsPanel'
-import { NotificationSettings, About } from './DeviceSettings'
+import { NotificationSettings, About, BackupSettings } from './DeviceSettings'
+import TutorialSettings from './tutorial/TutorialSettings'
 import GlassModal from './glass/GlassModal'
 import GlassSurface from './glass/GlassSurface'
 import ValueSlider from './ValueSlider'
@@ -29,7 +30,9 @@ import '../styles/glass-settings.css'
 const sections = [
   { id: 'display', label: '显示设置', Icon: Monitor },
   { id: 'money', label: '金钱系统', Icon: Coins },
+  { id: 'backup', label: '数据备份', Icon: HardDriveDownload },
   { id: 'notifications', label: '通知设置', Icon: Bell },
+  { id: 'tutorial', label: '新手教程', Icon: GraduationCap },
   { id: 'about', label: '关于象限', Icon: Info }
 ] as const
 export type SettingsSection = typeof sections[number]['id']
@@ -259,7 +262,9 @@ export default function GlassSettingsDialog({
             </>}
           </>}
           {active === 'money' && <MoneySettingsPanel />}
+          {active === 'backup' && <BackupSettings />}
           {active === 'notifications' && <NotificationSettings />}
+          {active === 'tutorial' && <TutorialSettings onCloseSettings={close} />}
           {active === 'about' && <About />}
         </div>}
       </div>

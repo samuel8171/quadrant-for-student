@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AppData, QuadrantApi } from '../shared/types'
+import type { AppData, QuadrantApi, UpdateDownloadProgress } from '../shared/types'
 import type { WindowControlsApi } from '../shared/windowControls'
 
 const api: QuadrantApi = {
@@ -8,7 +8,20 @@ const api: QuadrantApi = {
   saveData: (data: AppData): Promise<void> => ipcRenderer.invoke('data:save', data),
   saveReview: (payload) => ipcRenderer.invoke('review:save', payload),
   listReviews: () => ipcRenderer.invoke('review:list'),
-  openReview: (filePath) => ipcRenderer.invoke('review:open', filePath)
+  openReview: (filePath) => ipcRenderer.invoke('review:open', filePath),
+  exportBackupJson: (fileName, content) => ipcRenderer.invoke('backup:export', fileName, content),
+  importBackupJson: () => ipcRenderer.invoke('backup:import'),
+  openExternalUrl: (url) => ipcRenderer.invoke('shell:open-external', url),
+  checkAppUpdate: () => ipcRenderer.invoke('update:check'),
+  downloadAppUpdate: (url, fileName) => ipcRenderer.invoke('update:download', url, fileName),
+  cancelAppUpdateDownload: () => ipcRenderer.invoke('update:cancel'),
+  onAppUpdateProgress: (listener) => {
+    const handler = (_event: IpcRendererEvent, progress: UpdateDownloadProgress): void => listener(progress)
+    ipcRenderer.on('update:progress', handler)
+    return () => ipcRenderer.removeListener('update:progress', handler)
+  },
+  openDownloadedUpdate: (filePath) => ipcRenderer.invoke('update:open', filePath),
+  showDownloadedUpdateInFolder: (filePath) => ipcRenderer.invoke('update:show-in-folder', filePath)
 }
 
 /**
@@ -35,7 +48,8 @@ if (process.platform === 'win32') {
       ipcRenderer.on('window:maximized', onState)
       return () => ipcRenderer.removeListener('window:maximized', onState)
     },
-    setTheme: (mode, background) => ipcRenderer.send('window:theme', mode, background)
+    setTheme: (mode, background) => ipcRenderer.send('window:theme', mode, background),
+    setIcon: (style) => ipcRenderer.send('window:icon', style)
   }
   contextBridge.exposeInMainWorld('quadrantWindow', windowControls)
 }

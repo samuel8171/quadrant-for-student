@@ -1,7 +1,7 @@
 {
   "name": "quadrant",
   "productName": "象限",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "description": "大学生时间管理计划软件",
   "main": "out/main/index.js",
   "author": "quadrant",

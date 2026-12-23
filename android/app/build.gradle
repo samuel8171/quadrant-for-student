@@ -7,7 +7,7 @@ android {
         applicationId "app.quadrant.android"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10904
+        versionCode 10905
         versionName new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

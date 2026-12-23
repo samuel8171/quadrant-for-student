@@ -14,6 +14,8 @@ import { useModalClosing } from '../hooks/useModalClosing'
 import { DAY_END_MIN, formatDuration, minutesToLabel } from '../lib/weekRules'
 import { QUADRANT_META } from '../lib/quadrantMath'
 import { useAppStore } from '../state/appStore'
+import { useTutorialStore } from '../state/tutorialStore'
+import { TUTORIAL_COMMITMENT_ID, TUTORIAL_CONFLICT_START_MIN } from '../lib/tutorialFixtures'
 import ConfirmDialog from '../components/ConfirmDialog'
 import GlassModal from '../components/glass/GlassModal'
 
@@ -40,11 +42,12 @@ interface DialogProps {
 }
 
 export function CommitmentBindingDialog({
-  selectedDate, initialCardId, commitment, onSaved, onClose
+  selectedDate, initialCardId, commitment, defaultScope, onSaved, onClose
 }: DialogProps & {
   selectedDate: string
   initialCardId?: string
   commitment?: Commitment
+  defaultScope?: CommitmentScope
   onSaved: (commitmentId: string, scope: CommitmentScope, date: string) => void
 }): JSX.Element {
   const data = useAppStore((s) => s.data)
@@ -52,7 +55,7 @@ export function CommitmentBindingDialog({
   const changeWindow = useAppStore((s) => s.changeCommitmentWindow)
   const { closing, close, reopen, finish: finishClose } = useModalClosing(onClose)
   const [cardId, setCardId] = useState(initialCardId ?? '')
-  const [scope, setScope] = useState<CommitmentScope>(commitment?.scope ?? 'day')
+  const [scope, setScope] = useState<CommitmentScope>(commitment?.scope ?? defaultScope ?? 'day')
   const [date, setDate] = useState(commitment?.startDate ?? selectedDate)
   const [duration, setDuration] = useState(commitment?.durationMin?.toString() ?? '')
   const [error, setError] = useState('')
@@ -73,7 +76,7 @@ export function CommitmentBindingDialog({
   const scheduleMatches = schedule && range && commitmentDateMatches(range, schedule.date)
 
   return <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} onMaskClick={close}>
-    <form className="planner-form" onSubmit={(event) => {
+    <form className="planner-form" data-tutorial-id="commitment-bind-modal" onSubmit={(event) => {
       event.preventDefault()
       if (!validRange) return
       const fields = { scope, date, durationMin: duration === '' ? undefined : Number(duration) }
@@ -154,7 +157,7 @@ export function CommitmentScheduleDialog({
   }
 
   return <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} onMaskClick={close}>
-    <form className="planner-form" onSubmit={(event) => {
+    <form className="planner-form" data-tutorial-id="commitment-schedule-modal" onSubmit={(event) => {
       event.preventDefault()
       if (conflicts.length) setConfirmOverlap(true)
       else submit()
@@ -204,7 +207,7 @@ export function CommitmentCompletionDialog({
   const canBill = canBillCommitmentOnDate(money, date, today)
 
   return <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} onMaskClick={close}>
-    <form className="planner-form" onSubmit={(event) => {
+    <form className="planner-form" data-tutorial-id="commitment-schedule-modal" onSubmit={(event) => {
       event.preventDefault()
       const [hours, minutes] = end.split(':').map(Number)
       const billing = canBill && duration ? { actualMin: Number(duration), nowMin: hours * 60 + minutes } : undefined
@@ -284,7 +287,7 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
         <input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} />
         <span>全部</span>
       </label>
-      <button type="button" className="modal-btn primary planner-bind" disabled={!data.events.length || recovery} onClick={() => setDialog({ kind: 'bind' })}>
+      <button type="button" data-tutorial-id="commitment-bind-btn" className="modal-btn primary planner-bind" disabled={!data.events.length || recovery} onClick={() => setDialog({ kind: 'bind' })}>
         <Link2 size={15} aria-hidden="true" />
         <span>绑定事项</span>
       </button>
@@ -330,7 +333,12 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
           </div>
           <div className="planner-actions">
             {open && !recovery && <>
-              <button type="button" className="modal-btn primary" onClick={() => setDialog({ kind: 'schedule', item })}>
+              <button
+                type="button"
+                className="modal-btn primary"
+                data-tutorial-id={item.id === TUTORIAL_COMMITMENT_ID ? 'commitment-schedule-btn' : undefined}
+                onClick={() => setDialog({ kind: 'schedule', item })}
+              >
                 <CalendarPlus size={14} aria-hidden="true" /> {scheduled ? '改排' : '安排'}
               </button>
               <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'window', item })}>调整期限</button>
@@ -350,9 +358,18 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
     <AnimatePresence>
       {(dialog?.kind === 'bind' || dialog?.kind === 'window') && <CommitmentBindingDialog key="commitment-binding"
         selectedDate={date || dateKey(now)} commitment={dialog.kind === 'window' ? dialog.item : undefined}
+        defaultScope={scope}
         onClose={close} onSaved={(_id, nextScope, nextDate) => { setScope(nextScope); setDate(nextDate); setError('') }} />}
       {dialog?.kind === 'schedule' && <CommitmentScheduleDialog key="commitment-schedule"
-        commitment={dialog.item} selectedDate={date} onClose={close} onSaved={() => setError('')} />}
+        commitment={dialog.item}
+        selectedDate={date}
+        initialStartMin={
+          useTutorialStore.getState().active && dialog.item.id === TUTORIAL_COMMITMENT_ID
+            ? TUTORIAL_CONFLICT_START_MIN
+            : undefined
+        }
+        onClose={close}
+        onSaved={() => setError('')} />}
       {dialog?.kind === 'complete' && <CommitmentCompletionDialog key="commitment-completion"
         commitment={dialog.item} source="commitments" onClose={close} />}
       {dialog?.kind === 'cancel' && <ConfirmDialog key="commitment-cancel" message={`取消「${dialog.item.title}」的绑定？`}

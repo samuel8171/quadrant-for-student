@@ -151,8 +151,16 @@ export function newPhotoId(): string {
   return `ph-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+const builtInUrls = new Map<string, string>()
+
+/** 注册内置示例图片（如新手教程示例附件），绕过 IndexedDB 与桌面文件存储。 */
+export function registerBuiltInPhotoUrl(id: string, url: string): void {
+  builtInUrls.set(id, url)
+}
+
 /** 存一张照片实体。失败时抛错，由调用方回滚 `event.photos`。 */
 export async function putPhoto(id: string, blob: Blob): Promise<void> {
+  if (builtInUrls.has(id)) return
   const bridge = photoBridge()
   if (bridge?.savePhoto) {
     await bridge.savePhoto(id, await blobToDataUrl(blob))
@@ -193,6 +201,7 @@ export async function getPhotoBlob(id: string): Promise<Blob | null> {
  * 两边失败都不抛：照片已经从事件上摘掉，剩下的只是孤儿字节。
  */
 export async function removePhoto(id: string): Promise<void> {
+  if (builtInUrls.has(id)) return
   const bridge = photoBridge()
   if (bridge?.deletePhoto) {
     try {
@@ -249,6 +258,8 @@ function createObjectUrl(blob: Blob): { url: string; objectUrl: boolean } {
  *    落地后再加——否则并发的第二个调用者会在计数仍是 0 的窗口里看到空缓存。
  */
 export function acquirePhotoUrl(id: string): Promise<string | null> {
+  const builtIn = builtInUrls.get(id)
+  if (builtIn !== undefined) return Promise.resolve(builtIn)
   const cached = urlCache.get(id)
   if (cached) {
     cached.refs += 1
@@ -279,6 +290,7 @@ export function acquirePhotoUrl(id: string): Promise<string | null> {
 }
 
 export function releasePhotoUrl(id: string): void {
+  if (builtInUrls.has(id)) return
   const cached = urlCache.get(id)
   if (!cached) {
     // 创建尚未完成：把等待者的计数撤回，避免它凭空变成一个"幽灵持有者"。
@@ -325,6 +337,7 @@ export function releasePhotoUrl(id: string): void {
  * 用于"删图"路径：即便某个组件忘了 release，也不会把已删除的照片继续留在内存里。
  */
 export function forgetPhotoUrl(id: string): void {
+  if (builtInUrls.has(id)) return
   const cached = urlCache.get(id)
   if (!cached) return
   urlCache.delete(id)

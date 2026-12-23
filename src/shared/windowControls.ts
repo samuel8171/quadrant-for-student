@@ -10,4 +10,5 @@ export interface WindowControlsApi {
    * 「跟随系统」时若写死 light/dark，系统切换就再也传不进来。
    */
   setTheme?(mode: 'system' | 'light' | 'dark', background: string): void
+  setIcon?(style: 'modern' | 'classic'): void
 }

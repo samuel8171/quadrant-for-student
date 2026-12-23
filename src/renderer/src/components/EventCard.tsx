@@ -27,6 +27,7 @@ interface Props {
   stacked?: boolean
   expandedMember?: boolean
   overview?: boolean
+  tutorialId?: string
   onOpenGroup?: (trigger: HTMLButtonElement) => void
   onToggleGroupExpand?: () => void
   onGroupContextMenu?: (e: React.MouseEvent, groupId: string) => void
@@ -69,6 +70,7 @@ export default function EventCard({
   stacked = false,
   expandedMember = false,
   overview = false,
+  tutorialId,
   onOpenGroup,
   onToggleGroupExpand,
   onGroupContextMenu,
@@ -128,6 +130,7 @@ export default function EventCard({
     <div
       data-event-id={event.id}
       data-group-id={event.groupId}
+      data-tutorial-id={tutorialId}
       tabIndex={overview ? -1 : 0}
       className={`event-card q${event.quadrant}${armed ? ' armed' : ''}${
         dragging ? ' dragging' : ''

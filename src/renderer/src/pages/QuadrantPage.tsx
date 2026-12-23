@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ChevronDown, Folder, Info } from 'lucide-react'
+import { CalendarCheck2, ChevronDown, Folder, Info } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
@@ -52,6 +52,12 @@ import {
 import { useCanvasGestures, type GestureContext } from '../hooks/useCanvasGestures'
 import { useQuadrantViewMode, type QuadrantViewMode } from '../hooks/useQuadrantViewMode'
 import { useAppStore } from '../state/appStore'
+import { useTutorialStore } from '../state/tutorialStore'
+import {
+  TUTORIAL_EVENT_CET1_ID,
+  TUTORIAL_EVENT_CET2_ID,
+  TUTORIAL_EVENT_HW_ID
+} from '../lib/tutorialFixtures'
 import { useThemeStore } from '../lib/themeSettings'
 
 const CANVAS_COLORS = {
@@ -244,6 +250,7 @@ export default function QuadrantPage(): JSX.Element {
   const cutEvent = useAppStore((s) => s.cutEvent)
   const pasteEvent = useAppStore((s) => s.pasteEvent)
   const completeQuadrantEvent = useAppStore((s) => s.completeQuadrantEvent)
+  const openPlannerTarget = useAppStore((s) => s.openPlannerTarget)
   const money = useAppStore((s) => s.data.money)
   /** 金钱系统是否开启 —— 关闭时「标记完成」入口必须整个消失（spec §4.3）。 */
   const moneyEnabled = money?.enabled === true
@@ -1329,6 +1336,7 @@ export default function QuadrantPage(): JSX.Element {
   }
 
   const fitAll = (): void => {
+    useTutorialStore.getState().signal('quadrant-overview')
     if (!viewportRef.current || isOverview) return
     rememberView()
     stopCameraMotion()
@@ -1546,12 +1554,37 @@ export default function QuadrantPage(): JSX.Element {
     card.group?.id === selectedGroup.id && card.event.quadrant === selectedGroup.anchorQuadrant)?.display
   const compass = { 1: '↗', 2: '↖', 3: '↙', 4: '↘' } as const
   const switchView = (mode: QuadrantViewMode): void => {
+    if (mode === 'list') useTutorialStore.getState().signal('quadrant-list')
     if (mode === 'list' && viewMode !== 'list') {
       gestures.cancel()
       stopCameraMotion()
     }
     showView(mode, true)
   }
+
+  const tutorialStepId = useTutorialStore((s) =>
+    s.active && s.moduleId === 'quadrant'
+      ? (['q-create', 'q-detail', 'q-group', 'q-list'][s.stepIndex] ?? null)
+      : null
+  )
+  const prevTutorialStepRef = useRef<string | null>(null)
+  useEffect(() => {
+    const prev = prevTutorialStepRef.current
+    prevTutorialStepRef.current = tutorialStepId
+    if (prev === 'q-detail' && tutorialStepId !== 'q-detail' && detailId !== null) {
+      setDetailId(null)
+    }
+  }, [tutorialStepId, detailId])
+  useEffect(() => {
+    if (detailId !== null && useTutorialStore.getState().active) {
+      useTutorialStore.getState().signal('quadrant-detail-open')
+    }
+  }, [detailId])
+
+  const tutorialActiveQuadrant = useTutorialStore((s) => s.active && s.moduleId === 'quadrant' && s.stepIndex === 0)
+  useEffect(() => {
+    if (tutorialActiveQuadrant && viewMode !== 'canvas') showView('canvas', false)
+  }, [tutorialActiveQuadrant, viewMode, showView])
 
   const quadrantPalette = theme === 'light'
     ? (viewMode === 'canvas' ? LIGHT_CANVAS_COLORS : LIGHT_LIST_COLORS)
@@ -1565,16 +1598,25 @@ export default function QuadrantPage(): JSX.Element {
           <div className="quadrant-view-toggle" role="group" aria-label="视图模式" data-mode={viewMode}>
             <span className="quadrant-view-indicator" aria-hidden="true" />
             <button type="button" aria-pressed={viewMode === 'canvas'} onClick={() => switchView('canvas')}>画布</button>
-            <button type="button" aria-pressed={viewMode === 'list'} onClick={() => switchView('list')}>列表</button>
+            <button type="button" data-tutorial-id="quadrant-view-list-btn" aria-pressed={viewMode === 'list'} onClick={() => switchView('list')}>列表</button>
           </div>
           <div className="quadrant-toolbar-actions" data-view={viewMode}>
             {hasPreviousView && (
               <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
                 onClick={returnToPreviousView}>返回刚才位置</button>
             )}
-            <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
+            <button type="button" data-tutorial-id="quadrant-overview-btn" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
               aria-pressed={isOverview} onClick={fitAll}>全览</button>
-            <button ref={addButtonRef} type="button" className="quadrant-tool-primary" onClick={openCreate}>＋ 添加</button>
+            <button
+              type="button"
+              data-tutorial-id="quadrant-commitments-btn"
+              className="quadrant-commitments-btn"
+              onClick={() => openPlannerTarget({ kind: 'commitments', date: today, scope: 'week' })}
+            >
+              <CalendarCheck2 size={14} aria-hidden="true" />
+              <span>进入待排事项</span>
+            </button>
+            <button ref={addButtonRef} type="button" data-tutorial-id="quadrant-add-btn" className="quadrant-tool-primary" onClick={openCreate}>＋ 添加</button>
           </div>
         </div>
       </header>
@@ -1582,6 +1624,7 @@ export default function QuadrantPage(): JSX.Element {
         ref={viewportRef}
         className="quadrant-viewport"
         data-quadrant-view="canvas"
+        data-tutorial-id="quadrant-canvas"
         onPointerDownCapture={() => { stopViewMotion() }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -1690,6 +1733,15 @@ export default function QuadrantPage(): JSX.Element {
                   stacked={local > 1 && !expandedMember}
                   expandedMember={expandedMember}
                   overview={overviewMarkers}
+                  tutorialId={
+                    event.id === TUTORIAL_EVENT_HW_ID
+                      ? 'tutorial-card-hw'
+                      : event.id === TUTORIAL_EVENT_CET1_ID
+                        ? 'tutorial-card-cet1'
+                        : event.id === TUTORIAL_EVENT_CET2_ID
+                          ? 'tutorial-card-cet2'
+                          : undefined
+                  }
                   groupLabel={group && (isRemote ? `${directionToAnchor(display, group)} ${group.name}` : `${group.name} · ${local}/${total}`)}
                   groupActionLabel={isRemote ? `组详细信息「${group.name}」` : undefined}
                   groupDropTarget={groupDropTarget?.kind === 'event' && groupDropTarget.id === event.id}

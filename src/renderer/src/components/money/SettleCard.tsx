@@ -17,7 +17,7 @@ interface Props {
 export default function SettleCard({ count, onOpen }: Props): JSX.Element | null {
   if (count <= 0) return null
   return (
-    <button type="button" className="settle-card" onClick={onOpen}>
+    <button type="button" className="settle-card" data-tutorial-id="settle-card" onClick={onOpen}>
       <span className="settle-card-dot" aria-hidden="true" />
       <span className="settle-card-text">有 {count} 天待结算</span>
       <span className="settle-card-hint">点击开始日结 →</span>

@@ -298,7 +298,13 @@ export default function GlassModal(props: Props): JSX.Element {
   }, [closing, onReopen, trigger])
   return createPortal(
     <LayoutGroup>
-      <AnimatePresence propagate onExitComplete={closing ? props.onExitComplete : undefined}>
+      {/*
+       * `closing` 为真时由本组件接管退场（`onExitComplete` 负责卸载宿主）。
+       * 此时必须关闭 `propagate`，避免外层 `<AnimatePresence>` 随后将宿主标为离场时，
+       * 子层 `useLayoutEffect` 先于父层登记 `exitComplete` 就同步调用 `safeToRemove()`，
+       * 导致外层 `exitComplete` 永远停在 false、组件卡死在僵尸态。
+       */}
+      <AnimatePresence propagate={!closing} onExitComplete={closing ? props.onExitComplete : undefined}>
         {present && !closing && <ModalFrame key="glass-dialog" {...props} trigger={trigger} />}
       </AnimatePresence>
     </LayoutGroup>,

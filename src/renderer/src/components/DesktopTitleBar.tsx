@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import type { WindowControlsApi } from '../../../shared/windowControls'
 import { useAppStore } from '../state/appStore'
+import AppIcon from './AppIcon'
 import '../styles/desktop-titlebar.css'
 
 export default function DesktopTitleBar({ controls }: { controls: WindowControlsApi }): JSX.Element {
@@ -37,7 +38,7 @@ export default function DesktopTitleBar({ controls }: { controls: WindowControls
   return (
     <header className="desktop-titlebar">
       <div className="desktop-titlebar-brand">
-        <span className="brand-logo" aria-hidden="true"><i /><i /><i /><i /></span>
+        <AppIcon className="brand-logo" />
         <span>象限</span>
       </div>
       <div className="desktop-window-actions" role="group" aria-label="窗口控制">

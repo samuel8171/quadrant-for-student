@@ -1,0 +1,53 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="q-tl"><rect x="3" y="3" width="43.54" height="43.54" rx="9.58" ry="9.58"/></clipPath>
+    <clipPath id="q-tr"><rect x="53.46" y="3" width="43.54" height="43.54" rx="9.58" ry="9.58"/></clipPath>
+    <clipPath id="q-bl"><rect x="3" y="53.46" width="43.54" height="43.54" rx="9.58" ry="9.58"/></clipPath>
+    <clipPath id="q-br"><rect x="53.46" y="53.46" width="43.54" height="43.54" rx="9.58" ry="9.58"/></clipPath>
+    <linearGradient id="q-sheen" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.07)"/>
+      <stop offset="50%" stop-color="rgba(255,255,255,0)"/>
+      <stop offset="100%" stop-color="rgba(0,0,0,0.05)"/>
+    </linearGradient>
+    <linearGradient id="q-edge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.26)"/>
+      <stop offset="55%" stop-color="rgba(255,255,255,0.12)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0.06)"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#q-tl)">
+    <rect x="3" y="3" width="43.54" height="43.54" rx="9.58" fill="#08339E"/>
+    <circle cx="97.85" cy="0.39" r="97.27" fill="#0B61E1"/>
+    <circle cx="97.85" cy="0.39" r="84.11" fill="#128DFE"/>
+    <circle cx="97.85" cy="0.39" r="70.96" fill="#3DB9FF"/>
+    <circle cx="97.85" cy="0.39" r="57.81" fill="#7BD9FD"/>
+    <rect x="3" y="3" width="43.54" height="43.54" rx="9.58" fill="url(#q-sheen)"/>
+  </g>
+  <rect x="3.55" y="3.55" width="42.44" height="42.44" rx="9.03" fill="none" stroke="url(#q-edge)" stroke-width="1.1"/>
+  <g clip-path="url(#q-tr)">
+    <rect x="53.46" y="3" width="43.54" height="43.54" rx="9.58" fill="#2A4E77"/>
+    <circle cx="97.85" cy="0.39" r="57.81" fill="#35669B"/>
+    <circle cx="97.85" cy="0.39" r="44.65" fill="#4983BB"/>
+    <circle cx="97.85" cy="0.39" r="32.2" fill="#72AAD8"/>
+    <circle cx="97.85" cy="0.39" r="19.5" fill="#B3D8F2"/>
+    <rect x="53.46" y="3" width="43.54" height="43.54" rx="9.58" fill="url(#q-sheen)"/>
+  </g>
+  <rect x="54.01" y="3.55" width="42.44" height="42.44" rx="9.03" fill="none" stroke="url(#q-edge)" stroke-width="1.1"/>
+  <g clip-path="url(#q-bl)">
+    <rect x="3" y="53.46" width="43.54" height="43.54" rx="9.58" fill="#24344B"/>
+    <circle cx="97.85" cy="0.39" r="109.73" fill="#2A486E"/>
+    <circle cx="97.85" cy="0.39" r="97.27" fill="#346499"/>
+    <circle cx="97.85" cy="0.39" r="84.11" fill="#437FB9"/>
+    <rect x="3" y="53.46" width="43.54" height="43.54" rx="9.58" fill="url(#q-sheen)"/>
+  </g>
+  <rect x="3.55" y="54.01" width="42.44" height="42.44" rx="9.03" fill="none" stroke="url(#q-edge)" stroke-width="1.1"/>
+  <g clip-path="url(#q-br)">
+    <rect x="53.46" y="53.46" width="43.54" height="43.54" rx="9.58" fill="#08339E"/>
+    <circle cx="97.85" cy="0.39" r="97.27" fill="#0B61E1"/>
+    <circle cx="97.85" cy="0.39" r="84.11" fill="#128DFE"/>
+    <circle cx="97.85" cy="0.39" r="70.96" fill="#3DB9FF"/>
+    <circle cx="97.85" cy="0.39" r="57.81" fill="#7BD9FD"/>
+    <rect x="53.46" y="53.46" width="43.54" height="43.54" rx="9.58" fill="url(#q-sheen)"/>
+  </g>
+  <rect x="54.01" y="54.01" width="42.44" height="42.44" rx="9.03" fill="none" stroke="url(#q-edge)" stroke-width="1.1"/>
+</svg>

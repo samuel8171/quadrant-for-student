@@ -1,5 +1,8 @@
 import type { Timetable } from './timetable'
 import type { Commitment } from './commitments'
+import type { UpdateCheckResult, UpdateDownloadProgress, UpdateDownloadResult } from './appUpdate'
+
+export type { UpdateCheckResult, UpdateDownloadProgress, UpdateDownloadResult }
 
 export type Quadrant = 1 | 2 | 3 | 4
 
@@ -381,4 +384,13 @@ export interface QuadrantApi {
   saveReview(payload: ReviewExport): Promise<ReviewRecord>
   listReviews(): Promise<ReviewRecord[]>
   openReview(filePath: string): Promise<{ ok: boolean; error?: string }>
+  exportBackupJson?(fileName: string, content: string): Promise<{ ok: boolean; filePath?: string; canceled?: boolean; error?: string }>
+  importBackupJson?(): Promise<{ ok: boolean; fileName?: string; content?: string; canceled?: boolean; error?: string }>
+  openExternalUrl?(url: string): Promise<{ ok: boolean; error?: string }>
+  checkAppUpdate?(): Promise<UpdateCheckResult>
+  downloadAppUpdate?(url: string, fileName: string): Promise<UpdateDownloadResult>
+  cancelAppUpdateDownload?(): Promise<void>
+  onAppUpdateProgress?(listener: (progress: UpdateDownloadProgress) => void): () => void
+  openDownloadedUpdate?(filePath: string): Promise<{ ok: boolean; error?: string }>
+  showDownloadedUpdateInFolder?(filePath: string): Promise<{ ok: boolean; error?: string }>
 }

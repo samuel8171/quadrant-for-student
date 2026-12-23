@@ -29,6 +29,11 @@ import {
 } from '../lib/goalRules'
 import { MOTION_EASE, MOTION_MS } from '../lib/motion'
 import { useAppStore } from '../state/appStore'
+import {
+  TUTORIAL_GOAL_ID,
+  TUTORIAL_SUBTASK_ID,
+  TUTORIAL_SUBTASK_LOCKED_ID
+} from '../lib/tutorialFixtures'
 
 /**
  * 卡片列表的增 / 删 / 让位动画交给 `@formkit/auto-animate`：它观察 `.goal-list`
@@ -287,6 +292,7 @@ function GoalColumn({
               <button
                 className="icon-btn"
                 title="展开子目标"
+                data-tutorial-id={goal.id === TUTORIAL_GOAL_ID ? 'tutorial-goal-open-btn' : undefined}
                 onClick={() => useAppStore.getState().openGoal(goal.id)}
               >
                 <ChevronRight size={16} />
@@ -618,6 +624,7 @@ function LongTermDetailPage({
         </header>
         <button
           className="add-group-btn"
+          data-tutorial-id="goal-add-group-btn"
           disabled={groupCount >= MAX_GROUPS}
           title={groupCount >= MAX_GROUPS ? `最多 ${MAX_GROUPS} 个分组` : '添加分组'}
           onClick={() => addGroup(goalId)}
@@ -803,9 +810,14 @@ function GroupCard({
         {subtasks.map((subtask) => {
           const locked = !canCheck(subtask) && !subtask.done
           return (
-            <div key={subtask.id} className={`subtask-card${subtask.done ? ' done' : ''}`}>
+            <div
+              key={subtask.id}
+              data-tutorial-id={subtask.id === TUTORIAL_SUBTASK_LOCKED_ID ? 'tutorial-subtask-locked' : undefined}
+              className={`subtask-card${subtask.done ? ' done' : ''}`}
+            >
               <label
                 className={`goal-check${locked ? ' locked' : ''}`}
+                data-tutorial-id={subtask.id === TUTORIAL_SUBTASK_ID ? 'tutorial-subtask-check' : undefined}
                 title={locked ? '该分组尚未解锁' : undefined}
               >
                 <input

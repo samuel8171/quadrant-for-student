@@ -108,6 +108,7 @@ export default function WeekOverview({
                 <button
                   type="button"
                   data-week-day-btn={key}
+                  data-tutorial-id={isToday ? 'week-today-btn' : undefined}
                   className={`week-col-head${isToday ? ' today' : ''}`}
                   aria-label={`${weekdayName(day)} ${day.getMonth() + 1}/${day.getDate()}${isToday ? '，今天' : ''}`}
                   onClick={(e) => onOpenDay(key, e.currentTarget)}

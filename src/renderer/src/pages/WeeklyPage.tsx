@@ -10,6 +10,7 @@ import { GLASS_MODAL_SPRING } from '../lib/motion'
 import { addDays, dateKey, mondayOf, parseDateKey } from '../lib/weekRules'
 import { pendingDays } from '../../../shared/money'
 import { useAppStore } from '../state/appStore'
+import { useTutorialStore } from '../state/tutorialStore'
 import '../styles/planner.css'
 
 type WeeklyView = { kind: 'week'; monday: Date } | { kind: 'day'; date: string }
@@ -115,14 +116,21 @@ export default function WeeklyPage(): JSX.Element {
     setDayOrigin(null)
     setWeekSlide(null)
     setDaySlide(null)
-    setView({ kind: 'day', date: plannerTarget.date })
-    selectSection(plannerTarget.kind === 'courses' || plannerTarget.kind === 'commitments' ? plannerTarget.kind : 'week', true)
-    setSettleOpen(plannerTarget.kind === 'settlement' && pendingCount > 0)
-    if (plannerTarget.kind === 'commitments') setCommitmentScope(plannerTarget.scope ?? 'day')
+    if (plannerTarget.kind === 'week') {
+      setView({ kind: 'week', monday: mondayOf(parseDateKey(plannerTarget.date)) })
+      selectSection('week', true)
+      setSettleOpen(false)
+    } else {
+      setView({ kind: 'day', date: plannerTarget.date })
+      selectSection(plannerTarget.kind === 'courses' || plannerTarget.kind === 'commitments' ? plannerTarget.kind : 'week', true)
+      setSettleOpen(plannerTarget.kind === 'settlement' && pendingCount > 0)
+      if (plannerTarget.kind === 'commitments') setCommitmentScope(plannerTarget.scope ?? 'day')
+    }
     clearPlannerTarget()
   }, [plannerTarget, pendingCount, clearPlannerTarget, selectSection, clearMorphTimer])
 
   const openDay = (key: string, originEl?: HTMLElement | null): void => {
+    useTutorialStore.getState().signal('weekly-day-open')
     clearMorphTimer()
     selectSection('week', true)
     setBackAnim(false)

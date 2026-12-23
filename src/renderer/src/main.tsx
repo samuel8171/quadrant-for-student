@@ -9,12 +9,14 @@ import { isAndroidRuntime, isAndroidTablet } from './lib/androidRuntime'
 import { restoreDesktopWallpaper } from './lib/desktopWallpaper'
 import { startGlassScrollbars } from './lib/glassScrollbars'
 import { isDesktopRuntime } from './lib/platformApi'
+import { startIconStyle } from './lib/iconSettings'
 import { startTheme } from './lib/themeSettings'
 import './styles/theme.css'
 import './styles/page-glass.css'
 import './styles/theme-light.css'
 
 startTheme()
+startIconStyle()
 
 /*
  * PWA standalone 检测：在 React 挂载前同步打标，避免首帧用错高度再跳一次。

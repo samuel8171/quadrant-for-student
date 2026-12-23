@@ -35,7 +35,7 @@ export default function DayMoneyHud({ budget }: Props): JSX.Element {
   const ltTitle = `本周剩余娱币 ${formatMoney(budget.remainingLT)}`
 
   return (
-    <div className="day-money-hud" role="region" aria-label="金钱额度状态">
+    <div className="day-money-hud" data-tutorial-id="day-money-hud" role="region" aria-label="金钱额度状态">
       <div
         className={`day-hud-slot day-hud-slot--tc${budget.weekOver ? ' is-over' : ''}`}
         title={weekTitle}

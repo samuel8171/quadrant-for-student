@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import {
   WEEK_COLORS,
@@ -130,6 +130,14 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [mode, setMode] = useState<'custom' | 'preset'>('custom')
   const [selectedPresetId, setSelectedPresetId] = useState('')
+  const prevFormRef = useRef(form)
+
+  useEffect(() => {
+    if (prevFormRef.current !== form) {
+      prevFormRef.current = form
+      reopen()
+    }
+  }, [form, reopen])
 
   useEffect(() => {
     setFields(initState(form, weekPresets))

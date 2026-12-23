@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useModalClosing } from '../../hooks/useModalClosing'
 import GlassModal from '../glass/GlassModal'
 import type {
@@ -10,10 +10,16 @@ import type {
   WeekEvent
 } from '../../../../shared/types'
 import { addDays, dateKey, parseDateKey } from '../../../../shared/dateKey'
-import { commitmentToday, getCommitmentStatus, selectCommitmentsForSettlement, type Commitment } from '../../../../shared/commitments'
+import {
+  commitmentToday,
+  getCommitmentStatus,
+  selectCommitmentsForSettlement,
+  type Commitment
+} from '../../../../shared/commitments'
 import {
   consumptionDeltaLT,
   costOfEntry,
+  dayLimitOf,
   isFreeUnplannedSettlement,
   leisureDelta,
   nightMinutesOf,
@@ -30,34 +36,20 @@ import { CommitmentCompletionDialog } from '../../pages/CommitmentsPage'
 /**
  * 结算面板：按**最早优先**逐日走完所有待结算的日子（spec 7.1 / 7.2）。
  *
- * 每一天依次问这几件事：① 计划内事件逐条「做了吗 / 实际多久」；② 有没有计划外的事；
- * ③ 今天刷视频 / 打游戏用了多久（只扣娱币）；④ 昨天 24:00 之后有没有刷手机（定额扣
- * **次日**）；⑤ 深夜补记（见 `DayForm` 与 `confirmNight`）。每条实时显示它产生的 TC / LT，
- * 让规则当场可解释，而不是结算完给一个黑箱数字。
+ * 视觉与交互（2026-12-21）：
+ * - 头部语义化日期 + 多日进度条；
+ * - 无计划之日隐藏空的「① 计划内的事」，以两张决策卡前置，计划外/娱乐按需展开；
+ * - ① 计划内采用两行舒展卡片 + -15/+15 步进器 + 「按计划」胶囊；
+ * - ② 计划外默认折叠为单行入口，删除条目同步撤销持久化账本记录；
+ * - ③ 娱乐消费提供常用时长胶囊快选 + 自定义输入；
+ * - ④ 刷手机 & ⑤ 深夜补记合并为「昨夜核对」分区 + `?` 帮助气泡；
+ * - 底部吸底汇总栏含当日额度进度条、透支预警与精简操作按钮。
  *
- * ⚠️ ④ 与 ⑤ 长得像、实则不同：④ 问的是**刷手机**（定额扣次日时币 + 娱币），
- * ⑤ 问的是**做事**（按时长 × 深夜倍率算时币）。两者在同一次日结里**并列问出**，
- * 谁也不替代谁，④ 的说明文字把区别点明，免得用户以为被问了同一件事两遍。
- *
- * ⑤ 补记**一次问遍所有**早于当天的未收尾深夜（最早优先），而不是只问最新的那一个：
- * 只挑最新会让更旧的那个永远选不中、把它所在的那一周永久堵死。判定住在
- * `openNightsBefore`（shared 纯函数），面板只负责逐条渲染与逐条清理。
- *
- * **玻璃化（R3-E，2026-10-03）**：它现在走 `GlassModal`，与其余 7 个弹窗同一条路径 ——
- * `.settle-overlay` 从「包住面板的祖先」降级成材质板的**兄弟**（`layerPrefix` 的遮罩），
- * `.settle-panel` 成为玻璃的内容层。这在结构上是**必须**的，不是审美选择：
- * 材质板往上到 body 的祖先链上不能有合成面（`fixed` / 非 auto 的 `z-index`），
- * 而旧的 `.settle-overlay` 正好是 `fixed + z-index:130` —— 直接套玻璃只会得到一层染色。
- * 详见 `GlassModal.tsx` 文件头与 glass.css §四。
- *
- * ⚠️ **代价已如实记在此处**：`shader` 档每开一层材质约卡主线程 1.3 秒（standard 档为 0）。
- * 本面板是**每天开一次**的高频宿主，用户已裁定不用 `shader` 档（spec §10.2 已更正）。
- * 若将来真有人在 `shader` 档下使用，正确处置是**在这一档降级为不玻璃化**，而不是撤掉功能 ——
- * 功能永远优先于材质。
- *
- * **无计划之日另给两条路**（spec R2 §4.3）：这类日子不显示「那天我什么都没做」，
- * 而是给「休息日（固定扣 64）」与「去这一天的时间轴补计划」两个按钮（见 `DayForm` 的
- * `settle-branch` 块）。它同样不能以 0 花费结算 —— 守卫见 `isFreeUnplannedSettlement`。
+ * 严守业务不变式：
+ * - 计费公式、守卫逻辑与 store 签名均保持与 `src/shared/money.ts` 同源；
+ * - 提交顺序始终先逐条执行 `answerOpenNights()`，再执行 `commitDaySettlement` / `markRestDay`；
+ * - ④（`latePhone`）与 ⑤（`openNights`）保持独立入参；
+ * - 继续沿用 `GlassModal`，不启用 `shader` 材质档位。
  */
 
 /** 面板里的一条待确认记录：计划内/计划外统一成同一种可编辑行。 */
@@ -77,6 +69,52 @@ interface Row {
    */
   startMin: number | null
   fixedNightMin: number
+}
+
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
+
+const VIDEO_PRESETS = [
+  { label: '没刷(0)', min: 0 },
+  { label: '30分', min: 30 },
+  { label: '1小时', min: 60 },
+  { label: '2小时', min: 120 }
+] as const
+
+const GAME_PRESETS = [
+  { label: '没玩(0)', min: 0 },
+  { label: '30分', min: 30 },
+  { label: '1小时', min: 60 },
+  { label: '2小时', min: 120 }
+] as const
+
+const NIGHT_END_OPTIONS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360] as const
+
+/** 把日期键格式化为语义化表述，如「昨天 · 12月17日 周四」或「3 天前 · 12月14日 周一」。 */
+function formatSemanticDate(date: string, today: string): string {
+  const [ty, tm, td] = today.split('-').map(Number)
+  const [dy, dm, dd] = date.split('-').map(Number)
+  const diff = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(dy, dm - 1, dd)) / 86400000)
+  const weekday = WEEKDAYS[parseDateKey(date).getDay()]
+  const dayLabel = `${dm}月${dd}日 ${weekday}`
+  if (diff === 0) return `今天 · ${dayLabel}`
+  if (diff === 1) return `昨天 · ${dayLabel}`
+  if (diff > 1) return `${diff} 天前 · ${dayLabel}`
+  return `${date} · ${weekday}`
+}
+
+/** 推算 `date` 带入的前一日透支额（与 `appStore.ts` 的 `carriedOverdraft` 同口径）。 */
+function carriedOverdraftOf(days: LedgerDay[], date: string, config: MoneyConfig): number {
+  const prevDate = dateKey(addDays(parseDateKey(date), -1))
+  const prev = days.find((d) => d.date === prevDate)
+  if (!prev) return 0
+  if (prev.settledAt !== null) return prev.overdraft
+  const limit = dayLimitOf(carriedOverdraftOf(days, prevDate, config), config)
+  const spent = prev.entries.reduce(
+    (sum, e) =>
+      sum + costOfEntry({ actualMin: e.actualMin, nightMin: e.nightMin, quadrant: e.quadrant }, config),
+    0
+  )
+  return Math.max(0, spent - limit)
 }
 
 /** 行落在深夜区间内的分钟数：有开始时刻就重算，否则沿用记录时的值（未做恒为 0）。 */
@@ -120,14 +158,7 @@ function toEntry(row: Row, config: MoneyConfig): LedgerEntry {
   }
 }
 
-/**
- * 组装某一天的初始行集：**账本里已记录的先上，再补上当天有、账本里还没有的计划**。
- *
- * 两条来源都要，缺一不可：
- * - 只读账本 → 种子数据或象限页记下的条目会漏掉当天新加的计划；
- * - 只读计划 → 象限页（Task 9）已经记下的完成事项会被覆盖丢失。
- * 计划事件按 `sourceId` 去重，避免与账本里的同一条重复问两遍。
- */
+/** 组装某一天的初始行集：账本里已记录的先上，再补上当天有、账本里还没有的计划。 */
 function buildRows(day: LedgerDay | undefined, events: WeekEvent[]): Row[] {
   const rows: Row[] = []
   const recorded = new Set<string>()
@@ -177,18 +208,13 @@ function toMinutes(value: string): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/**
- * 深夜补记的问句。目标就是日历上的昨天时用「昨夜」（常态），隔了空洞则点名日期，
- * 免得用户以为问的是昨天。
- */
+/** 深夜补记的简明问句：昨天用「昨夜」，更早的日期点名日期。 */
 function nightQuestion(date: string, openDate: string): string {
   const isYesterday = openDate === dateKey(addDays(parseDateKey(date), -1))
-  return isYesterday
-    ? '昨夜 23:30 之后还在做事吗？（昨天 23:20 结算时深夜窗口还没开）'
-    : `${openDate} 23:30 之后还在做事吗？（那天 23:20 结算时深夜窗口还没开）`
+  return isYesterday ? '昨夜 23:30 之后还在做事' : `${openDate} 23:30 之后还在做事`
 }
 
-/** 某一天深夜问的默认答案：没做事、持续到 01:00（仅在用户改选「是」后生效）。 */
+/** 某一天深夜问的默认答案：没做事、持续到 01:00（仅在用户改选「有」后生效）。 */
 const DEFAULT_NIGHT_ANSWER = { worked: false, endMin: 60 }
 
 interface DayFormProps {
@@ -197,21 +223,11 @@ interface DayFormProps {
   events: WeekEvent[]
   commitments: Commitment[]
   config: MoneyConfig
-  /**
-   * **所有**早于 `date` 的「已结算、但仍挂着 `nightPending`」的日账本，最早优先。
-   * 一次结算要把它们逐条问完、逐条清掉 —— 只问最新的那一个会让更旧的永远选不中
-   * （见 `openNightsBefore` 的说明）。空数组表示没有待补记的深夜。
-   */
+  dayLimit: number
   openNights: LedgerDay[]
-  /**
-   * **前一日**记录下的「昨夜刷手机」答案，决定**本日**是否被连带扣款。
-   * 由宿主的 `previousLatePhone(money.days, date)` 现查（唯一的查找真源），
-   * 面板只读不算 —— 它既用于把本日总账显示准，也用于提醒用户这笔钱从何而来。
-   */
   carriedLatePhone: boolean
   total: number
   onCommitted: () => void
-  /** 分支 B：跳到 `date` 那天的**时间轴**补计划（spec R2 §4.3，由宿主的日视图承接）。 */
   onOpenDay: (date: string) => void
 }
 
@@ -221,6 +237,7 @@ function DayForm({
   events,
   commitments,
   config,
+  dayLimit,
   openNights,
   carriedLatePhone,
   total,
@@ -229,6 +246,7 @@ function DayForm({
 }: DayFormProps): JSX.Element {
   const commitDaySettlement = useAppStore((s) => s.commitDaySettlement)
   const addUnplannedEntry = useAppStore((s) => s.addUnplannedEntry)
+  const removeUnplannedEntry = useAppStore((s) => s.removeUnplannedEntry)
   const confirmNight = useAppStore((s) => s.confirmNight)
   const markRestDay = useAppStore((s) => s.markRestDay)
 
@@ -237,67 +255,47 @@ function DayForm({
   const [completionDialog, setCompletionDialog] = useState<Commitment | null>(null)
   const billedRows = buildRows(day, []).filter((row) => row.commitmentId)
   const rows = [...editableRows, ...billedRows]
+
   const [newTitle, setNewTitle] = useState('')
   const [newMin, setNewMin] = useState('30')
   const [newQuadrant, setNewQuadrant] = useState<Quadrant>(2)
-  // 每个未收尾深夜各自一份答案（key = 那一天自己的日期），默认「否」。
+  const [addingUnplanned, setAddingUnplanned] = useState(false)
+
+  // 每个未收尾深夜各自一份答案（key = 那一天自己的日期），默认「没有」。
   const [nightAnswers, setNightAnswers] = useState<
     Record<string, { worked: boolean; endMin: number }>
   >(() => Object.fromEntries(openNights.map((night) => [night.date, DEFAULT_NIGHT_ANSWER])))
 
-  /*
-   * 本日三问的答案（spec R2 §7 第 4 项）。
-   *
-   * 前两问是**本日纯消费**（只扣娱币、不花时币），第三问是**本日对「昨晚」的回答**，
-   * 它记在本日、扣在**次**日。三者都是日级输入，随提交一起交给 `commitDaySettlement`
-   * —— 不是条目，所以不放进 `rows`。
-   */
   const [videoMin, setVideoMin] = useState(0)
   const [gameMin, setGameMin] = useState(0)
+  const [videoCustom, setVideoCustom] = useState(false)
+  const [gameCustom, setGameCustom] = useState(false)
   const [latePhone, setLatePhone] = useState(false)
+
+  const [showNightHelp, setShowNightHelp] = useState(false)
+  const [confirmNothing, setConfirmNothing] = useState(false)
+  const [confirmRest, setConfirmRest] = useState(false)
 
   const needed = rows.filter((r) => r.kind === 'planned')
   const extra = rows.filter((r) => r.kind === 'unplanned')
+  const hasPlan = needed.length > 0 || commitments.length > 0
+  const [unplannedSectionOpen, setUnplannedSectionOpen] = useState(() => extra.length > 0)
+
   const totalCost = rows.reduce((sum, r) => sum + rowCost(r, config), 0)
   const totalDelta = rows.reduce((sum, r) => sum + rowDelta(r, config), 0)
-  /**
-   * 这一天**有没有计划内的事件** —— 决定走哪条路（spec R2 §4.3 / §9.2）。
-   *
-   * `needed` 同时含「当天周计划里的事件」与「账本里已记录的计划内条目」，
-   * 两者都是「这一天被计划过」的证据，所以由它派生而不是只看 `events`。
-   */
-  const hasPlan = needed.length > 0 || commitments.length > 0
-  /** 休息日的固定扣款，从 config 现算（不写死 64）。 */
   const restCost = restDayCost(config)
 
-  /*
-   * 三问的实时数字 —— 一律走既有纯函数，组件里不写任何公式（spec R2 §7 第 4 项）。
-   *
-   * - 前两问各自的花费由 `consumptionDeltaLT` 单独算（只传一项、另一项为 0），
-   *   于是「刷视频这一问」显示的正是它自己的 −LT，而不是两问的合计；
-   * - 合计同样由同一个纯函数给出，用于底部总账；
-   * - 第三问的扣款是定额（`config.latePhoneTC` / `config.latePhoneLT`），
-   *   `settleDay` 也是直读这两个 config 值，这里照读即同源，没有第二套算法。
-   */
   const videoDelta = consumptionDeltaLT({ videoMin, gameMin: 0 }, config)
   const gameDelta = consumptionDeltaLT({ videoMin: 0, gameMin }, config)
   const consumptionDelta = consumptionDeltaLT({ videoMin, gameMin }, config)
   const carriedTC = carriedLatePhone ? config.latePhoneTC : 0
   const carriedLT = carriedLatePhone ? config.latePhoneLT : 0
 
-  /*
-   * 本日总账 = 条目 + 两条纯消费 + **前一日**带来的连带扣款。
-   * 刷手机这一问本身**不进**本日总账：它记在本日、扣在次日（见 ④ 的说明与
-   * `settleDay` 的 latePhone / previousLatePhone 两个入参）。
-   */
   const dayCost = totalCost + carriedTC
   const dayDelta = totalDelta + consumptionDelta - carriedLT
+  const overdraft = Math.max(0, dayCost - dayLimit)
+  const quotaPct = dayLimit > 0 ? Math.min(100, Math.round((dayCost / dayLimit) * 100)) : 100
 
-  /*
-   * 免费的无计划日守卫（spec R2 §4.3 / §9.2）：提交按钮只要「有内容」就会出现，
-   * 而计划外事项的时长可以被改成 0（或短到计费后仍是 0 币），从而把 spentTC 抹平、
-   * 绕开休息日的固定扣款。规则住在纯函数里，store 的提交闸门读同一条规则。
-   */
   const entryList = rows.map((r) => toEntry(r, config))
   const freeUnplanned = isFreeUnplannedSettlement(entryList, config) && commitments.length === 0
 
@@ -332,18 +330,18 @@ function DayForm({
       startMin: null,
       fixedNightMin: 0
     }
-    // 立刻落盘：计划外事项是账本里最有价值的一类信息，不该因为中途关掉面板就丢。
+    // 立刻落盘：计划外事项不该因为中途关掉面板就丢。
     addUnplannedEntry(date, toEntry(row, config))
     setRows((rs) => [...rs, row])
     setNewTitle('')
+    setAddingUnplanned(false)
   }
 
-  /**
-   * 回答**所有**未收尾的深夜那一问（最早优先），逐条清掉各自的 `nightPending`。
-   *
-   * 从最早开始答是有意义的：`confirmNight` 会重算那一天的快照，而更旧的那一天可能是
-   * `carriedOverdraft` 依赖的前一日；先答旧的，后答的那一天读到的就是已经落定的前一日。
-   */
+  const removeUnplanned = (id: string): void => {
+    removeUnplannedEntry(date, id)
+    setRows((rs) => rs.filter((r) => r.id !== id))
+  }
+
   const answerOpenNights = (): void => {
     for (const night of openNights) {
       const answer = nightAnswers[night.date] ?? DEFAULT_NIGHT_ANSWER
@@ -355,14 +353,6 @@ function DayForm({
   }
 
   const commitEntries = (entries: LedgerEntry[]): void => {
-    /*
-     * 顺序是**先补记、后结算当天**，不能反。
-     *
-     * `commitDaySettlement` 结算完会立刻补一次周结算，而周结算只读各日的冻结快照。
-     * 若先结算当天、再补记那一天的深夜，被补记那天的 spentTC 是在本周已经冻结之后才变的 ——
-     * 那一周的账会永久少掉这笔深夜做事（周快照一经写入不许改）。
-     * 反过来先补记（所有未收尾的深夜都先答完），本周的账在滚动那一刻就已经是最终值。
-     */
     answerOpenNights()
     commitDaySettlement(date, entries, { videoMin, gameMin, latePhone })
     onCommitted()
@@ -370,23 +360,6 @@ function DayForm({
 
   const commit = (): void => commitEntries(entryList)
 
-  /**
-   * 「那天我什么都没做」：结算本身走与正常结算**完全同一条** `commitDaySettlement`，
-   * 只是把每一条计划内条目都记成 `done: false` / `actualMin: 0` —— 于是 `spentTC` 为 0、
-   * 娱币按 `missPenaltyLT` 逐条扣，没有旁路、没有单独的快照分支。
-   *
-   * 它还要**真正解开周推迟**的结（见 `ensureWeekRollover`）：周结算会推迟含未结算日、
-   * 或含 `nightPending` 的周。此前这里只落一条 `nightPending: true` 的日账本，
-   * 于是「把一周每天都清空」也解不开 —— 最后一天始终挂着 `nightPending`。现在补上最后一步：
-   * 一天既然什么都没做，当晚 23:30 之后也不可能有做事，于是对**当天自己**再调
-   * `confirmNight(date, { worked: false })`，把这一天的深夜问记成「否」、清掉 `nightPending`。
-   * 更早的未收尾深夜同样先由 `answerOpenNights` 逐条答掉（它们也在 ⑤ 里被问过）。
-   * 面板里临时录入的计划外条目一并丢弃 —— 那天什么都没做，也就没有计划外的事。
-   *
-   * ⚠️ 但**三问的答案照样带过去**，不随「什么都没做」一起丢弃：按钮的契约是「计划内条目
-   * 全记未完成」（见它的文案），而两条纯消费与「昨晚刷手机」是独立的日级事实 ——
-   * 当天没做计划内的事，不代表没刷视频、更不代表昨晚没刷手机。静默丢弃它们就是数据丢失。
-   */
   const commitNothingDone = (): void => {
     const entries = needed.map((r) => toEntry({ ...r, done: false, actualMin: 0 }, config))
     answerOpenNights()
@@ -395,383 +368,701 @@ function DayForm({
     onCommitted()
   }
 
-  /**
-   * 分支 A：把这一天**申报为休息日**并当场结算（spec R2 §4.3 / §9.2）。
-   *
-   * 与 `commitNothingDone` 同序：先把更早的未收尾深夜逐条答完，再结算当天 ——
-   * 顺序反了会让本周在周滚动冻结之后才被改动（见 `commitEntries` 的注释）。
-   * 休息日的 `nightPending` 由 `settleDay` 置为 false，因此它自己不是阻塞项。
-   *
-   * ⚠️ 休息日的契约是 `entries = []`：若用户在 ② 里已经记了计划外的事，再点这里会把它们
-   * **一并丢弃**（申报休息日 = 「这天什么都没做」，与「记了事」自相矛盾）。按钮文案在
-   * 这种情况下会当场把代价说出来，不让它变成一次静默的数据丢失。
-   * 同理，③ 里填的刷视频 / 打游戏时长也会被 `settleDay` 的休息日分支归 0（休息日没有消费），
-   * 按钮文案一并点明；但 ④ 的「昨晚刷手机」**照记不误**（它记的是昨晚，见 `markRestDay`）。
-   */
   const commitRestDay = (): void => {
     answerOpenNights()
     markRestDay(date, { videoMin, gameMin, latePhone })
     onCommitted()
   }
 
-  /** 休息按钮上如实列出的丢弃项，避免「申报休息日」变成一次静默的数据丢失。 */
   const restDiscards: string[] = []
   if (extra.length > 0) restDiscards.push(`${extra.length} 条计划外事项`)
   if (videoMin > 0 || gameMin > 0) restDiscards.push('已填的娱乐时长')
 
+  const handleRestCardClick = (): void => {
+    if (restDiscards.length > 0) {
+      setConfirmRest(true)
+      return
+    }
+    commitRestDay()
+  }
+
+  const showDetailSections = hasPlan || unplannedSectionOpen
+  const showNightSection = showDetailSections || openNights.length > 0
+  const showFooter = showDetailSections || extra.length > 0
+  const doneCount = needed.filter((r) => r.done).length
+
   return (
     <div className="settle-day">
-      {/*
-        * 无计划之日 = 两条路（spec R2 §4.3 / §9.2）。只在**这一天没有任何计划内事件**
-        * 时出现；有计划的日子仍走既有的逐条流程，一个字都不变。
-        *
-        * ⚠️ 与「那天我什么都没做」的**刻意不对称**，将来不要「顺手修正」：
-        * - 有计划的日子保留那条免费路（spentTC = 0），代价由娱币的 missPenaltyLT 出 ——
-        *   你承诺了却没做，娱币才是为「失约」付账的东西；
-        * - 没有计划的日子**不给**免费路：它的便宜路是申报休息日（固定 64）。
-        *   用户的原话把两者分得很清楚：休息日是「你烧掉了一份容量」，失约是「你破了承诺」。
-        * 所以这里不仅藏掉「什么都没做」，也藏掉空日的「结算」按钮 ——
-        * 少了后者，0 花费仍会从提交按钮漏出去，整条规则就形同虚设。
-        */}
-      {!hasPlan && (
-        <div className="settle-section settle-branch">
-          <h3 className="settle-section-title">这一天没有安排计划</h3>
-          <p className="settle-branch-hint">
-            休息日是「这天不安排、也没做事」的主动申报：固定扣 {restCost} 币、娱币不动。
-            不休息就去这一天的时间轴补上事件块；一个都不放也行，回来直接在下面记计划外的事。
-          </p>
-          <div className="settle-branch-actions">
-            <button type="button" className="settle-rest" onClick={commitRestDay}>
-              {`休息日（固定扣 ${restCost} 币${
-                restDiscards.length > 0 ? `，丢弃已记的${restDiscards.join('、')}` : ''
-              }）`}
-            </button>
-            <button
-              type="button"
-              className="settle-gobackfill"
-              onClick={() => onOpenDay(date)}
-            >
-              不休息，去这一天的时间轴
-            </button>
-          </div>
-        </div>
-      )}
-
-      {commitments.length > 0 && <div className="settle-section">
-        <h3 className="settle-section-title">限期事项</h3>
-        <ul className="settle-rows">
-          {commitments.map((item) => {
-            const status = getCommitmentStatus(item, commitmentToday(new Date(), item.timeZone))
-            return <li className="settle-row" key={item.id}>
-              <span className="settle-row-title">{item.title}</span>
-              {item.completion
-                ? <span className="settle-plan">{status === 'completed' ? '按期完成' : '逾期补做'} · {item.completion.actualDate}</span>
-                : <button type="button" className="modal-btn" onClick={() => setCompletionDialog(item)}>
-                    {status === 'expired' ? '记录补做' : '补录完成'}
-                  </button>}
-            </li>
-          })}
-        </ul>
-        {completionDialog && <CommitmentCompletionDialog commitment={completionDialog} source="settlement"
-          defaultDate={date} onClose={() => setCompletionDialog(null)} />}
-      </div>}
-
-      <div className="settle-section">
-        <h3 className="settle-section-title">① 计划内的事</h3>
-        {needed.length === 0 && <p className="settle-empty">这一天没有计划内的事件</p>}
-        <ul className="settle-rows">
-          {needed.map((row) => (
-            <li key={row.id} className={row.done ? 'settle-row' : 'settle-row missed'}>
-              <label className="settle-row-done">
-                <input
-                  type="checkbox"
-                  checked={row.done}
-                  disabled={Boolean(row.commitmentId)}
-                  onChange={(e) => patchRow(row.id, { done: e.target.checked })}
-                />
-                <span className="settle-row-title">{row.title}</span>
-              </label>
-              {row.done ? (
-                <span className="settle-row-input">
-                  <input
-                    type="number"
-                    min={0}
-                    value={row.actualMin}
-                    disabled={Boolean(row.commitmentId)}
-                    onChange={(e) => patchRow(row.id, { actualMin: Math.max(0, Number(e.target.value)) })}
-                  />
-                  <span className="settle-unit">分钟</span>
-                  {row.plannedMin !== null && (
-                    <span className="settle-plan">计划 {row.plannedMin}</span>
-                  )}
-                </span>
-              ) : (
-                <span className="settle-miss">没做</span>
-              )}
-              <span className="settle-row-cost">
-                <MoneyIcon kind="tc" size={12} />
-                <b>{rowCost(row, config)}</b> 币
-                <em>{signed(rowDelta(row, config))} LT</em>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="settle-section">
-        <h3 className="settle-section-title">② 计划外的事</h3>
-        <ul className="settle-rows">
-          {extra.map((row) => (
-            <li key={row.id} className="settle-row">
-              <span className="settle-row-title">
-                {row.title}
-                <span className="settle-quad">
-                  {row.quadrant ? QUADRANT_META[row.quadrant].label : '无象限'}
-                </span>
-              </span>
-              <span className="settle-row-input">
-                <input
-                  type="number"
-                  min={0}
-                  value={row.actualMin}
-                  onChange={(e) => patchRow(row.id, { actualMin: Math.max(0, Number(e.target.value)) })}
-                />
-                <span className="settle-unit">分钟</span>
-              </span>
-              <span className="settle-row-cost">
-                <MoneyIcon kind="tc" size={12} />
-                <b>{rowCost(row, config)}</b> 币
-                <em>{signed(rowDelta(row, config))} LT</em>
-              </span>
+      <div className="settle-body">
+        {!hasPlan && (
+          <div className="settle-section settle-branch">
+            <h3 className="settle-section-title">这一天没有安排计划</h3>
+            <div className="settle-decision-grid">
               <button
                 type="button"
-                className="settle-row-remove"
-                aria-label={`移除 ${row.title}`}
-                onClick={() => setRows((rs) => rs.filter((r) => r.id !== row.id))}
+                className="settle-decision-card settle-decision-card--rest"
+                onClick={handleRestCardClick}
               >
-                ×
+                <span className="settle-decision-title">申报休息日</span>
+                <span className="settle-decision-sub">
+                  固定扣 {restCost} 时币 · 娱币不变
+                </span>
               </button>
-            </li>
-          ))}
-        </ul>
-        <div className="settle-add">
-          <input
-            type="text"
-            className="settle-add-title"
-            placeholder="做了什么"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <input
-            type="number"
-            className="settle-add-min"
-            min={0}
-            value={newMin}
-            onChange={(e) => setNewMin(e.target.value)}
-          />
-          <span className="settle-unit">分钟</span>
-          <select
-            value={newQuadrant}
-            onChange={(e) => setNewQuadrant(Number(e.target.value) as Quadrant)}
-          >
-            {[1, 2, 3, 4].map((q) => (
-              <option key={q} value={q}>
-                {QUADRANT_META[q as Quadrant].label}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="settle-add-button" onClick={addUnplanned}>
-            添加
-          </button>
-        </div>
-      </div>
+              <button
+                type="button"
+                className="settle-decision-card settle-decision-card--backfill"
+                onClick={() => onOpenDay(date)}
+              >
+                <span className="settle-decision-title">去这一天的时间轴补计划</span>
+                <span className="settle-decision-sub">
+                  补完后点击右上角「完成」自动回到这里
+                </span>
+              </button>
+            </div>
 
-      {/*
-        * ③ 今天的两条娱乐消费（spec R2 §5 / §7 第 4 项）。
-        * 它们**只扣娱币、不花时币**，也不进周计划、不进 `quality` 四分类 ——
-        * 所以这里没有象限选择，也没有「做了什么」的标题，只有时长。底部的实时数字
-        * 走 `consumptionDeltaLT`，组件里不写公式。
-        */}
-      <div className="settle-section">
-        <h3 className="settle-section-title">③ 今天的娱乐消费</h3>
-        <p className="settle-hint">
-          刷视频与打游戏只扣娱币，不产生任何时币消耗。
-        </p>
-        <ul className="settle-rows">
-          <li className="settle-row">
-            <span className="settle-row-title">刷视频</span>
-            <span className="settle-row-input">
-              <input
-                type="number"
-                min={0}
-                value={videoMin}
-                onChange={(e) => setVideoMin(toMinutes(e.target.value))}
-              />
-              <span className="settle-unit">分钟</span>
-            </span>
-            <span className="settle-row-cost">
-              <MoneyIcon kind="lt" size={12} />
-              <b>{signed(videoDelta)}</b> LT
-            </span>
-          </li>
-          <li className="settle-row">
-            <span className="settle-row-title">打游戏</span>
-            <span className="settle-row-input">
-              <input
-                type="number"
-                min={0}
-                value={gameMin}
-                onChange={(e) => setGameMin(toMinutes(e.target.value))}
-              />
-              <span className="settle-unit">分钟</span>
-            </span>
-            <span className="settle-row-cost">
-              <MoneyIcon kind="lt" size={12} />
-              <b>{signed(gameDelta)}</b> LT
-            </span>
-          </li>
-        </ul>
-      </div>
-
-      {/*
-        * ④ 昨夜刷手机（spec R2 §6 / §7 第 4 项）。
-        * 与 ⑤ 的「昨夜 23:30 之后还在做事吗」是**两个不同**的追问，两个都保留：
-        * 那一问问的是**做事**（按时长 × 深夜倍率算时币），本问问的是**刷手机**
-        * （定额扣**次日**的时币与娱币）。下方一句话把区别点明，免得用户以为被问了同一件事。
-        */}
-      <div className="settle-section">
-        <h3 className="settle-section-title">④ 昨夜刷手机</h3>
-        <p className="settle-backfill-q">昨天 24:00 之后还有没有刷手机？</p>
-        <div className="settle-backfill-answer">
-          <label>
-            <input
-              type="radio"
-              name={`late-phone-${date}`}
-              checked={!latePhone}
-              onChange={() => setLatePhone(false)}
-            />
-            否
-          </label>
-          <label>
-            <input
-              type="radio"
-              name={`late-phone-${date}`}
-              checked={latePhone}
-              onChange={() => setLatePhone(true)}
-            />
-            有
-          </label>
-          <span className="settle-row-cost">
-            {latePhone ? (
-              <>
-                次日加扣 <MoneyIcon kind="tc" size={12} />
-                <b>{config.latePhoneTC}</b> 币 · <MoneyIcon kind="lt" size={12} />
-                {signed(-config.latePhoneLT)} LT
-              </>
-            ) : (
-              '不扣'
-            )}
-          </span>
-        </div>
-        <p className="settle-hint">
-          这一问问的是<strong>刷手机</strong>，与「昨夜 23:30 之后还在做事吗」是两个不同的问题：
-          做事按时长 × 深夜倍率算时币，刷手机是定额扣<strong>次日</strong>的时币与娱币。
-        </p>
-      </div>
-
-      {openNights.length > 0 && (
-        <div className="settle-section settle-backfill">
-          <h3 className="settle-section-title">
-            ⑤ 补记
-            {openNights.length > 1 ? ` ${openNights.length} 个深夜（最早优先）` : ''}
-          </h3>
-          {openNights.map((night) => {
-            const answer = nightAnswers[night.date] ?? DEFAULT_NIGHT_ANSWER
-            return (
-              <div key={night.date} className="settle-backfill-item">
-                <p className="settle-backfill-q">
-                  {openNights.length > 1 && (
-                    <b className="settle-backfill-date">{night.date}</b>
-                  )}
-                  {nightQuestion(date, night.date)}
+            {confirmRest && (
+              <div className="settle-confirm-bar" role="alertdialog" aria-label="确认申报休息日">
+                <p className="settle-confirm-text">
+                  申报休息日将固定扣 {restCost} 时币，并清空已填的{restDiscards.join('、')}。
                 </p>
-                <div className="settle-backfill-answer">
-                  <label>
-                    <input
-                      type="radio"
-                      name={`night-${date}-${night.date}`}
-                      checked={!answer.worked}
-                      onChange={() => patchNightAnswer(night.date, { worked: false })}
-                    />
-                    否
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name={`night-${date}-${night.date}`}
-                      checked={answer.worked}
-                      onChange={() => patchNightAnswer(night.date, { worked: true })}
-                    />
-                    是，持续到
-                  </label>
-                  <select
-                    value={answer.endMin}
-                    disabled={!answer.worked}
-                    onChange={(e) =>
-                      patchNightAnswer(night.date, { endMin: Number(e.target.value) })
-                    }
+                <div className="settle-confirm-actions">
+                  <button
+                    type="button"
+                    className="settle-btn-ghost"
+                    onClick={() => setConfirmRest(false)}
                   >
-                    {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360].map((m) => (
-                      <option key={m} value={m}>
-                        {String(Math.floor(m / 60)).padStart(2, '0')}:
-                        {String(m % 60).padStart(2, '0')}
-                      </option>
-                    ))}
-                  </select>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="settle-btn-danger"
+                    onClick={commitRestDay}
+                  >
+                    确认申报休息日
+                  </button>
                 </div>
               </div>
-            )
-          })}
-        </div>
-      )}
+            )}
 
-      <footer className="settle-foot">
-        <span className="settle-total">
-          这一天：<MoneyIcon kind="tc" size={12} /> <b>{dayCost}</b> 币 ·{' '}
-          <MoneyIcon kind="lt" size={12} /> {signed(dayDelta)} LT
-          {carriedLatePhone && (
-            <span className="settle-carry">
-              （含昨夜刷手机连带 {config.latePhoneTC} 币 / {signed(-config.latePhoneLT)} LT）
-            </span>
+            <button
+              type="button"
+              className="settle-expand-toggle"
+              aria-expanded={unplannedSectionOpen}
+              onClick={() => setUnplannedSectionOpen((open) => !open)}
+            >
+              <span>或者直接补记计划外的事</span>
+              <span className={`settle-chevron${unplannedSectionOpen ? ' is-open' : ''}`} aria-hidden="true">
+                ▾
+              </span>
+            </button>
+          </div>
+        )}
+
+        {commitments.length > 0 && (
+          <div className="settle-section">
+            <h3 className="settle-section-title">限期事项</h3>
+            <ul className="settle-rows">
+              {commitments.map((item) => {
+                const status = getCommitmentStatus(item, commitmentToday(new Date(), item.timeZone))
+                return (
+                  <li className="settle-row settle-commitment-row" key={item.id}>
+                    <span className="settle-row-title">{item.title}</span>
+                    {item.completion ? (
+                      <span className="settle-plan">
+                        {status === 'completed' ? '按期完成' : '逾期补做'} · {item.completion.actualDate}
+                      </span>
+                    ) : (
+                      <button type="button" className="modal-btn" onClick={() => setCompletionDialog(item)}>
+                        {status === 'expired' ? '记录补做' : '补录完成'}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {completionDialog && (
+              <CommitmentCompletionDialog
+                commitment={completionDialog}
+                source="settlement"
+                defaultDate={date}
+                onClose={() => setCompletionDialog(null)}
+              />
+            )}
+          </div>
+        )}
+
+        {hasPlan && needed.length > 0 && (
+          <div className="settle-section">
+            <div className="settle-section-head">
+              <h3 className="settle-section-title">① 计划内的事</h3>
+              <span className="settle-section-meta">
+                {doneCount} / {needed.length} 已完成
+              </span>
+            </div>
+            <ul className="settle-rows">
+              {needed.map((row) => {
+                const cost = rowCost(row, config)
+                const delta = rowDelta(row, config)
+                const locked = Boolean(row.commitmentId)
+                const isAsPlanned = row.plannedMin !== null && row.actualMin === row.plannedMin
+                return (
+                  <li key={row.id} className={`settle-task-card${row.done ? '' : ' missed'}`}>
+                    <div className="settle-task-top">
+                      <label className="settle-row-done">
+                        <input
+                          type="checkbox"
+                          className="settle-checkbox"
+                          checked={row.done}
+                          disabled={locked}
+                          onChange={(e) => patchRow(row.id, { done: e.target.checked })}
+                        />
+                        <span className="settle-task-title">{row.title}</span>
+                      </label>
+                      <span className="settle-row-cost">
+                        {row.done ? (
+                          <>
+                            <span className="settle-cost-tc">
+                              <MoneyIcon kind="tc" size={12} />
+                              <b>{cost}</b> 币
+                            </span>
+                            <em className={delta > 0 ? 'is-pos' : delta < 0 ? 'is-neg' : ''}>
+                              {signed(delta)} LT
+                            </em>
+                          </>
+                        ) : (
+                          <>
+                            <span className="settle-miss">没做</span>
+                            <em className="is-neg">{signed(delta)} LT</em>
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    {row.done && (
+                      <div className="settle-task-controls">
+                        {row.plannedMin !== null && (
+                          <span className="settle-plan">计划 {row.plannedMin} 分</span>
+                        )}
+                        <div className="settle-stepper-group">
+                          <div className="settle-stepper">
+                            <button
+                              type="button"
+                              className="settle-step-btn"
+                              disabled={locked || row.actualMin <= 0}
+                              aria-label={`${row.title} 减少 15 分钟`}
+                              onClick={() => patchRow(row.id, { actualMin: Math.max(0, row.actualMin - 15) })}
+                            >
+                              -15
+                            </button>
+                            <input
+                              type="number"
+                              className="settle-step-input"
+                              min={0}
+                              value={row.actualMin}
+                              disabled={locked}
+                              aria-label={`${row.title} 实际分钟`}
+                              onChange={(e) => patchRow(row.id, { actualMin: toMinutes(e.target.value) })}
+                            />
+                            <span className="settle-unit">分</span>
+                            <button
+                              type="button"
+                              className="settle-step-btn"
+                              disabled={locked}
+                              aria-label={`${row.title} 增加 15 分钟`}
+                              onClick={() => patchRow(row.id, { actualMin: row.actualMin + 15 })}
+                            >
+                              +15
+                            </button>
+                          </div>
+                          {row.plannedMin !== null && !locked && (
+                            <button
+                              type="button"
+                              className={`settle-pill settle-pill--sm${isAsPlanned ? ' is-active' : ''}`}
+                              onClick={() => patchRow(row.id, { actualMin: row.plannedMin! })}
+                            >
+                              按计划
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {showDetailSections && (
+          <div className="settle-section">
+            {extra.length === 0 && !addingUnplanned ? (
+              <button
+                type="button"
+                className="settle-add-trigger"
+                onClick={() => setAddingUnplanned(true)}
+              >
+                <span className="settle-add-plus" aria-hidden="true">＋</span>
+                <span>添加计划外事项</span>
+              </button>
+            ) : (
+              <>
+                <div className="settle-section-head">
+                  <h3 className="settle-section-title">② 计划外的事</h3>
+                  {!addingUnplanned && (
+                    <button
+                      type="button"
+                      className="settle-inline-add"
+                      onClick={() => setAddingUnplanned(true)}
+                    >
+                      ＋ 添加
+                    </button>
+                  )}
+                </div>
+
+                {extra.length > 0 && (
+                  <ul className="settle-rows">
+                    {extra.map((row) => {
+                      const cost = rowCost(row, config)
+                      const delta = rowDelta(row, config)
+                      return (
+                        <li key={row.id} className="settle-task-card">
+                          <div className="settle-task-top">
+                            <span className="settle-task-title">
+                              {row.title}
+                              <span className="settle-quad">
+                                {row.quadrant ? QUADRANT_META[row.quadrant].label : '无象限'}
+                              </span>
+                            </span>
+                            <div className="settle-task-right">
+                              <span className="settle-row-cost">
+                                <span className="settle-cost-tc">
+                                  <MoneyIcon kind="tc" size={12} />
+                                  <b>{cost}</b> 币
+                                </span>
+                                <em className={delta > 0 ? 'is-pos' : delta < 0 ? 'is-neg' : ''}>
+                                  {signed(delta)} LT
+                                </em>
+                              </span>
+                              <button
+                                type="button"
+                                className="settle-row-remove"
+                                aria-label={`移除 ${row.title}`}
+                                onClick={() => removeUnplanned(row.id)}
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                          <div className="settle-task-controls">
+                            <span className="settle-plan">计划外</span>
+                            <div className="settle-stepper">
+                              <button
+                                type="button"
+                                className="settle-step-btn"
+                                disabled={row.actualMin <= 0}
+                                aria-label={`${row.title} 减少 15 分钟`}
+                                onClick={() => patchRow(row.id, { actualMin: Math.max(0, row.actualMin - 15) })}
+                              >
+                                -15
+                              </button>
+                              <input
+                                type="number"
+                                className="settle-step-input"
+                                min={0}
+                                value={row.actualMin}
+                                aria-label={`${row.title} 实际分钟`}
+                                onChange={(e) => patchRow(row.id, { actualMin: toMinutes(e.target.value) })}
+                              />
+                              <span className="settle-unit">分</span>
+                              <button
+                                type="button"
+                                className="settle-step-btn"
+                                aria-label={`${row.title} 增加 15 分钟`}
+                                onClick={() => patchRow(row.id, { actualMin: row.actualMin + 15 })}
+                              >
+                                +15
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+
+                {addingUnplanned && (
+                  <div className="settle-add">
+                    <input
+                      type="text"
+                      className="settle-add-title"
+                      placeholder="做了什么"
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                          e.preventDefault()
+                          addUnplanned()
+                        }
+                      }}
+                    />
+                    <div className="settle-add-meta">
+                      <input
+                        type="number"
+                        className="settle-add-min"
+                        min={0}
+                        value={newMin}
+                        aria-label="计划外时长（分钟）"
+                        onChange={(e) => setNewMin(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            addUnplanned()
+                          }
+                        }}
+                      />
+                      <span className="settle-unit">分</span>
+                      <select
+                        value={newQuadrant}
+                        aria-label="所属象限"
+                        onChange={(e) => setNewQuadrant(Number(e.target.value) as Quadrant)}
+                      >
+                        {[1, 2, 3, 4].map((q) => (
+                          <option key={q} value={q}>
+                            {QUADRANT_META[q as Quadrant].label}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" className="settle-add-button" onClick={addUnplanned}>
+                        添加
+                      </button>
+                      <button
+                        type="button"
+                        className="settle-btn-ghost settle-btn-ghost--sm"
+                        onClick={() => setAddingUnplanned(false)}
+                      >
+                        收起
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {showDetailSections && (
+          <div className="settle-section">
+            <div className="settle-section-head">
+              <h3 className="settle-section-title">③ 今天的娱乐消费</h3>
+              <span className="settle-section-meta">仅扣娱币，不扣时币</span>
+            </div>
+            <div className="settle-leisure-list">
+              <div className="settle-leisure-item">
+                <div className="settle-leisure-top">
+                  <span className="settle-leisure-label">刷视频</span>
+                  <span className="settle-row-cost">
+                    <MoneyIcon kind="lt" size={12} />
+                    <b className={videoDelta < 0 ? 'is-neg' : ''}>{signed(videoDelta)}</b> LT
+                  </span>
+                </div>
+                <div className="settle-pill-row">
+                  {VIDEO_PRESETS.map((preset) => {
+                    const active = !videoCustom && videoMin === preset.min
+                    return (
+                      <button
+                        key={preset.min}
+                        type="button"
+                        className={`settle-pill${active ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setVideoCustom(false)
+                          setVideoMin(preset.min)
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className={`settle-pill${videoCustom ? ' is-active' : ''}`}
+                    onClick={() => setVideoCustom(true)}
+                  >
+                    自定义
+                  </button>
+                </div>
+                {videoCustom && (
+                  <div className="settle-custom-input">
+                    <input
+                      type="number"
+                      min={0}
+                      value={videoMin}
+                      aria-label="刷视频自定义分钟数"
+                      onChange={(e) => setVideoMin(toMinutes(e.target.value))}
+                    />
+                    <span className="settle-unit">分钟</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="settle-leisure-item">
+                <div className="settle-leisure-top">
+                  <span className="settle-leisure-label">打游戏</span>
+                  <span className="settle-row-cost">
+                    <MoneyIcon kind="lt" size={12} />
+                    <b className={gameDelta < 0 ? 'is-neg' : ''}>{signed(gameDelta)}</b> LT
+                  </span>
+                </div>
+                <div className="settle-pill-row">
+                  {GAME_PRESETS.map((preset) => {
+                    const active = !gameCustom && gameMin === preset.min
+                    return (
+                      <button
+                        key={preset.min}
+                        type="button"
+                        className={`settle-pill${active ? ' is-active' : ''}`}
+                        onClick={() => {
+                          setGameCustom(false)
+                          setGameMin(preset.min)
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className={`settle-pill${gameCustom ? ' is-active' : ''}`}
+                    onClick={() => setGameCustom(true)}
+                  >
+                    自定义
+                  </button>
+                </div>
+                {gameCustom && (
+                  <div className="settle-custom-input">
+                    <input
+                      type="number"
+                      min={0}
+                      value={gameMin}
+                      aria-label="打游戏自定义分钟数"
+                      onChange={(e) => setGameMin(toMinutes(e.target.value))}
+                    />
+                    <span className="settle-unit">分钟</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showNightSection && (
+          <div className="settle-section settle-night-card">
+            <div className="settle-section-head">
+              <h3 className="settle-section-title">
+                昨夜核对
+                {openNights.length > 1 ? `（含 ${openNights.length} 个未收尾深夜）` : ''}
+              </h3>
+              <button
+                type="button"
+                className={`settle-help-btn${showNightHelp ? ' is-active' : ''}`}
+                aria-expanded={showNightHelp}
+                aria-label="查看刷手机与深夜做事的区别"
+                title="刷手机与深夜做事的区别"
+                onClick={() => setShowNightHelp((v) => !v)}
+              >
+                ?
+              </button>
+            </div>
+
+            {showNightHelp && (
+              <div className="settle-help-popover">
+                <p>
+                  <strong>刷手机</strong>（24:00 后）：定额扣<strong>次日</strong>的时币与娱币。
+                </p>
+                <p>
+                  <strong>深夜做事</strong>（23:30 后）：按实际时长 × 深夜倍率计入<strong>当天</strong>时币，两者互不替代。
+                </p>
+              </div>
+            )}
+
+            <div className="settle-night-item">
+              <div className="settle-night-row">
+                <div className="settle-night-label">
+                  <span>昨天 24:00 后刷手机</span>
+                  <span className="settle-night-tag">定额扣次日</span>
+                </div>
+                <div className="settle-segmented" role="radiogroup" aria-label="昨天 24:00 后有没有刷手机">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!latePhone}
+                    className={`settle-seg-btn${!latePhone ? ' is-active' : ''}`}
+                    onClick={() => setLatePhone(false)}
+                  >
+                    没有
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={latePhone}
+                    className={`settle-seg-btn${latePhone ? ' is-active is-warn' : ''}`}
+                    onClick={() => setLatePhone(true)}
+                  >
+                    有
+                  </button>
+                </div>
+              </div>
+              {latePhone && (
+                <div className="settle-night-penalty">
+                  次日加扣 <MoneyIcon kind="tc" size={12} /> <b>{config.latePhoneTC}</b> 币 ·{' '}
+                  <MoneyIcon kind="lt" size={12} /> <b>{signed(-config.latePhoneLT)}</b> LT
+                </div>
+              )}
+            </div>
+
+            {openNights.map((night) => {
+              const answer = nightAnswers[night.date] ?? DEFAULT_NIGHT_ANSWER
+              return (
+                <div key={night.date} className="settle-night-item settle-night-item--split">
+                  <div className="settle-night-row">
+                    <div className="settle-night-label">
+                      {openNights.length > 1 && (
+                        <b className="settle-backfill-date">{night.date}</b>
+                      )}
+                      <span>{nightQuestion(date, night.date)}</span>
+                      <span className="settle-night-tag">按时长计费</span>
+                    </div>
+                    <div className="settle-segmented" role="radiogroup" aria-label={nightQuestion(date, night.date)}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!answer.worked}
+                        className={`settle-seg-btn${!answer.worked ? ' is-active' : ''}`}
+                        onClick={() => patchNightAnswer(night.date, { worked: false })}
+                      >
+                        没有
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={answer.worked}
+                        className={`settle-seg-btn${answer.worked ? ' is-active' : ''}`}
+                        onClick={() => patchNightAnswer(night.date, { worked: true })}
+                      >
+                        有
+                      </button>
+                    </div>
+                  </div>
+                  {answer.worked && (
+                    <div className="settle-night-time">
+                      <span className="settle-unit">持续到</span>
+                      <select
+                        value={answer.endMin}
+                        aria-label={`${night.date} 深夜做事结束时间`}
+                        onChange={(e) =>
+                          patchNightAnswer(night.date, { endMin: Number(e.target.value) })
+                        }
+                      >
+                        {NIGHT_END_OPTIONS.map((m) => (
+                          <option key={m} value={m}>
+                            {String(Math.floor(m / 60)).padStart(2, '0')}:
+                            {String(m % 60).padStart(2, '0')}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {showFooter && (
+        <footer className="settle-foot">
+          <div className="settle-quota">
+            <div className="settle-quota-top">
+              <span className="settle-quota-label">
+                本日消耗 <MoneyIcon kind="tc" size={12} /> <b>{dayCost}</b> / 日上限 {dayLimit} 币
+              </span>
+              <span className="settle-quota-lt">
+                娱币净变化 <MoneyIcon kind="lt" size={12} />{' '}
+                <b className={dayDelta > 0 ? 'is-pos' : dayDelta < 0 ? 'is-neg' : ''}>
+                  {signed(dayDelta)}
+                </b>{' '}
+                LT
+              </span>
+            </div>
+            <div className="settle-quota-track" aria-hidden="true">
+              <div
+                className={`settle-quota-fill${overdraft > 0 ? ' is-over' : ''}`}
+                style={{ width: `${quotaPct}%` }}
+              />
+            </div>
+            {(overdraft > 0 || carriedLatePhone) && (
+              <div className="settle-quota-tags">
+                {overdraft > 0 && (
+                  <span className="settle-quota-warn">
+                    将带入次日透支 {overdraft} 币
+                  </span>
+                )}
+                {carriedLatePhone && (
+                  <span className="settle-carry-tag">
+                    含昨夜刷手机 +{config.latePhoneTC} 币 / {signed(-config.latePhoneLT)} LT
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {freeUnplanned && extra.length > 0 && (
+            <p className="settle-guard">
+              请填写实际用时，或选择上方「申报休息日」完成本日结算。
+            </p>
           )}
-        </span>
-        {/* 免费路只留给「有计划却被放弃」的那一天，见上面分支块的注释。 */}
-        {needed.length > 0 && billedRows.length === 0 && (
-          <button type="button" className="settle-nothing" onClick={commitNothingDone}>
-            {`那天我什么都没做（计划内 ${needed.length} 条全记未完成，娱币 −${needed.length * config.missPenaltyLT}；深夜也记为空）`}
-          </button>
-        )}
-        {/*
-          * 无计划之日若会被结算成 0 花费，**不显示**提交按钮，并说明原因。
-          *
-          * 病根：按钮只要「有内容」就会出现，而计划外事项的时长可以被改成 0（或短到计费后
-          * 仍是 0 币），从而把 spentTC 抹平、绕开休息日的固定扣款。这条规则与上面分支块注释
-          * 里说的「无计划之日不给免费路」是同一件事的两半：藏按钮只是 UI，真正把关的是
-          * store 里的 `isFreeUnplannedSettlement`。判据住在纯函数里，两处读同一条规则。
-          */}
-        {freeUnplanned && extra.length > 0 && (
-          <p className="settle-guard">
-            条目花费是 0（不含昨夜连带），不能这样结算：没有计划的一天要么申报休息日（固定扣{' '}
-            {restCost} 币），要么填写实际做了多久。把时长删成 0（或短到计费后仍是 0 币）
-            并不免费 —— 那正是这条规则要挡住的路。
-          </p>
-        )}
-        {(hasPlan || extra.length > 0) && !freeUnplanned && (
-          <button type="button" className="settle-commit" onClick={commit}>
-            {total > 1 ? '结算这一天，下一天 →' : '结算这一天'}
-          </button>
-        )}
-      </footer>
+
+          {confirmNothing ? (
+            <div className="settle-confirm-bar" role="alertdialog" aria-label="确认全未完成">
+              <p className="settle-confirm-text">
+                计划内 {needed.length} 条全记未完成，娱币 −{needed.length * config.missPenaltyLT}，深夜记为空。
+              </p>
+              <div className="settle-confirm-actions">
+                <button
+                  type="button"
+                  className="settle-btn-ghost"
+                  onClick={() => setConfirmNothing(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="settle-btn-danger"
+                  onClick={commitNothingDone}
+                >
+                  确认全未完成
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="settle-foot-actions">
+              {needed.length > 0 && billedRows.length === 0 && (
+                <button
+                  type="button"
+                  className="settle-nothing"
+                  onClick={() => setConfirmNothing(true)}
+                >
+                  全未完成
+                </button>
+              )}
+              {(hasPlan || extra.length > 0) && !freeUnplanned && (
+                <button type="button" className="settle-commit" onClick={commit}>
+                  {total > 1 ? '结算并进入下一天 →' : '完成本日结算'}
+                </button>
+              )}
+            </div>
+          )}
+        </footer>
+      )}
     </div>
   )
 }
@@ -794,51 +1085,62 @@ export default function SettlePanel({ onClose, onOpenDay }: Props): JSX.Element 
     [money, today]
   )
 
+  const [sessionTotal, setSessionTotal] = useState(() => pending.length)
+  useEffect(() => {
+    if (pending.length > sessionTotal) setSessionTotal(pending.length)
+  }, [pending.length, sessionTotal])
+
   if (!money || money.enabled !== true || pending.length === 0) return null
+
+  const effectiveTotal = Math.max(sessionTotal, pending.length)
+  const currentStep = effectiveTotal - pending.length + 1
+  const progressPct = Math.round((currentStep / effectiveTotal) * 100)
 
   // 永远结算最早的那一天：结算完成后 pending 会自减，同一条路径自然推进到次日。
   const date = pending[0]
   const day = money.days.find((d) => d.date === date)
   const events = weekEvents.filter((event) => event.date === date)
-  // 所有早于这一天的未收尾深夜，最早优先 —— 一次结算全部问完（不是只问最新的那一个）。
   const openNights = openNightsBefore(money.days, date)
-  // 前一日「昨夜刷手机」的答案决定本日是否被连带扣款：由纯函数现查（不另写一套查找）。
   const carriedLatePhone = previousLatePhone(money.days, date)
+  const dayLimit = dayLimitOf(carriedOverdraftOf(money.days, date, money.config), money.config)
 
   const handleCommitted = (): void => {
     const fresh = useAppStore.getState().data.money
     if (!fresh || fresh.enabled !== true || pendingDays(fresh, today).length === 0) close()
   }
 
-  /*
-   * 走 `GlassModal`：遮罩（原 `.settle-overlay`）由组件画成材质板的**兄弟**，
-   * 面板内容（原 `.settle-panel`）成为玻璃的内容层。内容层的**限高滚动**由
-   * `.gs-dialog-body` 统一负责（`calc(min(100svh, var(--app-height,100dvh)) - 96px)`），
-   * 所以旧的 `.settle-panel{max-height:…}` 已交给它 —— 但 .settle-panel 的
-   * **列布局与内部分段滚动**仍要靠它自己（见 theme.css）。
-   *
-   * 内容宽 600px 与原 `.settle-panel` 的 `min(600px, 100%)` 对齐；玻璃版内边距 24px，
-   * 故内容宽按 600 直接给（玻璃的 padding 在内容层**外面**那一层，不影响内容宽）。
-   * `calc(100vw - 96px)` 兜住窄屏（与其余弹窗一致）。
-   */
   return (
     <GlassModal
-      closing={closing} onExitComplete={finishClose} onReopen={reopen}
+      closing={closing}
+      onExitComplete={finishClose}
+      onReopen={reopen}
       onMaskClick={close}
       className="settle-panel"
-      contentWidth="min(600px, calc(100vw - 96px))"
+      contentWidth="min(600px, calc(100vw - 24px))"
       padding="0px"
     >
-      <header className="settle-head">
-        <div className="settle-head-text">
-          <h2 className="settle-title">日结</h2>
-          <p className="settle-sub">
-            待结算 {pending.length} 天 · 正在结算 {date}
-          </p>
+      <header className="settle-head" data-tutorial-id="settle-panel-body">
+        <div className="settle-head-main">
+          <div className="settle-head-text">
+            <div className="settle-title-row">
+              <h2 className="settle-title">日结</h2>
+              {effectiveTotal > 1 && (
+                <span className="settle-step-badge">
+                  第 {currentStep} / {effectiveTotal} 天
+                </span>
+              )}
+            </div>
+            <p className="settle-sub">{formatSemanticDate(date, today)}</p>
+          </div>
+          <button type="button" className="settle-close" onClick={close} aria-label="关闭日结">
+            ×
+          </button>
         </div>
-        <button type="button" className="settle-close" onClick={close} aria-label="关闭日结">
-          ×
-        </button>
+        {effectiveTotal > 1 && (
+          <div className="settle-progress" aria-hidden="true">
+            <div className="settle-progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+        )}
       </header>
       <DayForm
         key={date}
@@ -847,6 +1149,7 @@ export default function SettlePanel({ onClose, onOpenDay }: Props): JSX.Element 
         events={events}
         commitments={selectCommitmentsForSettlement({ commitments, weekEvents }, date)}
         config={money.config}
+        dayLimit={dayLimit}
         openNights={openNights}
         carriedLatePhone={carriedLatePhone}
         total={pending.length}

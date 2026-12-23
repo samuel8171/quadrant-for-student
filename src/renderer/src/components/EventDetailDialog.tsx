@@ -59,6 +59,7 @@ export default function EventDetailDialog({
 
   return (<>
     <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} onMaskClick={close}>
+      <div className="event-detail-body" data-tutorial-id="event-detail-modal">
       <h3>事件详细信息</h3>
       <label className="modal-field">
         名称
@@ -135,6 +136,7 @@ export default function EventDetailDialog({
         <button className="modal-btn primary" onClick={save} disabled={!text.trim()}>
           保存
         </button>
+      </div>
       </div>
     </GlassModal>
     {photoToDelete && (

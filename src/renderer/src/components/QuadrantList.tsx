@@ -277,7 +277,7 @@ export default function QuadrantList({
   }
 
   return (
-    <div ref={listRef} className="quadrant-list-view" data-quadrant-view="list"
+    <div ref={listRef} className="quadrant-list-view" data-quadrant-view="list" data-tutorial-id="quadrant-list-view"
       onPointerDownCapture={onInteract}
       onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }}
       onPointerMove={move} onPointerUp={finish}

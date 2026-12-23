@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { AnimatePresence } from 'motion/react'
 import {
   Calendar, CalendarDays, CalendarRange, ChevronLeft, ChevronRight,
@@ -10,6 +10,9 @@ import { WEEK_COLORS } from '../../../shared/types'
 import GlassModal from '../components/glass/GlassModal'
 import { minutesToLabel } from '../lib/weekRules'
 import { useAppStore } from '../state/appStore'
+import { useTutorialStore } from '../state/tutorialStore'
+import { SAMPLE_OCR_FALLBACK_ROWS } from '../lib/tutorialFixtures'
+import sampleTimetableUrl from '../assets/tutorial-timetable-sample.jpg'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const shortWeekdays = ['一', '二', '三', '四', '五', '六', '日']
@@ -79,7 +82,12 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
     return course ? [{ course, override }] : []
   }) ?? []
 
-  const open = (next: Editor): void => { setError(''); setEditor(next) }
+  const open = (next: Editor): void => {
+    setError('')
+    setEditor(next)
+    if (next.kind === 'import') useTutorialStore.getState().signal('timetable-import-open')
+    if (next.kind === 'occurrence') useTutorialStore.getState().signal('timetable-occurrence-open')
+  }
   const close = (): void => { setError(''); setEditor(null) }
   const commit = (next: Timetable): boolean => {
     if (!saveTimetable(next)) {
@@ -185,25 +193,68 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
     }
   }
 
-  const importImage = async (file: File): Promise<void> => {
+  const importImage = async (file: File, onOcrProgress?: (p: number) => void): Promise<void> => {
     if (!term) return
     setProgress(0)
+    onOcrProgress?.(0)
     setError('')
     try {
       const { recognizeTimetableImage } = await import('../lib/timetableImport')
-      const result = await recognizeTimetableImage(file, setProgress)
-      if (!result.courses.length) { setError('没有读到课程名。请确认截图清晰，或手动添加。'); return }
+      const result = await recognizeTimetableImage(file, (p) => {
+        setProgress(p)
+        onOcrProgress?.(p)
+      })
+      if (!result.courses.length) {
+        const msg = '没有读到课程名。请确认截图清晰，或手动添加。'
+        setError(msg)
+        throw new Error(msg)
+      }
       const detectedWeek = result.teachingWeek
       open({ kind: 'import', rows: result.courses, partial: result.partial, termId: term.id, detectedWeek,
         week: detectedWeek === undefined ? week : detectedWeek <= term.weekCount ? detectedWeek : null })
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '课表图片识别失败')
+      const msg = reason instanceof Error ? reason.message : '课表图片识别失败'
+      setError(msg)
+      throw reason
     } finally { setProgress(null) }
   }
 
+  useEffect(() => {
+    const register = useTutorialStore.getState().registerSampleOcrRunner
+    const setOcrState = useTutorialStore.getState().setOcrState
+    register(async (fallbackOnly = false) => {
+      if (!term) throw new Error('请先配置学期信息')
+      if (fallbackOnly) {
+        open({
+          kind: 'import',
+          rows: SAMPLE_OCR_FALLBACK_ROWS.map((row) => ({ ...row })),
+          partial: false,
+          termId: term.id,
+          detectedWeek: 16,
+          week: Math.min(16, term.weekCount)
+        })
+        return
+      }
+      const res = await fetch(sampleTimetableUrl)
+      if (!res.ok) throw new Error('示例课表图片加载失败')
+      const blob = await res.blob()
+      const file = new File([blob], 'sample-timetable.jpg', { type: blob.type || 'image/jpeg' })
+      await importImage(file, (p) => setOcrState({ ocrProgress: p }))
+    })
+    return () => register(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term?.id, week])
+
+  const firstCourseId = occurrences[0]?.id
   const occurrenceButton = (course: CourseOccurrence): JSX.Element => (
-    <button className="planner-course" key={course.id} type="button" style={{ '--planner-item-color': course.color } as CSSProperties}
-      onClick={() => open({ kind: 'occurrence', occurrence: course })}>
+    <button
+      className="planner-course"
+      key={course.id}
+      type="button"
+      data-tutorial-id={course.id === firstCourseId ? 'timetable-first-course' : undefined}
+      style={{ '--planner-item-color': course.color } as CSSProperties}
+      onClick={() => open({ kind: 'occurrence', occurrence: course })}
+    >
       <strong>{course.title}</strong>
       <span>{minutesToLabel(course.startMin)}–{minutesToLabel(course.endMin)}{course.location ? ` · ${course.location}` : ''}</span>
     </button>
@@ -235,6 +286,7 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
             <div className="timetable-actions">
               <label
                 className={`timetable-icon-btn planner-file${progress !== null ? ' disabled is-busy' : ''}`}
+                data-tutorial-id="timetable-import-btn"
                 title={progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
                 aria-label="导入课表图片"
               >
@@ -242,12 +294,13 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
                   const file = event.target.files?.[0]
                   event.currentTarget.value = ''
-                  if (file) void importImage(file)
+                  if (file) void importImage(file).catch(() => undefined)
                 }} />
               </label>
               <button
                 type="button"
                 className={`timetable-icon-btn${helpOpen ? ' active' : ''}`}
+                data-tutorial-id="timetable-help-btn"
                 aria-label="导入说明"
                 aria-expanded={helpOpen}
                 title="导入说明"
@@ -258,6 +311,7 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
               <button
                 type="button"
                 className="timetable-icon-btn"
+                data-tutorial-id="timetable-term-btn"
                 aria-label="学期设置"
                 title="学期设置"
                 onClick={() => open({ kind: 'term', term })}
@@ -378,7 +432,18 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
       </section>}
       <AnimatePresence>
         {editor && <GlassModal key="timetable-editor" className="planner-modal" contentWidth="min(620px, calc(100vw - 72px))" onMaskClick={close}>
-          <form className="planner-form" key={editor.kind} onSubmit={save}>
+          <form
+            className="planner-form"
+            key={editor.kind}
+            data-tutorial-id={
+              editor.kind === 'import'
+                ? 'timetable-import-modal'
+                : editor.kind === 'occurrence'
+                  ? 'timetable-occurrence-modal'
+                  : undefined
+            }
+            onSubmit={save}
+          >
             {editor.kind === 'term' && <>
               <div className="timetable-modal-head">
                 <h3>{editor.term ? '学期设置' : '新建学期'}</h3>

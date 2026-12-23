@@ -34,12 +34,12 @@ export default function MinePage(): JSX.Element {
     <div className="page mine-page">
       <div className="mine-content">
         <header className="page-header mine-page-header"><h1>我的</h1>
-          <button type="button" aria-label="设置" className="dashboard-settings" onClick={() => openSettings()}>
+          <button type="button" aria-label="设置" data-tutorial-id="mine-settings-btn" className="dashboard-settings" onClick={() => openSettings()}>
             <Settings size={20} aria-hidden="true" />
           </button>
         </header>
         {money && stats ? (
-          <section aria-labelledby="mine-overview-title">
+          <section aria-labelledby="mine-overview-title" data-tutorial-id="mine-dashboard">
             <div className="mine-overview-heading">
               <h2 id="mine-overview-title">本周账目</h2>
               <span>{monthDay(stats.weekStart)}–{monthDay(stats.daily[6].date)}</span>

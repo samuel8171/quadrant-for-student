@@ -1,11 +1,22 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence } from 'motion/react'
+import { Play } from 'lucide-react'
+import { ICON_STYLES, useIconStore } from '../lib/iconSettings'
 import { LIGHT_STYLES, THEME_MODES, useThemeStore } from '../lib/themeSettings'
+import AppIcon from './AppIcon'
+import SplashScreen from './SplashScreen'
 
 /**
- * 「显示设置 → 主题」。主题是设备级偏好（见 themeSettings.ts），切换即时生效，
- * 不需要「恢复默认」以外的确认步骤。
+ * 「显示设置 → 主题」。主题与图标风格均为设备级偏好，切换即时生效，
+ * 并支持在设置页直接预览对应风格的开屏动画。
  */
 export default function ThemeSettingsPanel(): JSX.Element {
   const { mode, lightStyle, resolved, set } = useThemeStore()
+  const iconStyle = useIconStore((s) => s.style)
+  const setIconStyle = useIconStore((s) => s.setStyle)
+  const resetIconStyle = useIconStore((s) => s.reset)
+  const [previewSplash, setPreviewSplash] = useState(false)
 
   return <div className="settings-fields settings-scroll theme-settings">
     <h4>外观</h4>
@@ -32,6 +43,63 @@ export default function ThemeSettingsPanel(): JSX.Element {
       </button>)}
     </div>
     {resolved === 'dark' && <p>浅色风格在使用浅色主题时生效。</p>}
-    <button type="button" className="settings-reset" onClick={() => set({ mode: 'system', lightStyle: 'blend' })}>恢复默认</button>
+
+    <h4>软件图标</h4>
+    <div className="icon-style-grid" role="group" aria-label="软件图标">
+      {ICON_STYLES.map((item) => (
+        <button
+          type="button"
+          key={item.value}
+          data-icon-option={item.value}
+          className="icon-style-card"
+          aria-pressed={iconStyle === item.value}
+          onClick={() => setIconStyle(item.value)}
+        >
+          <span className="icon-style-preview">
+            <AppIcon variant={item.value} size={36} />
+          </span>
+          <span className="icon-style-copy">
+            <strong>{item.label}</strong>
+            <small>{item.hint}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+
+    <div className="theme-settings-actions">
+      <button
+        type="button"
+        data-testid="preview-splash-btn"
+        className="settings-reset settings-btn-inline"
+        onClick={() => setPreviewSplash(true)}
+      >
+        <Play size={14} aria-hidden="true" />
+        预览开屏动画
+      </button>
+      <button
+        type="button"
+        className="settings-reset"
+        onClick={() => {
+          set({ mode: 'system', lightStyle: 'blend' })
+          resetIconStyle()
+        }}
+      >
+        恢复默认
+      </button>
+    </div>
+
+    {typeof document !== 'undefined' && createPortal(
+      <AnimatePresence>
+        {previewSplash && (
+          <SplashScreen
+            key="settings-splash-preview"
+            iconStyle={iconStyle}
+            targetBackgroundColor={resolved === 'light' ? '#F5F3EF' : '#0F1115'}
+            onComplete={() => setPreviewSplash(false)}
+          />
+        )}
+      </AnimatePresence>,
+      document.body
+    )}
   </div>
 }

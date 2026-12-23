@@ -23,6 +23,7 @@ import { formatDuration } from '../../lib/weekRules'
 import { shouldUsePresetOnTap } from '../../lib/weeklyMobileLayout'
 import { COMMITMENT_DRAG_MIME, PRESET_DRAG_MIME, beginPresetDrag, endPresetDrag } from '../../lib/presetDrag'
 import { moveWithin, orderAfterDrop, resolveDropIndex, type Axis, type DropTarget } from '../../lib/presetReorder'
+import { TUTORIAL_PRESET_MATH_ID } from '../../lib/tutorialFixtures'
 
 /**
  * 让位/落位的时长与缓动。**这三个字面量同时喂给两个地方**：
@@ -446,6 +447,7 @@ export default function PresetPanel({
           else cardRefs.current.delete(preset.id)
         }}
         data-preset-id={preset.id}
+        data-tutorial-id={preset.id === TUTORIAL_PRESET_MATH_ID ? 'preset-tutorial-math' : undefined}
         className={`preset-card${reorder ? ' reordering' : ''}${isSource ? ' is-drag-source' : ''}`}
         /*
          * 排序模式下关掉原生拖动：那是「拖到时间轴」的载荷，与排序是两回事。
@@ -691,7 +693,7 @@ export default function PresetPanel({
   return <>
     {sheet}
     {(!isMobile || (!sortSheetOpen && !sheetExiting)) && (
-    <aside className={`preset-panel${listOpen ? ' expanded' : ' collapsed'}${reorder ? ' reordering' : ''}`}>
+    <aside className={`preset-panel${listOpen ? ' expanded' : ' collapsed'}${reorder ? ' reordering' : ''}`} data-tutorial-id="preset-panel">
       <div className="preset-head">
         {collapsible ? (
           <button

@@ -153,7 +153,7 @@ export default function ReviewPage(): JSX.Element {
 
         {latestWeek && <WeekLedger week={latestWeek} />}
 
-        <div className="review-sliders">
+        <div className="review-sliders" data-tutorial-id="review-sliders">
           <SegmentedSlider
             label="计划完成度"
             value={reviewEdit.completion}

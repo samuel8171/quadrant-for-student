@@ -1,9 +1,20 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import type { AppData, ReviewExport } from '../shared/types'
 import { flushPendingWrites, loadData, loadSnapshot, saveData } from './dataStore'
 import { listReviews, openReview, saveReview } from './review'
 import { deletePhoto, loadPhoto, savePhoto } from './photoStore'
+import {
+  cancelReleaseDownload,
+  checkStudentReleaseUpdate,
+  downloadReleaseAsset,
+  exportBackupJsonFile,
+  importBackupJsonFile,
+  openAllowedExternalUrl,
+  openUpdateFile,
+  showUpdateFileInFolder
+} from './updater'
 
 /** 退出前等待最后一批写入的上限；超过则直接退出，不能卡住用户关窗口。 */
 const QUIT_FLUSH_TIMEOUT_MS = 3000
@@ -14,13 +25,28 @@ function windowForControls(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWin
   return BrowserWindow.fromWebContents(event.sender)
 }
 
+function resolveWindowIcon(style: 'modern' | 'classic' = 'modern'): string | undefined {
+  const candidates = style === 'classic'
+    ? [
+        path.join(__dirname, '../renderer/icons/icon-classic-512.png'),
+        path.join(__dirname, '../../src/renderer/public/icons/icon-classic-512.png')
+      ]
+    : [
+        path.join(__dirname, '../renderer/icons/icon-512.png'),
+        path.join(__dirname, '../../build/icon.png')
+      ]
+  return candidates.find((p) => fs.existsSync(p))
+}
+
 function createWindow(): void {
+  const windowIcon = resolveWindowIcon()
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 960,
     minHeight: 640,
     title: '象限',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     frame: !customTitleBar,
     backgroundColor: '#0F1115',
     webPreferences: {
@@ -73,6 +99,12 @@ app.whenReady().then(() => {
       nativeTheme.themeSource = mode
       if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) window.setBackgroundColor(background)
     })
+    ipcMain.on('window:icon', (event, style: unknown) => {
+      const window = windowForControls(event)
+      if (!window || (style !== 'modern' && style !== 'classic')) return
+      const iconPath = resolveWindowIcon(style)
+      if (iconPath) window.setIcon(nativeImage.createFromPath(iconPath))
+    })
   }
   ipcMain.handle('data:snapshot', () => loadSnapshot())
   ipcMain.handle('data:load', () => loadData())
@@ -83,6 +115,40 @@ app.whenReady().then(() => {
   ipcMain.handle('photo:save', (_event, id: string, dataUrl: string) => savePhoto(id, dataUrl))
   ipcMain.handle('photo:load', (_event, id: string) => loadPhoto(id))
   ipcMain.handle('photo:delete', (_event, id: string) => deletePhoto(id))
+  ipcMain.handle('backup:export', (event, fileName: string, content: string) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return exportBackupJsonFile(windowForControls(event), fileName, content)
+  })
+  ipcMain.handle('backup:import', (event) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return importBackupJsonFile(windowForControls(event))
+  })
+  ipcMain.handle('shell:open-external', (event, url: string) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return openAllowedExternalUrl(url)
+  })
+  ipcMain.handle('update:check', (event) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return checkStudentReleaseUpdate(app.getVersion())
+  })
+  ipcMain.handle('update:download', (event, url: string, fileName: string) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return downloadReleaseAsset(windowForControls(event), url, fileName, (progress) => {
+      if (!event.sender.isDestroyed()) event.sender.send('update:progress', progress)
+    })
+  })
+  ipcMain.handle('update:cancel', (event) => {
+    if (event.senderFrame?.parent !== null) return
+    cancelReleaseDownload()
+  })
+  ipcMain.handle('update:open', (event, filePath: string) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return openUpdateFile(filePath)
+  })
+  ipcMain.handle('update:show-in-folder', (event, filePath: string) => {
+    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
+    return showUpdateFileInFolder(filePath)
+  })
   createWindow()
 
   app.on('activate', () => {

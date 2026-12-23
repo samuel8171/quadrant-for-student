@@ -22,6 +22,9 @@ import QuadrantPage from '../src/pages/QuadrantPage'
 import ReviewPage from '../src/pages/ReviewPage'
 import WeeklyPage from '../src/pages/WeeklyPage'
 import { useAppStore, type Page } from '../src/state/appStore'
+import { useTutorialStore } from '../src/state/tutorialStore'
+import SplashScreenDemo from '../src/components/SplashScreenDemo'
+import TutorialOverlay from '../src/components/tutorial/TutorialOverlay'
 import { DEFAULT_MONEY_CONFIG } from '../../shared/money'
 import '../src/styles/theme.css'
 import '../src/styles/theme-light.css'
@@ -33,6 +36,8 @@ import.meta.hot?.dispose(stopGlassTriggerCapture)
 const params = new URLSearchParams(location.search)
 const pageName = (params.get('page') ?? 'quadrant') as Page
 const withSidebar = params.get('sidebar') === '1'
+const withTutorial = params.get('tutorial') === '1'
+const splashDemo = params.get('splash') === 'demo'
 const strict = params.get('strict') !== '0'
 
 /*
@@ -89,7 +94,9 @@ const PAGES: Record<Page, () => JSX.Element> = {
 function Probe(): JSX.Element {
   const init = useAppStore((s) => s.init)
   const loaded = useAppStore((s) => s.loaded)
+  const storePage = useAppStore((s) => s.page)
   const setPage = useAppStore((s) => s.setPage)
+  const currentPage = withTutorial ? storePage : pageName
 
   React.useEffect(() => {
     void init()
@@ -110,6 +117,8 @@ function Probe(): JSX.Element {
     if (!loaded) return
     const store = useAppStore.getState()
     const view = { zoom: 1, panX: 0, panY: 0 }
+    ;(window as unknown as Record<string, unknown>).__tutorialStore = useTutorialStore
+    ;(window as unknown as Record<string, unknown>).__appStore = useAppStore
     ;(window as unknown as Record<string, unknown>).__probeStore = {      addEventWithPhotos(text: string, photos: string[]) {
         // addEvent 返回 void，新事件是列表里的最后一个（createEvent 只做追加）。
         store.addEvent(text, 1, 2, 3, view)
@@ -152,7 +161,7 @@ function Probe(): JSX.Element {
   }, [loaded])
 
   if (!loaded) return <div style={{ padding: 20 }}>loading…</div>
-  const Page = PAGES[pageName] ?? QuadrantPage
+  const Page = PAGES[currentPage] ?? QuadrantPage
   return (
     <div className="app">
       {/*
@@ -163,10 +172,11 @@ function Probe(): JSX.Element {
       <DockGlass />
       {withSidebar && <Sidebar />}
       <main className="content">
-        <div className={`page-switch page-switch-${pageName}`} key={pageName}>
+        <div className={`page-switch page-switch-${currentPage}`} key={currentPage}>
           <Page />
         </div>
       </main>
+      {withTutorial && <TutorialOverlay />}
     </div>
   )
 }
@@ -183,6 +193,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     {crash ? (
       <Boom />
+    ) : splashDemo ? (
+      strict ? (
+        <React.StrictMode>
+          <SplashScreenDemo />
+        </React.StrictMode>
+      ) : (
+        <SplashScreenDemo />
+      )
     ) : strict ? (
       <React.StrictMode>
         <Probe />

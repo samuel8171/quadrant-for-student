@@ -1,6 +1,7 @@
 import { CalendarDays, Grid2x2, RefreshCcw, Target, User } from 'lucide-react'
 import type { Page } from '../state/appStore'
 import { useAppStore } from '../state/appStore'
+import AppIcon from './AppIcon'
 
 const NAV: { page: Page; label: string; icon: typeof Target }[] = [
   { page: 'goals', label: '目标', icon: Target },
@@ -18,12 +19,7 @@ export default function Sidebar(): JSX.Element {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <span className="brand-logo">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
+        <AppIcon className="brand-logo" />
         <span className="brand-name">象限</span>
       </div>
       <nav className="nav">

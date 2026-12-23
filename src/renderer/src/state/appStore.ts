@@ -57,7 +57,7 @@ import { boundsForEvents, clampEventToQuadrant, DEFAULT_WORLD_BOUNDS, EVENT_HEIG
 import { getPlatformApi } from '../lib/platformApi'
 
 export type Page = 'goals' | 'quadrant' | 'weekly' | 'review' | 'mine'
-export type PlannerTarget = { kind: 'courses' | 'day' | 'commitments' | 'settlement'; date: string; scope?: 'day' | 'week' }
+export type PlannerTarget = { kind: 'week' | 'courses' | 'day' | 'commitments' | 'settlement'; date: string; scope?: 'day' | 'week' }
 
 function withQuadrantLayout(current: AppData, events: QuadrantEvent[], eventGroups = current.eventGroups): AppData {
   const base = current.canvasBounds ?? DEFAULT_WORLD_BOUNDS
@@ -214,6 +214,10 @@ interface AppState {
   cancelCommitment: (id: string) => boolean
   completeCommitment: (id: string, actualDate: string, source: CommitmentSource, billing?: CompletionBilling) => boolean
   saveNow: () => Promise<void>
+  importBackupData: (data: AppData) => Promise<{ ok: boolean; error?: string }>
+  tutorialSandbox: boolean
+  enterTutorialSandbox: (fixtureData: AppData) => Promise<void>
+  exitTutorialSandbox: (keepFixture?: boolean) => void
   reviewDraft: ReviewDraft
   reviewEdit: ReviewDraft
   pendingPage: Page | null
@@ -244,6 +248,8 @@ interface AppState {
   markRestDay: (date: string, answers: DayAnswers) => void
   /** 把一条计划外条目追加进 `date`（未结算）的账本。 */
   addUnplannedEntry: (date: string, entry: LedgerEntry) => void
+  /** 从 `date`（未结算）的账本中移除一条计划外条目，避免中途关闭日结窗口后复活。 */
+  removeUnplannedEntry: (date: string, entryId: string) => void
   /**
    * 象限事件「标记完成」：**记账可选、卡片离场必做**（spec 7.4）。
    *
@@ -342,8 +348,18 @@ function maintainLedger(): void {
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let pendingSaveData: AppData | null = null
 let persistenceReady = false
+let tutorialSnapshot: {
+  data: AppData
+  activeGoalId: string | null
+  page: Page
+  reviewDraft: ReviewDraft
+  reviewEdit: ReviewDraft
+  storageNotice: string
+  recoveryMode: boolean
+} | null = null
 
 async function persistLocal(data: AppData): Promise<void> {
+  if (useAppStore.getState().tutorialSandbox) return
   try {
     await getPlatformApi().saveData(data)
   } catch (error) {
@@ -354,18 +370,19 @@ async function persistLocal(data: AppData): Promise<void> {
 }
 
 function saveSoon(data: AppData): void {
-  if (!persistenceReady || useAppStore.getState().recoveryMode) return
+  if (!persistenceReady || useAppStore.getState().recoveryMode || useAppStore.getState().tutorialSandbox) return
   pendingSaveData = data
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     saveTimer = null
     const next = pendingSaveData
     pendingSaveData = null
-    if (next) void persistLocal(next)
+    if (next && !useAppStore.getState().tutorialSandbox) void persistLocal(next)
   }, 500)
 }
 
 async function flushLocalSave(): Promise<void> {
+  if (useAppStore.getState().tutorialSandbox) return
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
@@ -524,6 +541,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   loaded: false,
   storageNotice: '',
   recoveryMode: false,
+  tutorialSandbox: false,
   reviewDraft: { completion: 0, quality: 0, stress: 0, text: '' },
   reviewEdit: { completion: 0, quality: 0, stress: 0, text: '' },
   pendingPage: null,
@@ -1215,6 +1233,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   applyEscalations: () => {
+    if (get().tutorialSandbox) return
     const current = get().data
     const events = eventRules.applyEscalations(current.events, new Date())
     if (events === current.events) return
@@ -1484,6 +1503,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ data: next })
   },
 
+  removeUnplannedEntry: (date, entryId) => {
+    const data = get().data
+    const money = data.money
+    if (money?.enabled !== true) return
+    const existing = money.days.find((d) => d.date === date)
+    if (!existing || existing.settledAt != null) return
+    const entries = existing.entries.filter(
+      (entry) => !(entry.id === entryId && entry.kind === 'unplanned' && !entry.commitmentId)
+    )
+    if (entries.length === existing.entries.length) return
+    const next = {
+      ...data,
+      money: { ...money, days: upsertLedgerDay(money.days, { ...existing, entries }) }
+    }
+    saveSoon(next)
+    set({ data: next })
+  },
+
   /**
    * 象限事件「标记完成」（spec 7.4 + 完成即离场）。
    *
@@ -1606,5 +1643,92 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().rolloverMoneyWeek()
   },
 
-  saveNow: () => flushLocalSave()
+  saveNow: () => flushLocalSave(),
+  enterTutorialSandbox: async (fixtureData) => {
+    if (!get().tutorialSandbox) {
+      await flushLocalSave().catch(() => undefined)
+      const cur = get()
+      tutorialSnapshot = {
+        data: cur.data,
+        activeGoalId: cur.activeGoalId,
+        page: cur.page,
+        reviewDraft: cur.reviewDraft,
+        reviewEdit: cur.reviewEdit,
+        storageNotice: cur.storageNotice,
+        recoveryMode: cur.recoveryMode
+      }
+    }
+    set({
+      tutorialSandbox: true,
+      data: fixtureData,
+      activeGoalId: null,
+      recoveryMode: false,
+      storageNotice: '',
+      pendingPage: null,
+      reviewDraft: { completion: 0, quality: 0, stress: 0, text: '' },
+      reviewEdit: {
+        completion: 72,
+        quality: 78,
+        stress: 42,
+        text: '本周按计划完成了高数习题与六级词汇复习，下周注意减少深夜刷手机。'
+      }
+    })
+  },
+  exitTutorialSandbox: (keepFixture = false) => {
+    if (!get().tutorialSandbox) return
+    const saved = tutorialSnapshot
+    tutorialSnapshot = null
+    if (keepFixture) {
+      const finalData = get().data
+      set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, plannerTarget: null })
+      saveSoon(finalData)
+      return
+    }
+    if (saved) {
+      set({
+        tutorialSandbox: false,
+        data: saved.data,
+        activeGoalId: saved.activeGoalId,
+        page: saved.page,
+        reviewDraft: saved.reviewDraft,
+        reviewEdit: saved.reviewEdit,
+        storageNotice: saved.storageNotice,
+        recoveryMode: saved.recoveryMode,
+        pendingPage: null,
+        plannerTarget: null
+      })
+    } else {
+      set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, plannerTarget: null })
+    }
+  },
+  importBackupData: async (incoming) => {
+    if (get().tutorialSandbox) {
+      return { ok: false, error: '教程模式下暂不支持导入备份，请先退出教程。' }
+    }
+    if (get().recoveryMode) {
+      return { ok: false, error: '当前处于恢复预览模式，已禁用覆盖导入以保护原始存档。' }
+    }
+    try {
+      const previous = get().data
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          window.localStorage.setItem('quadrant-web-data-conflict-snapshot', JSON.stringify(previous))
+        }
+      } catch {
+        /* ignore quota errors when storing local safety copy */
+      }
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+        saveTimer = null
+      }
+      pendingSaveData = null
+      await getPlatformApi().saveData(incoming)
+      persistenceReady = true
+      set({ data: incoming, storageNotice: '', recoveryMode: false })
+      maintainLedger()
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '导入备份失败' }
+    }
+  }
 }))

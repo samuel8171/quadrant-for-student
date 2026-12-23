@@ -550,6 +550,7 @@ export default function DayView({
             onPointerUpCapture={blockScroll.onPointerUp}
             onPointerCancelCapture={blockScroll.onPointerCancel}
             className={`day-canvas${dropPreview ? ' drop-active' : ''}`}
+            data-tutorial-id="day-canvas"
             /* 画布总高与左侧标尺列的内容高严格相等，两者一起决定滚动高度。 */
             style={{ height: CONTENT_H }}
             onPointerDown={gestures.onPointerDown}
