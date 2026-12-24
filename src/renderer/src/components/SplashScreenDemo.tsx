@@ -3,36 +3,42 @@ import { AnimatePresence } from 'motion/react'
 import { RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import AppIcon from './AppIcon'
 import type { AppIconStyle } from '../lib/iconSettings'
-import SplashScreen, { type SplashTilePosition } from './SplashScreen'
-
-const TILE_OPTIONS: Array<{ id: SplashTilePosition; label: string }> = [
-  { id: 'top-left', label: '左上' },
-  { id: 'top-right', label: '右上' },
-  { id: 'bottom-left', label: '左下' },
-  { id: 'bottom-right', label: '右下' }
-]
+import SplashScreen from './SplashScreen'
 
 const THEME_PRESETS = [
-  { id: 'dark', label: '深色默认', bg: '#181A1F', target: '#0F1115', fg: '#eef2f7', panel: '#181d26', border: 'rgba(255,255,255,0.10)' },
-  { id: 'oled', label: '极夜黑', bg: '#0B0D11', target: '#050608', fg: '#f4f6fa', panel: '#11141b', border: 'rgba(255,255,255,0.09)' },
-  { id: 'light', label: '浅色融合', bg: '#ECEFF5', target: '#F5F3EF', fg: '#1d2430', panel: '#ffffff', border: 'rgba(20,28,42,0.10)' }
+  { id: 'dark', label: '深色主界面', target: '#0F1115' },
+  { id: 'oled', label: '极夜黑', target: '#050608' },
+  { id: 'light', label: '浅色主界面', target: '#F5F3EF' }
 ] as const
+
+const SCREEN_PRESETS = [
+  { id: 'full', label: '当前窗口', w: 0, h: 0 },
+  { id: 'phone-tall', label: '手机 20:9', w: 390, h: 844 },
+  { id: 'phone-land', label: '手机横屏', w: 844, h: 390 },
+  { id: 'tablet', label: '平板 4:3', w: 768, h: 576 },
+  { id: 'ultrawide', label: '带鱼屏 21:9', w: 1050, h: 450 }
+] as const
+
+const SPEED_OPTIONS = [0.5, 1, 1.5] as const
 
 export default function SplashScreenDemo(): JSX.Element {
   const [showSplash, setShowSplash] = useState(true)
   const [replayKey, setReplayKey] = useState(0)
   const [panelOpen, setPanelOpen] = useState(true)
-  const [expandTile, setExpandTile] = useState<SplashTilePosition>('bottom-left')
   const [iconStyle, setIconStyle] = useState<AppIconStyle>('modern')
   const [rippleSpeed, setRippleSpeed] = useState(1)
-  const [backgroundColor, setBackgroundColor] = useState('#181A1F')
   const [targetBackgroundColor, setTargetBackgroundColor] = useState('#0F1115')
+  const [screenPresetId, setScreenPresetId] = useState<(typeof SCREEN_PRESETS)[number]['id']>('full')
+
+  const screenPreset = SCREEN_PRESETS.find((p) => p.id === screenPresetId) ?? SCREEN_PRESETS[0]
+  const isSimulated = screenPreset.id !== 'full'
 
   const isLightTarget = targetBackgroundColor.toLowerCase() === '#f5f3ef'
     || targetBackgroundColor.toLowerCase().startsWith('#f')
     || targetBackgroundColor.toLowerCase().startsWith('#e')
 
-  const replay = (): void => {
+  const replay = (nextStyle?: AppIconStyle): void => {
+    if (nextStyle) setIconStyle(nextStyle)
     setReplayKey((k) => k + 1)
     setShowSplash(true)
   }
@@ -91,12 +97,12 @@ export default function SplashScreenDemo(): JSX.Element {
           <div>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>四象限（模拟主界面）</h1>
             <p style={{ margin: '4px 0 0', fontSize: 13, opacity: 0.65 }}>
-              用于验收开屏动画「入场 → 波纹流动 → 单方块弹簧展开 → 无缝衔接主界面」的完整流程
+              用于验收「现代波纹 / 经典图标」两套 Lottie 开屏动画在全屏幕尺寸下的自适应幕布效果
             </p>
           </div>
           <button
             type="button"
-            onClick={replay}
+            onClick={() => replay()}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -156,20 +162,57 @@ export default function SplashScreenDemo(): JSX.Element {
         </div>
       </main>
 
-      {/* SplashScreen overlay */}
-      <AnimatePresence>
-        {showSplash && (
-          <SplashScreen
-            key={replayKey}
-            expandTile={expandTile}
-            iconStyle={iconStyle}
-            backgroundColor={backgroundColor}
-            targetBackgroundColor={targetBackgroundColor}
-            rippleSpeed={rippleSpeed}
-            onComplete={() => setShowSplash(false)}
-          />
-        )}
-      </AnimatePresence>
+      {/* SplashScreen overlay: full viewport or simulated device frame */}
+      {isSimulated ? (
+        showSplash && (
+          <div
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1390,
+              display: 'grid',
+              placeItems: 'center',
+              backgroundColor: 'rgba(4, 6, 10, 0.72)',
+              backdropFilter: 'blur(10px)'
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                width: `min(${screenPreset.w}px, 92vw)`,
+                height: `min(${screenPreset.h}px, 86vh)`,
+                borderRadius: 24,
+                overflow: 'hidden',
+                border: '1px solid rgba(255,255,255,0.18)',
+                boxShadow: '0 24px 70px rgba(0,0,0,0.65)'
+              }}
+            >
+              <AnimatePresence>
+                <SplashScreen
+                  key={`${replayKey}-${screenPreset.id}`}
+                  contained
+                  iconStyle={iconStyle}
+                  targetBackgroundColor={targetBackgroundColor}
+                  rippleSpeed={rippleSpeed}
+                  onComplete={() => setShowSplash(false)}
+                />
+              </AnimatePresence>
+            </div>
+          </div>
+        )
+      ) : (
+        <AnimatePresence>
+          {showSplash && (
+            <SplashScreen
+              key={replayKey}
+              iconStyle={iconStyle}
+              targetBackgroundColor={targetBackgroundColor}
+              rippleSpeed={rippleSpeed}
+              onComplete={() => setShowSplash(false)}
+            />
+          )}
+        </AnimatePresence>
+      )}
 
       {/* Collapsible floating debug bar */}
       <div
@@ -189,7 +232,7 @@ export default function SplashScreenDemo(): JSX.Element {
           <div
             data-testid="splash-debug-panel"
             style={{
-              width: 264,
+              width: 280,
               padding: 14,
               borderRadius: 16,
               backgroundColor: 'rgba(20, 24, 32, 0.88)',
@@ -202,7 +245,7 @@ export default function SplashScreenDemo(): JSX.Element {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ fontSize: 13 }}>SplashScreen 调试</strong>
+              <strong style={{ fontSize: 13 }}>Lottie 开屏调试</strong>
               <span
                 style={{
                   padding: '2px 8px',
@@ -220,7 +263,7 @@ export default function SplashScreenDemo(): JSX.Element {
             <button
               type="button"
               data-testid="splash-replay-btn"
-              onClick={replay}
+              onClick={() => replay()}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -241,7 +284,7 @@ export default function SplashScreenDemo(): JSX.Element {
             </button>
 
             <div style={{ display: 'grid', gap: 5 }}>
-              <span style={{ opacity: 0.72 }}>图标风格 (iconStyle)</span>
+              <span style={{ opacity: 0.72 }}>开屏风格 (iconStyle)</span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                 {([
                   { id: 'modern', label: '现代波纹' },
@@ -253,7 +296,7 @@ export default function SplashScreenDemo(): JSX.Element {
                       key={opt.id}
                       type="button"
                       data-testid={`splash-style-btn-${opt.id}`}
-                      onClick={() => setIconStyle(opt.id)}
+                      onClick={() => replay(opt.id)}
                       style={{
                         height: 28,
                         borderRadius: 8,
@@ -272,64 +315,88 @@ export default function SplashScreenDemo(): JSX.Element {
             </div>
 
             <div style={{ display: 'grid', gap: 5 }}>
-              <span style={{ opacity: 0.72 }}>展开方块 (expandTile)</span>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {TILE_OPTIONS.map((opt) => {
-                  const active = expandTile === opt.id
+              <span style={{ opacity: 0.72 }}>屏幕尺寸模拟</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                {SCREEN_PRESETS.map((preset) => {
+                  const active = screenPresetId === preset.id
                   return (
                     <button
-                      key={opt.id}
+                      key={preset.id}
                       type="button"
-                      data-testid={`splash-tile-btn-${opt.id}`}
-                      onClick={() => setExpandTile(opt.id)}
+                      onClick={() => {
+                        setScreenPresetId(preset.id)
+                        setReplayKey((k) => k + 1)
+                        setShowSplash(true)
+                      }}
                       style={{
-                        height: 28,
-                        borderRadius: 8,
+                        height: 25,
+                        padding: '0 8px',
+                        borderRadius: 7,
                         border: `1px solid ${active ? '#3FC1FF' : 'rgba(255,255,255,0.14)'}`,
                         backgroundColor: active ? 'rgba(63,193,255,0.22)' : 'rgba(255,255,255,0.06)',
-                        color: active ? '#dff6ff' : 'rgba(238,242,247,0.82)',
-                        fontSize: 12,
+                        color: active ? '#dff6ff' : '#eef2f7',
+                        fontSize: 11,
                         cursor: 'pointer'
                       }}
                     >
-                      {opt.label}
+                      {preset.label}
                     </button>
                   )
                 })}
               </div>
             </div>
 
-            <label style={{ display: 'grid', gap: 4 }}>
+            <div style={{ display: 'grid', gap: 5 }}>
               <span style={{ display: 'flex', justifyContent: 'space-between', opacity: 0.78 }}>
-                <span>波纹速度 (rippleSpeed)</span>
+                <span>播放倍速 (rippleSpeed)</span>
                 <span>{rippleSpeed.toFixed(1)}×</span>
               </span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                {SPEED_OPTIONS.map((sp) => {
+                  const active = Math.abs(rippleSpeed - sp) < 0.01
+                  return (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setRippleSpeed(sp)}
+                      style={{
+                        height: 26,
+                        borderRadius: 7,
+                        border: `1px solid ${active ? '#3FC1FF' : 'rgba(255,255,255,0.14)'}`,
+                        backgroundColor: active ? 'rgba(63,193,255,0.22)' : 'rgba(255,255,255,0.06)',
+                        color: active ? '#dff6ff' : '#eef2f7',
+                        fontSize: 11.5,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {sp}×
+                    </button>
+                  )
+                })}
+              </div>
               <input
                 type="range"
                 min={0.4}
-                max={2.5}
+                max={2.0}
                 step={0.1}
                 value={rippleSpeed}
                 onChange={(e) => setRippleSpeed(Number(e.target.value))}
               />
-            </label>
+            </div>
 
             <div style={{ display: 'grid', gap: 5 }}>
-              <span style={{ opacity: 0.72 }}>主题底色预设</span>
+              <span style={{ opacity: 0.72 }}>主界面底色预设</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {THEME_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => {
-                      setBackgroundColor(preset.bg)
-                      setTargetBackgroundColor(preset.target)
-                    }}
+                    onClick={() => setTargetBackgroundColor(preset.target)}
                     style={{
                       flex: 1,
                       height: 26,
                       borderRadius: 7,
-                      border: `1px solid ${backgroundColor === preset.bg && targetBackgroundColor === preset.target ? '#3FC1FF' : 'rgba(255,255,255,0.14)'}`,
+                      border: `1px solid ${targetBackgroundColor === preset.target ? '#3FC1FF' : 'rgba(255,255,255,0.14)'}`,
                       backgroundColor: 'rgba(255,255,255,0.06)',
                       color: '#eef2f7',
                       fontSize: 11,
@@ -339,26 +406,6 @@ export default function SplashScreenDemo(): JSX.Element {
                     {preset.label}
                   </button>
                 ))}
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-                <label style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', opacity: 0.82 }}>
-                  <span>开屏底</span>
-                  <input
-                    type="color"
-                    value={backgroundColor}
-                    onChange={(e) => setBackgroundColor(e.target.value)}
-                    style={{ width: 28, height: 20, border: 0, background: 'none', cursor: 'pointer' }}
-                  />
-                </label>
-                <label style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', opacity: 0.82 }}>
-                  <span>目标底</span>
-                  <input
-                    type="color"
-                    value={targetBackgroundColor}
-                    onChange={(e) => setTargetBackgroundColor(e.target.value)}
-                    style={{ width: 28, height: 20, border: 0, background: 'none', cursor: 'pointer' }}
-                  />
-                </label>
               </div>
             </div>
           </div>

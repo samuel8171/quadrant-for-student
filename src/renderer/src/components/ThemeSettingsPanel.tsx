@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence } from 'motion/react'
 import { Play } from 'lucide-react'
 import { ICON_STYLES, useIconStore } from '../lib/iconSettings'
+import { useSplashSettingsStore } from '../lib/splashSettings'
 import { LIGHT_STYLES, THEME_MODES, useThemeStore } from '../lib/themeSettings'
 import AppIcon from './AppIcon'
 import SplashScreen from './SplashScreen'
 
 /**
- * 「显示设置 → 主题」。主题与图标风格均为设备级偏好，切换即时生效，
+ * 「显示设置 → 主题」。主题、图标风格与开屏动画开关均为设备级偏好，切换即时生效，
  * 并支持在设置页直接预览对应风格的开屏动画。
  */
 export default function ThemeSettingsPanel(): JSX.Element {
@@ -16,6 +17,9 @@ export default function ThemeSettingsPanel(): JSX.Element {
   const iconStyle = useIconStore((s) => s.style)
   const setIconStyle = useIconStore((s) => s.setStyle)
   const resetIconStyle = useIconStore((s) => s.reset)
+  const splashEnabled = useSplashSettingsStore((s) => s.enabled)
+  const setSplashEnabled = useSplashSettingsStore((s) => s.setEnabled)
+  const resetSplashEnabled = useSplashSettingsStore((s) => s.reset)
   const [previewSplash, setPreviewSplash] = useState(false)
 
   return <div className="settings-fields settings-scroll theme-settings">
@@ -66,6 +70,27 @@ export default function ThemeSettingsPanel(): JSX.Element {
       ))}
     </div>
 
+    <h4>开屏动画</h4>
+    <div className="settings-list theme-splash-toggle-list">
+      <div className="theme-settings-toggle-row">
+        <div className="theme-settings-toggle-copy">
+          <strong>启动时播放开屏动画</strong>
+          <small>{splashEnabled ? '每次启动自动播放当前图标风格的开屏动画' : '已关闭，下次启动将直接进入主界面'}</small>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          data-testid="splash-enabled-switch"
+          aria-checked={splashEnabled}
+          aria-label="开屏动画开关"
+          className={`mine-switch${splashEnabled ? ' on' : ''}`}
+          onClick={() => setSplashEnabled(!splashEnabled)}
+        >
+          <span className="mine-switch-knob" />
+        </button>
+      </div>
+    </div>
+
     <div className="theme-settings-actions">
       <button
         type="button"
@@ -82,6 +107,7 @@ export default function ThemeSettingsPanel(): JSX.Element {
         onClick={() => {
           set({ mode: 'system', lightStyle: 'blend' })
           resetIconStyle()
+          resetSplashEnabled()
         }}
       >
         恢复默认

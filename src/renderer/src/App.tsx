@@ -8,6 +8,7 @@ import TutorialOverlay from './components/tutorial/TutorialOverlay'
 import { isEmptyData } from '../../shared/defaults'
 import { useThemeStore } from './lib/themeSettings'
 import { useIconStore } from './lib/iconSettings'
+import { useSplashSettingsStore } from './lib/splashSettings'
 import { useTutorialStore } from './state/tutorialStore'
 import GoalsPage from './pages/GoalsPage'
 import QuadrantPage from './pages/QuadrantPage'
@@ -35,7 +36,7 @@ export default function App(): JSX.Element {
   const prevIndexRef = useRef(0)
   const firstRef = useRef(true)
   const welcomeCheckedRef = useRef(false)
-  const [showSplash, setShowSplash] = useState(true)
+  const [showSplash, setShowSplash] = useState<boolean>(() => useSplashSettingsStore.getState().enabled)
   const resolvedTheme = useThemeStore((s) => s.resolved)
   const iconStyle = useIconStore((s) => s.style)
   const splashTargetBg = resolvedTheme === 'light' ? '#F5F3EF' : '#0F1115'

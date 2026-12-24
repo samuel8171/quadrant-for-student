@@ -7,8 +7,8 @@ export const ICON_STYLE_DEFAULT: AppIconStyle = 'modern'
 export const ICON_STORE_KEY = 'quadrant-icon-style-v1'
 
 export const ICON_STYLES: readonly { value: AppIconStyle; label: string; hint: string }[] = [
-  { value: 'modern', label: '现代波纹', hint: '默认图标 · 同心波纹与高光开屏' },
-  { value: 'classic', label: '经典图标', hint: '原有蓝格 · 纯净高光开屏' }
+  { value: 'modern', label: '现代波纹', hint: '默认图标 · 同心波纹 Lottie 开屏' },
+  { value: 'classic', label: '经典图标', hint: '原有蓝格 · 象限聚变 Lottie 开屏' }
 ]
 
 export function sanitizeIconStyle(input: unknown): AppIconStyle {

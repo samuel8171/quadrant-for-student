@@ -1,510 +1,390 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import lottie, { type AnimationItem } from 'lottie-web/build/player/lottie_light'
 import type { AppIconStyle } from '../lib/iconSettings'
+import type { ModernTileId } from '../lib/modernIconSpec'
 import {
-  MODERN_CENTER_NORM,
-  MODERN_GAP_RATIO,
-  MODERN_RADIUS_RATIO,
-  MODERN_TILE_BANDS,
-  MODERN_TILE_RATIO,
-  type ModernTileId
-} from '../lib/modernIconSpec'
+  computeSplashViewportLayout,
+  LOTTIE_STAGE_HEIGHT,
+  LOTTIE_STAGE_WIDTH,
+  type SplashViewportInput
+} from '../lib/splashLayout'
+import classicSplashJson from '../assets/lottie/quadrant_splash.json'
+import modernRippleSplashJson from '../assets/lottie/quadrant_ripple_splash.json'
 
 export type SplashTilePosition = ModernTileId
 
 export interface SplashScreenProps {
   /** 动画全部结束时的回调，用于卸载开屏组件 */
   onComplete?: () => void
-  /** 执行弹簧铺满全屏的方块位置，默认 'bottom-left' */
-  expandTile?: SplashTilePosition
-  /** 图标与开屏风格，默认 'modern'（现代波纹），可选 'classic'（经典蓝格高光） */
+  /** 图标与开屏风格，默认 'modern'（VisionOS 同心波纹），可选 'classic'（经典象限聚变） */
   iconStyle?: AppIconStyle
-  /** 开屏背景色，默认 '#181A1F' */
+  /** 开屏底色覆盖；默认按风格采用 #080B12 (modern) / #0A0D14 (classic) */
   backgroundColor?: string
-  /** 展开后最终过渡到的目标主界面背景色，默认 '#0F1115' */
+  /** 兼容既有接口：主界面目标背景色 */
   targetBackgroundColor?: string
-  /** 图标尺寸（px），默认 160 */
-  iconSize?: number
-  /** 波纹/高光流动速度倍率，默认 1 */
+  /** 动画播放倍速，默认 1 */
   rippleSpeed?: number
-  /** 展开前的展示时长（ms），默认 1700 */
+  /** 可选：限制渲染在指定容器内（用于多屏幕尺寸模拟预览）；默认覆盖全屏视口 */
+  contained?: boolean
+  /** 以下属性保留以兼容既有调用方 */
+  expandTile?: SplashTilePosition
+  iconSize?: number
   holdDuration?: number
 }
 
-type Phase = 'enter' | 'ripple' | 'anticipate' | 'expand' | 'done'
-
-interface TileDef {
-  id: SplashTilePosition
-  col: 0 | 1
-  row: 0 | 1
-  isMainDiagonal: boolean
-  bandColor: string
-  bandPeakOpacity: number
-  expandColor: string
-  pullX: number
-  pullY: number
+interface RawLottieLayer {
+  nm?: string
+  [key: string]: unknown
 }
 
-const ENTER_MS = 500
-const ANTICIPATE_MS = 150
-const EXPAND_SETTLE_MS = 620
-const REDUCED_MOTION_MS = 260
-const RIPPLE_COUNT = 4
+interface RawLottieData {
+  fr: number
+  ip: number
+  op: number
+  w: number
+  h: number
+  layers: RawLottieLayer[]
+  [key: string]: unknown
+}
 
-const TILE_DEFS: readonly TileDef[] = [
-  {
-    id: 'top-left',
-    col: 0,
-    row: 0,
-    isMainDiagonal: true,
-    bandColor: '#CBEFFF',
-    bandPeakOpacity: 0.22,
-    expandColor: 'linear-gradient(45deg, #08339E 0%, #128DFE 55%, #3DB9FF 100%)',
-    pullX: 6,
-    pullY: 6
+interface SplashPreset {
+  data: RawLottieData
+  defaultBg: string
+  ambientPrimary: string
+  ambientSecondary: string
+  primaryAnchor: string
+  secondaryAnchor: string
+  exitFrames: number
+  reducedHoldFrame: number
+}
+
+const SPLASH_PRESETS: Record<AppIconStyle, SplashPreset> = {
+  modern: {
+    data: modernRippleSplashJson as unknown as RawLottieData,
+    defaultBg: '#080B12',
+    ambientPrimary: 'rgba(111, 208, 255, 0.11)',
+    ambientSecondary: 'rgba(21, 116, 245, 0.12)',
+    primaryAnchor: '58% 42%',
+    secondaryAnchor: '38% 64%',
+    exitFrames: 18,
+    reducedHoldFrame: 118
   },
-  {
-    id: 'top-right',
-    col: 1,
-    row: 0,
-    isMainDiagonal: false,
-    bandColor: '#E7F4FF',
-    bandPeakOpacity: 0.26,
-    expandColor: 'linear-gradient(45deg, #2A4E77 0%, #4983BB 55%, #B3D8F2 100%)',
-    pullX: -5,
-    pullY: 5
-  },
-  {
-    id: 'bottom-left',
-    col: 0,
-    row: 1,
-    isMainDiagonal: false,
-    bandColor: '#C4D9F0',
-    bandPeakOpacity: 0.16,
-    expandColor: 'linear-gradient(45deg, #24344B 0%, #346499 65%, #437FB9 100%)',
-    pullX: 6,
-    pullY: -6
-  },
-  {
-    id: 'bottom-right',
-    col: 1,
-    row: 1,
-    isMainDiagonal: true,
-    bandColor: '#CBEFFF',
-    bandPeakOpacity: 0.22,
-    expandColor: 'linear-gradient(45deg, #08339E 0%, #128DFE 55%, #3DB9FF 100%)',
-    pullX: -6,
-    pullY: -6
+  classic: {
+    data: classicSplashJson as unknown as RawLottieData,
+    defaultBg: '#0A0D14',
+    ambientPrimary: 'rgba(77, 163, 255, 0.11)',
+    ambientSecondary: 'rgba(30, 78, 140, 0.13)',
+    primaryAnchor: '46% 44%',
+    secondaryAnchor: '58% 60%',
+    exitFrames: 18,
+    reducedHoldFrame: 108
   }
-]
+}
 
-function readViewport(): { w: number; h: number } {
-  if (typeof window === 'undefined') return { w: 1280, h: 800 }
-  return { w: window.innerWidth, h: window.innerHeight }
+const REDUCED_MOTION_MS = 260
+const EXIT_SAFETY_BUFFER_MS = 650
+
+function readCssPxVar(style: CSSStyleDeclaration, name: string): number {
+  const raw = style.getPropertyValue(name).trim()
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+function readWindowViewport(): SplashViewportInput {
+  if (typeof window === 'undefined') return { width: 1280, height: 800 }
+  const vv = window.visualViewport
+  const width = Math.max(window.innerWidth, vv?.width ?? 0)
+  const height = Math.max(window.innerHeight, vv?.height ?? 0)
+  let safeTop = 0
+  let safeBottom = 0
+  let safeLeft = 0
+  let safeRight = 0
+  if (typeof document !== 'undefined') {
+    const rootStyle = getComputedStyle(document.documentElement)
+    safeTop = readCssPxVar(rootStyle, '--safe-top')
+    safeBottom = readCssPxVar(rootStyle, '--safe-bottom')
+    safeLeft = readCssPxVar(rootStyle, '--safe-left')
+    safeRight = readCssPxVar(rootStyle, '--safe-right')
+  }
+  return { width, height, safeTop, safeBottom, safeLeft, safeRight }
 }
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/**
+ * Evaluates cubic-bezier(0.4, 0, 0.2, 1) — matching the exact exit fade curve
+ * encoded inside both Lottie files so the full-bleed curtain dissolves in
+ * perfect lockstep with the foreground SVG with zero double-alpha seam.
+ */
+function evalExitEase(x: number): number {
+  const clamped = Math.max(0, Math.min(1, x))
+  let t = clamped
+  for (let i = 0; i < 6; i++) {
+    const u = 1 - t
+    const bx = 3 * u * u * t * 0.4 + 3 * u * t * t * 0.2 + t * t * t
+    const dbx = 3 * u * u * 0.4 + 6 * u * t * (0.2 - 0.4) + 3 * t * t * (1 - 0.2)
+    if (Math.abs(dbx) < 1e-6) break
+    t = Math.max(0, Math.min(1, t - (bx - clamped) / dbx))
+  }
+  const u = 1 - t
+  return 3 * u * t * t + t * t * t
+}
+
+/**
+ * Removes the internal 1080x1920 Deep Space Background solid rect layer so the
+ * full-bleed responsive curtain handles edge-to-edge background + ambient aurora
+ * fill & unified exit fade cleanly on every screen aspect ratio (22:9 to 32:9).
+ */
+function stripInternalBackgroundLayer(raw: RawLottieData): RawLottieData {
+  return {
+    ...raw,
+    layers: raw.layers.filter((layer) => !(typeof layer.nm === 'string' && layer.nm.startsWith('Deep Space Background')))
+  }
+}
+
 export default function SplashScreen({
   onComplete,
-  expandTile = 'bottom-left',
   iconStyle = 'modern',
-  backgroundColor = '#181A1F',
-  targetBackgroundColor = '#0F1115',
-  iconSize = 160,
+  backgroundColor,
   rippleSpeed = 1,
-  holdDuration = 1700
+  contained = false
 }: SplashScreenProps): JSX.Element {
-  const rawUid = useId()
-  const uid = useMemo(() => rawUid.replace(/[^a-zA-Z0-9_-]/g, ''), [rawUid])
+  const preset = SPLASH_PRESETS[iconStyle] ?? SPLASH_PRESETS.modern
+  const resolvedBg = backgroundColor ?? preset.defaultBg
+  const safeSpeed = Math.max(0.2, rippleSpeed)
 
-  const [phase, setPhase] = useState<Phase>('enter')
-  const [viewport, setViewport] = useState<{ w: number; h: number }>(readViewport)
-
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const curtainRef = useRef<HTMLDivElement | null>(null)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
 
-  const completedRef = useRef(false)
-  const reducedRef = useRef<boolean>(prefersReducedMotion())
+  const [viewport, setViewport] = useState<SplashViewportInput>(readWindowViewport)
+  const [phase, setPhase] = useState<'playing' | 'exiting' | 'done'>('playing')
 
-  useEffect(() => {
-    const onResize = (): void => setViewport(readViewport())
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
+  const overlayData = useMemo(() => stripInternalBackgroundLayer(preset.data), [preset.data])
+  const layout = useMemo(() => computeSplashViewportLayout(viewport), [viewport])
 
+  // Track window resize, phone orientation change, mobile dynamic visualViewport, or contained host ResizeObserver
   useEffect(() => {
-    completedRef.current = false
-    const reduced = prefersReducedMotion()
-    reducedRef.current = reduced
-    const timers: number[] = []
+    if (contained) {
+      const node = rootRef.current
+      if (!node) return
+      const updateFromBox = (): void => {
+        const rect = node.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0) {
+          setViewport({ width: rect.width, height: rect.height })
+        }
+      }
+      updateFromBox()
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(updateFromBox)
+        ro.observe(node)
+        return () => ro.disconnect()
+      }
+      window.addEventListener('resize', updateFromBox)
+      return () => window.removeEventListener('resize', updateFromBox)
+    }
+
+    const onViewportChange = (): void => setViewport(readWindowViewport())
+    onViewportChange()
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('orientationchange', onViewportChange)
+    window.visualViewport?.addEventListener('resize', onViewportChange)
+    return () => {
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('orientationchange', onViewportChange)
+      window.visualViewport?.removeEventListener('resize', onViewportChange)
+    }
+  }, [contained])
+
+  // Mount Lottie once per animation/speed — resizing or rotating screen NEVER restarts playback!
+  useEffect(() => {
+    const container = stageRef.current
+    if (!container) return
+
     let cancelled = false
+    let completed = false
+    let safetyTimer: number | undefined
+    let reducedTimer: number | undefined
 
     const finish = (): void => {
-      if (cancelled || completedRef.current) return
-      completedRef.current = true
+      if (cancelled || completed) return
+      completed = true
       setPhase('done')
       onCompleteRef.current?.()
     }
 
+    const totalFrames = preset.data.op - preset.data.ip
+    const exitStartFrame = Math.max(0, totalFrames - preset.exitFrames)
+    const reduced = prefersReducedMotion()
+
+    if (curtainRef.current) {
+      curtainRef.current.style.opacity = '1'
+    }
+    setPhase('playing')
+
+    const animationData = JSON.parse(JSON.stringify(overlayData)) as RawLottieData
+
+    const anim: AnimationItem = lottie.loadAnimation({
+      container,
+      renderer: 'svg',
+      loop: false,
+      autoplay: !reduced,
+      animationData,
+      rendererSettings: {
+        preserveAspectRatio: 'xMidYMid meet',
+        progressiveLoad: false
+      }
+    })
+
+    // Render SVG at exact intrinsic 1080x1920 with overflow visible AND strip lottie-web's
+    // root composition <g clip-path="url(#__lottie_element_...)"> so oversized radial aurora
+    // glows and expanding concentric ripples bleed seamlessly to all edges of widescreen /
+    // ultrawide / tall displays without vertical or horizontal cutoff seams.
+    const unclipComposition = (): void => {
+      const svgEl = container.querySelector('svg')
+      if (!svgEl) return
+      svgEl.style.overflow = 'visible'
+      svgEl.style.width = `${LOTTIE_STAGE_WIDTH}px`
+      svgEl.style.height = `${LOTTIE_STAGE_HEIGHT}px`
+      svgEl.style.display = 'block'
+      const rootGroup = svgEl.querySelector(':scope > g[clip-path]')
+      if (rootGroup) {
+        rootGroup.removeAttribute('clip-path')
+      }
+    }
+    unclipComposition()
+    anim.addEventListener('DOMLoaded', unclipComposition)
+
+    anim.setSpeed(safeSpeed)
+
+    const onEnterFrame = (ev: { currentTime?: number }): void => {
+      if (cancelled) return
+      const currentFrame = typeof ev?.currentTime === 'number' ? ev.currentTime : anim.currentFrame
+      if (currentFrame >= exitStartFrame) {
+        const progress = (currentFrame - exitStartFrame) / Math.max(1, preset.exitFrames)
+        const eased = evalExitEase(progress)
+        if (curtainRef.current) {
+          curtainRef.current.style.opacity = String(Math.max(0, 1 - eased))
+        }
+        setPhase((prev) => (prev === 'playing' ? 'exiting' : prev))
+      } else if (curtainRef.current && curtainRef.current.style.opacity !== '1') {
+        curtainRef.current.style.opacity = '1'
+      }
+    }
+
+    const onAnimComplete = (): void => {
+      if (curtainRef.current) {
+        curtainRef.current.style.opacity = '0'
+      }
+      finish()
+    }
+
+    anim.addEventListener('enterFrame', onEnterFrame)
+    anim.addEventListener('complete', onAnimComplete)
+
     if (reduced) {
-      setPhase('enter')
-      timers.push(window.setTimeout(finish, REDUCED_MOTION_MS))
+      anim.goToAndStop(preset.reducedHoldFrame, true)
+      reducedTimer = window.setTimeout(finish, REDUCED_MOTION_MS)
     } else {
-      setPhase('enter')
-      const safeHold = Math.max(0, holdDuration)
-      timers.push(window.setTimeout(() => {
-        if (!cancelled) setPhase('ripple')
-      }, ENTER_MS))
-      timers.push(window.setTimeout(() => {
-        if (!cancelled) setPhase('anticipate')
-      }, ENTER_MS + safeHold))
-      timers.push(window.setTimeout(() => {
-        if (!cancelled) setPhase('expand')
-      }, ENTER_MS + safeHold + ANTICIPATE_MS))
-      timers.push(window.setTimeout(finish, ENTER_MS + safeHold + ANTICIPATE_MS + EXPAND_SETTLE_MS))
+      const expectedMs = ((totalFrames / Math.max(1, preset.data.fr)) / safeSpeed) * 1000
+      safetyTimer = window.setTimeout(finish, expectedMs + EXIT_SAFETY_BUFFER_MS)
     }
 
     return () => {
       cancelled = true
-      for (const timer of timers) window.clearTimeout(timer)
+      if (safetyTimer !== undefined) window.clearTimeout(safetyTimer)
+      if (reducedTimer !== undefined) window.clearTimeout(reducedTimer)
+      anim.removeEventListener('DOMLoaded', unclipComposition)
+      anim.removeEventListener('enterFrame', onEnterFrame)
+      anim.removeEventListener('complete', onAnimComplete)
+      anim.destroy()
     }
-  }, [holdDuration])
+  }, [overlayData, preset.data.fr, preset.data.ip, preset.data.op, preset.exitFrames, preset.reducedHoldFrame, safeSpeed])
 
-  const isClassic = iconStyle === 'classic'
-
-  // Exact tile proportions & common concentric arc center measured from New icon.png
-  const tileSize = iconSize * MODERN_TILE_RATIO
-  const gap = iconSize * MODERN_GAP_RATIO
-  const tileRadius = tileSize * MODERN_RADIUS_RATIO
-  const strokeWidth = 1.1
-
-  const rippleCx = iconSize * MODERN_CENTER_NORM.cx
-  const rippleCy = iconSize * MODERN_CENTER_NORM.cy
-  const maxR = iconSize * 1.65
-  const safeSpeed = Math.max(0.2, rippleSpeed)
-  const rippleDuration = 3.2 / safeSpeed
-  const bandStrokeWidth = tileSize * 0.24
-  const sheenDuration = 0.68 / safeSpeed
-  const sheenDelay = 0.32 / safeSpeed
-
-  const selectedDef = TILE_DEFS.find((t) => t.id === expandTile) ?? TILE_DEFS[2]
-  const selectedLocalX = selectedDef.col * (tileSize + gap)
-  const selectedLocalY = selectedDef.row * (tileSize + gap)
-  const originLeft = viewport.w / 2 - iconSize / 2 + selectedLocalX
-  const originTop = viewport.h / 2 - iconSize / 2 + selectedLocalY
-
-  const isLaunching = phase === 'anticipate' || phase === 'expand' || phase === 'done'
-  const isExpanding = phase === 'expand' || phase === 'done'
-  const reduced = reducedRef.current
-
-  const expandBackground = isClassic
-    ? (selectedDef.isMainDiagonal ? '#4DA3FF' : 'rgba(77, 163, 255, 0.55)')
-    : selectedDef.expandColor
+  const ambientCurtainBg = useMemo(
+    () => [
+      `radial-gradient(${layout.ambientPrimaryRadiusX}% ${layout.ambientPrimaryRadiusY}% at ${preset.primaryAnchor}, ${preset.ambientPrimary} 0%, transparent 72%)`,
+      `radial-gradient(${layout.ambientSecondaryRadiusX}% ${layout.ambientSecondaryRadiusY}% at ${preset.secondaryAnchor}, ${preset.ambientSecondary} 0%, transparent 75%)`,
+      resolvedBg
+    ].join(', '),
+    [
+      layout.ambientPrimaryRadiusX,
+      layout.ambientPrimaryRadiusY,
+      layout.ambientSecondaryRadiusX,
+      layout.ambientSecondaryRadiusY,
+      preset.ambientPrimary,
+      preset.ambientSecondary,
+      preset.primaryAnchor,
+      preset.secondaryAnchor,
+      resolvedBg
+    ]
+  )
 
   return (
     <motion.div
+      ref={rootRef}
       data-testid="splash-screen"
       data-phase={phase}
-      data-expand-tile={expandTile}
       data-icon-style={iconStyle}
+      data-splash-engine="lottie"
+      data-screen-profile={layout.profile}
+      data-stage-scale={layout.stageScale}
       role="status"
       aria-label="正在启动象限"
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.22, ease: 'easeOut' } }}
+      exit={{ opacity: 0, transition: { duration: 0.16, ease: 'easeOut' } }}
       style={{
-        position: 'fixed',
+        position: contained ? 'absolute' : 'fixed',
         inset: 0,
+        width: contained ? '100%' : '100vw',
+        height: contained ? '100%' : '100dvh',
+        minHeight: contained ? '100%' : '100%',
         zIndex: 1400,
-        display: 'grid',
-        placeItems: 'center',
-        backgroundColor: isExpanding ? targetBackgroundColor : backgroundColor,
-        transition: isExpanding ? 'background-color 280ms ease 260ms' : 'none',
         overflow: 'hidden',
+        pointerEvents: phase === 'exiting' || phase === 'done' ? 'none' : 'auto',
         userSelect: 'none',
         WebkitUserSelect: 'none'
       }}
     >
-      <motion.svg
-        width={iconSize}
-        height={iconSize}
-        viewBox={`0 0 ${iconSize} ${iconSize}`}
-        initial={reduced ? { opacity: 0, scale: 1 } : { opacity: 0, scale: 0.92 }}
-        animate={reduced ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1 }}
-        transition={{ duration: reduced ? 0.18 : ENTER_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+      {/* Full-bleed adaptive polar-night & wide-field ambient aurora curtain (zero seams from 22:9 to 32:9) */}
+      <div
+        ref={curtainRef}
+        data-testid="splash-backdrop"
+        aria-hidden="true"
         style={{
-          display: 'block',
-          overflow: 'visible',
+          position: 'absolute',
+          inset: 0,
+          background: ambientCurtainBg,
+          opacity: 1,
+          willChange: 'opacity',
           pointerEvents: 'none'
         }}
+      />
+
+      {/* Intrinsic 1080x1920 Lottie stage uniformly scaled around optical safe-area center */}
+      <div
+        ref={stageRef}
+        data-testid="splash-lottie-stage"
         aria-hidden="true"
-      >
-        <defs>
-          {TILE_DEFS.map((tile) => {
-            const tx = tile.col * (tileSize + gap)
-            const ty = tile.row * (tileSize + gap)
-            return (
-              <clipPath key={`clip-${tile.id}`} id={`${uid}-clip-${tile.id}`}>
-                <rect x={tx} y={ty} width={tileSize} height={tileSize} rx={tileRadius} ry={tileRadius} />
-              </clipPath>
-            )
-          })}
-
-          <linearGradient id={`${uid}-modern-depth`} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.07)" />
-            <stop offset="50%" stopColor="rgba(255,255,255,0)" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0.05)" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-edge-stroke`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.26)" />
-            <stop offset="55%" stopColor="rgba(255,255,255,0.12)" />
-            <stop offset="100%" stopColor="rgba(255,255,255,0.06)" />
-          </linearGradient>
-
-          <linearGradient id={`${uid}-sheen-v`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="rgba(255,255,255,0)" />
-            <stop offset="32%" stopColor="rgba(234,246,255,0.06)" />
-            <stop offset="50%" stopColor="rgba(255,255,255,0.46)" />
-            <stop offset="68%" stopColor="rgba(234,246,255,0.06)" />
-            <stop offset="100%" stopColor="rgba(255,255,255,0)" />
-          </linearGradient>
-        </defs>
-
-        {TILE_DEFS.map((tile) => {
-          const tx = tile.col * (tileSize + gap)
-          const ty = tile.row * (tileSize + gap)
-          const isSelected = tile.id === expandTile
-          const hideForOverlay = isSelected && isLaunching
-          const fadeOutOther = !isSelected && isLaunching
-          const modernSpec = MODERN_TILE_BANDS[tile.id]
-          const tileMaterial = isClassic
-            ? (tile.isMainDiagonal ? 'classic-primary' : 'classic-secondary')
-            : 'modern-ripple'
-
-          return (
-            <motion.g
-              key={tile.id}
-              data-tile={tile.id}
-              data-tile-material={tileMaterial}
-              style={{
-                transformOrigin: `${tx + tileSize / 2}px ${ty + tileSize / 2}px`
-              }}
-              animate={
-                hideForOverlay
-                  ? { opacity: 0, scale: 1 }
-                  : fadeOutOther
-                    ? { opacity: 0, scale: 0.88 }
-                    : { opacity: 1, scale: 1 }
-              }
-              transition={
-                hideForOverlay
-                  ? { duration: 0 }
-                  : { duration: 0.16, ease: [0.32, 0, 0.67, 0] }
-              }
-            >
-              <g clipPath={`url(#${uid}-clip-${tile.id})`}>
-                {isClassic ? (
-                  <rect
-                    x={tx}
-                    y={ty}
-                    width={tileSize}
-                    height={tileSize}
-                    rx={tileRadius}
-                    ry={tileRadius}
-                    fill="#4DA3FF"
-                    fillOpacity={tile.isMainDiagonal ? 1 : 0.55}
-                  />
-                ) : (
-                  <>
-                    <rect
-                      x={tx}
-                      y={ty}
-                      width={tileSize}
-                      height={tileSize}
-                      rx={tileRadius}
-                      ry={tileRadius}
-                      fill={modernSpec.baseColor}
-                    />
-
-                    {/* Exact concentric filled circular zones connecting seamlessly across all 4 tiles */}
-                    {modernSpec.rings.map((ring) => (
-                      <circle
-                        key={`band-${tile.id}-${ring.rNorm}`}
-                        cx={rippleCx}
-                        cy={rippleCy}
-                        r={ring.rNorm * iconSize}
-                        fill={ring.color}
-                      />
-                    ))}
-
-                    <rect
-                      x={tx}
-                      y={ty}
-                      width={tileSize}
-                      height={tileSize}
-                      rx={tileRadius}
-                      ry={tileRadius}
-                      fill={`url(#${uid}-modern-depth)`}
-                    />
-
-                    {/* Slow concentric ripple waves radiating from the exact same center */}
-                    {!reduced && Array.from({ length: RIPPLE_COUNT }, (_, idx) => {
-                      const delay = -(idx * (rippleDuration / RIPPLE_COUNT))
-                      return (
-                        <motion.circle
-                          key={`wave-${tile.id}-${idx}`}
-                          cx={rippleCx}
-                          cy={rippleCy}
-                          fill="none"
-                          stroke={tile.bandColor}
-                          strokeWidth={bandStrokeWidth}
-                          initial={{ r: 0, opacity: 0 }}
-                          animate={{
-                            r: [0, maxR],
-                            opacity: [0, tile.bandPeakOpacity, tile.bandPeakOpacity * 0.72, 0]
-                          }}
-                          transition={{
-                            duration: rippleDuration,
-                            repeat: Infinity,
-                            ease: 'linear',
-                            delay,
-                            times: [0, 0.12, 0.72, 1]
-                          }}
-                        />
-                      )
-                    })}
-                  </>
-                )}
-
-                {/* Diagonal highlight sheen sweeping from top-right to bottom-left (~1s average period) */}
-                {!reduced && (
-                  <motion.g
-                    data-splash-sheen="true"
-                    opacity={isClassic ? (tile.isMainDiagonal ? 0.92 : 0.45) : (tile.id === 'bottom-left' ? 0.7 : 1)}
-                    initial={{ x: iconSize * 1.15, y: -iconSize * 1.15 }}
-                    animate={{
-                      x: [iconSize * 1.15, -iconSize * 1.15],
-                      y: [-iconSize * 1.15, iconSize * 1.15]
-                    }}
-                    transition={{
-                      duration: sheenDuration,
-                      repeat: Infinity,
-                      repeatDelay: sheenDelay,
-                      ease: [0.35, 0, 0.2, 1]
-                    }}
-                  >
-                    <g transform={`translate(${iconSize / 2}, ${iconSize / 2}) rotate(45)`}>
-                      <rect
-                        x={-iconSize * 1.25}
-                        y={-iconSize * 0.20}
-                        width={iconSize * 2.5}
-                        height={iconSize * 0.40}
-                        fill={`url(#${uid}-sheen-v)`}
-                      />
-                    </g>
-                  </motion.g>
-                )}
-              </g>
-
-              {!isClassic && (
-                <rect
-                  x={tx + strokeWidth / 2}
-                  y={ty + strokeWidth / 2}
-                  width={tileSize - strokeWidth}
-                  height={tileSize - strokeWidth}
-                  rx={tileRadius - strokeWidth / 2}
-                  ry={tileRadius - strokeWidth / 2}
-                  fill="none"
-                  stroke={`url(#${uid}-edge-stroke)`}
-                  strokeWidth={strokeWidth}
-                />
-              )}
-            </motion.g>
-          )
-        })}
-      </motion.svg>
-
-      {/* Seamless fixed-layer handoff for anticipation pullback + spring launch to full viewport */}
-      {isLaunching && (
-        <motion.div
-          data-testid="splash-expand-tile"
-          data-expand-phase={phase}
-          initial={{
-            left: originLeft,
-            top: originTop,
-            width: tileSize,
-            height: tileSize,
-            borderRadius: tileRadius,
-            scale: 1,
-            x: 0,
-            y: 0
-          }}
-          animate={
-            phase === 'anticipate'
-              ? {
-                  left: originLeft,
-                  top: originTop,
-                  width: tileSize,
-                  height: tileSize,
-                  borderRadius: tileRadius,
-                  scale: 0.90,
-                  x: selectedDef.pullX,
-                  y: selectedDef.pullY
-                }
-              : {
-                  left: 0,
-                  top: 0,
-                  width: viewport.w,
-                  height: viewport.h,
-                  borderRadius: 0,
-                  scale: 1,
-                  x: 0,
-                  y: 0
-                }
-          }
-          transition={
-            phase === 'anticipate'
-              ? { duration: ANTICIPATE_MS / 1000, ease: [0.32, 0, 0.67, 0] }
-              : {
-                  type: 'spring',
-                  stiffness: 260,
-                  damping: 24,
-                  mass: 0.9
-                }
-          }
-          style={{
-            position: 'fixed',
-            overflow: 'hidden',
-            background: expandBackground,
-            boxShadow: isExpanding || isClassic
-              ? 'none'
-              : 'inset 0 0 0 1px rgba(255,255,255,0.20)',
-            willChange: 'transform, width, height, left, top, border-radius',
-            pointerEvents: 'none'
-          }}
-          aria-hidden="true"
-        >
-          {/* Final 30% crossfade into the destination app background color */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: isExpanding ? 1 : 0 }}
-            transition={
-              isExpanding
-                ? { delay: 0.34, duration: 0.22, ease: 'easeInOut' }
-                : { duration: 0 }
-            }
-            style={{
-              position: 'absolute',
-              inset: 0,
-              backgroundColor: targetBackgroundColor
-            }}
-          />
-        </motion.div>
-      )}
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '50%',
+          zIndex: 1,
+          width: LOTTIE_STAGE_WIDTH,
+          height: LOTTIE_STAGE_HEIGHT,
+          transform: `translate3d(calc(-50% + ${layout.offsetX}px), calc(-50% + ${layout.offsetY}px), 0) scale(${layout.stageScale})`,
+          transformOrigin: 'center center',
+          willChange: 'transform',
+          pointerEvents: 'none'
+        }}
+      />
     </motion.div>
   )
 }
