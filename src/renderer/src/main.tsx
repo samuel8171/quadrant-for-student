@@ -14,6 +14,7 @@ import { startTheme } from './lib/themeSettings'
 import './styles/theme.css'
 import './styles/page-glass.css'
 import './styles/theme-light.css'
+import './styles/responsive-buttons.css'
 
 startTheme()
 startIconStyle()

@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { animate, AnimatePresence, LayoutGroup, motion, useIsPresent, useMotionValue, usePresence, useReducedMotion } from 'motion/react'
-import { useGlassStore } from '../../lib/glassSettings'
-import { useThemeStore } from '../../lib/themeSettings'
+import { animate, AnimatePresence, motion, useIsPresent, useMotionValue, usePresence, type AnimationPlaybackControls } from 'motion/react'
+import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import { GLASS_MODAL_SPRING } from '../../lib/motion'
 import GlassSurface from './GlassSurface'
 import { readGlassTrigger, releaseGlassTrigger, type GlassTrigger } from './glassTrigger'
 import './glass-modal-motion.css'
 
 const focusable = 'button:not(:disabled), a[href], input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+/**
+ * 完整动画形变弹簧：与原版手感完全一致（stiffness 350 / damping 30 / mass 0.8），
+ * 位置与缩放使用各自量纲的收敛阈值（像素 vs 无量纲比例），避免缩放尾部提前截断跳变；
+ * `.gs-plate`、`.gs-tint` 与 `.gs-modal-face` 共享同一组 GPU MotionValues 同帧合成，
+ * 彻底消除双框错位、逐帧重绘与掉帧抽搐。
+ */
+const MODAL_OPEN_POS_SPRING = { ...GLASS_MODAL_SPRING, restDelta: 0.4, restSpeed: 5 } as const
+const MODAL_OPEN_SCALE_SPRING = { ...GLASS_MODAL_SPRING, restDelta: 0.002, restSpeed: 0.02 } as const
+const MODAL_CLOSE_POS_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.72, restDelta: 0.5, restSpeed: 8 } as const
+const MODAL_CLOSE_SCALE_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.72, restDelta: 0.002, restSpeed: 0.02 } as const
 
 export function shouldAutoFocusModalInput(): boolean {
   return !window.matchMedia('(pointer: coarse), (hover: none)').matches
@@ -27,67 +36,75 @@ interface Props {
 
 type GlassGeometry = { width: number; height: number; x: number; y: number }
 
-function ModalFrame({ children, onMaskClick, className = '', contentWidth, padding = '24px', trigger }: Props & { trigger: GlassTrigger }): JSX.Element {
+interface ExactMorphDelta {
+  x: number
+  y: number
+  scaleX: number
+  scaleY: number
+}
+
+/**
+ * 计算从点击源按钮/卡片的精确矩形到弹窗居中位置的无截断形变向量：
+ * 保留原版“从点击按钮长出来、关闭时原路缩回按钮”的完整视觉轨迹。
+ */
+function computeExactMorphDelta(source: DOMRect, target: GlassGeometry, hasElement: boolean): ExactMorphDelta {
+  if (!hasElement || source.width <= 0 || source.height <= 0 || target.width <= 0 || target.height <= 0) {
+    return { x: 0, y: 16, scaleX: 0.92, scaleY: 0.92 }
+  }
+  const srcCx = source.x + source.width / 2
+  const srcCy = source.y + source.height / 2
+  // GlassSurface.onGeometry 报告的 (x, y) 是零尺寸锚点 .gs-anchor 的坐标，即弹窗中心点本身。
+  const dstCx = target.x
+  const dstCy = target.y
+  return {
+    x: srcCx - dstCx,
+    y: srcCy - dstCy,
+    scaleX: Math.max(0.04, Math.min(1.5, source.width / target.width)),
+    scaleY: Math.max(0.04, Math.min(1.5, source.height / target.height))
+  }
+}
+
+function ModalFrame({ children, onMaskClick, className = '', contentWidth, padding, trigger }: Props & { trigger: GlassTrigger }): JSX.Element {
   const id = useId()
-  const reduced = useReducedMotion()
+  const motionMode = useEffectiveMotionMode()
+  const isFullMorph = motionMode === 'full'
+  const isOsReduced = motionMode === 'os-reduced'
+  const isSimpleFade = motionMode === 'reduced'
+
   const [present, safeToRemove] = usePresence()
   const [geometry, setGeometry] = useState<GlassGeometry>()
-  const [expanded, setExpanded] = useState(Boolean(reduced))
-  const [ready, setReady] = useState(Boolean(reduced))
+  const [refractionQuality, setRefractionQuality] = useState<'fast' | 'full'>(isOsReduced ? 'full' : 'fast')
   const viewRef = useRef<HTMLDivElement>(null)
-  const maskRef = useRef<HTMLDivElement>(null)
   const pressedMask = useRef(false)
-  const radius = useGlassStore((state) => state.cornerRadius)
-  const engine = useGlassStore((state) => state.engine)
-  const panelTransparency = useGlassStore((state) => state.panelTransparency)
-  const tintVariable = engine === 'chromium' ? '--gs-tint' : '--gs-tint-opaque'
-  // 染色取自当前主题与全局透明度变量；在设置弹窗里切换主题或调节透明度时必须重读。
-  const theme = useThemeStore((state) => state.resolved)
-  const lightStyle = useThemeStore((state) => state.lightStyle)
-  const tint = useMemo(
-    () => getComputedStyle(document.documentElement).getPropertyValue(tintVariable).trim(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tintVariable, theme, lightStyle, panelTransparency]
-  )
-  const glassTint = useMotionValue(reduced ? tint : trigger.color ?? tint)
+  const geometryRef = useRef<GlassGeometry | undefined>(undefined)
+  const openStartedRef = useRef(false)
+
+  // `.gs-plate`、`.gs-tint` 与 `.gs-modal-face` 绑定同一组 GPU MotionValues，保证同帧合成、零双框/抽搐。
+  const plateX = useMotionValue(0)
+  const plateY = useMotionValue(0)
+  const plateScaleX = useMotionValue(1)
+  const plateScaleY = useMotionValue(1)
+  const plateOpacity = useMotionValue(isOsReduced ? 1 : isSimpleFade ? 0 : 1)
+  const faceOpacity = useMotionValue(isOsReduced ? 1 : 0)
 
   const measure = useCallback((next: GlassGeometry) => {
+    geometryRef.current = next
     setGeometry((previous) => previous && previous.width === next.width && previous.height === next.height &&
       previous.x === next.x && previous.y === next.y ? previous : next)
   }, [])
 
   const measured = Boolean(geometry)
-  useEffect(() => {
-    if (reduced && present) setReady(true)
-  }, [present, reduced])
-
-  useLayoutEffect(() => {
-    if (!measured || !present || reduced) return
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setExpanded(true))
-    })
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second) }
-  }, [measured, present, reduced])
 
   useEffect(() => {
-    const transition = { duration: reduced ? 0 : .23, ease: 'easeOut' } as const
-    const color = animate(glassTint, expanded || reduced ? tint : trigger.color ?? tint, transition)
-    return () => color.stop()
-  }, [expanded, glassTint, reduced, tint, trigger])
+    if (!isFullMorph && present && viewRef.current) {
+      viewRef.current.dataset.contentReady = ''
+    }
+  }, [isFullMorph, present])
 
-  useEffect(() => {
-    if (present) return
-    setReady(false)
-    if (reduced || !measured) { safeToRemove?.(); return }
-    const shrink = window.setTimeout(() => setExpanded(false), 55)
-    const finish = window.setTimeout(() => safeToRemove?.(), 480)
-    return () => { window.clearTimeout(shrink); window.clearTimeout(finish) }
-  }, [measured, present, reduced, safeToRemove])
-
+  // 隐藏点击源按钮并在卸载时归还焦点
   useLayoutEffect(() => {
     const source = trigger.element
-    if (!reduced) source?.setAttribute('data-glass-morph-source', id)
+    if (isFullMorph) source?.setAttribute('data-glass-morph-source', id)
     return () => {
       if (source?.getAttribute('data-glass-morph-source') === id) source.removeAttribute('data-glass-morph-source')
       const target = source?.isConnected ? source : trigger.focused
@@ -96,97 +113,175 @@ function ModalFrame({ children, onMaskClick, className = '', contentWidth, paddi
         target.focus({ preventScroll: true })
       }
     }
-  }, [id, reduced, trigger])
+  }, [id, isFullMorph, trigger])
 
-  // The mask is a sibling of the plate. Its opening tracks the plate's projected box.
+  // 打开动画：完整模式下从点击源按钮精确位置/尺寸弹簧形变展开，更少动画模式下轻盈淡入
   useLayoutEffect(() => {
-    if (!geometry || reduced) return
-    const view = viewRef.current
-    const mask = maskRef.current
-    if (!view || !mask) return
-    let frame = 0
+    if (!measured || !present || openStartedRef.current) return
+    openStartedRef.current = true
+    const host = viewRef.current
+    if (isOsReduced) {
+      plateX.set(0)
+      plateY.set(0)
+      plateScaleX.set(1)
+      plateScaleY.set(1)
+      plateOpacity.set(1)
+      faceOpacity.set(1)
+      if (host) {
+        host.dataset.contentReady = ''
+        delete host.dataset.morphing
+      }
+      setRefractionQuality('full')
+      return
+    }
+    if (isSimpleFade) {
+      plateX.set(0)
+      plateY.set(0)
+      plateScaleX.set(1)
+      plateScaleY.set(1)
+      plateOpacity.set(0)
+      faceOpacity.set(0)
+      if (host) {
+        host.dataset.contentReady = ''
+        host.dataset.morphing = ''
+      }
+      const plateCtrl = animate(plateOpacity, 1, { duration: 0.16, ease: 'easeOut' })
+      const faceCtrl = animate(faceOpacity, 1, {
+        duration: 0.16,
+        ease: 'easeOut',
+        onComplete: () => {
+          if (viewRef.current) delete viewRef.current.dataset.morphing
+          setRefractionQuality('full')
+        }
+      })
+      return () => {
+        plateCtrl.stop()
+        faceCtrl.stop()
+      }
+    }
+
+    const target = geometryRef.current!
+    const delta = computeExactMorphDelta(trigger.rect, target, Boolean(trigger.element))
+    plateX.set(delta.x)
+    plateY.set(delta.y)
+    plateScaleX.set(delta.scaleX)
+    plateScaleY.set(delta.scaleY)
+    plateOpacity.set(1)
+    faceOpacity.set(0)
+    if (host) {
+      host.dataset.morphing = ''
+      delete host.dataset.contentReady
+    }
+
     let revealed = false
-    let settledFrames = 0
-    let prevKey = ''
-    const plate = view.querySelector<HTMLElement>('.gs-plate')
-    const tintNode = view.querySelector<HTMLElement>('.gs-tint')
-    const viewport = view.getBoundingClientRect()
-    const liveSource = !present && trigger.element?.isConnected ? trigger.element.getBoundingClientRect() : trigger.rect
-    const source = liveSource.width && liveSource.height ? liveSource : trigger.rect
-    const widthChange = geometry.width - source.width
-    const heightChange = geometry.height - source.height
-    const sizeChange = widthChange ** 2 + heightChange ** 2
-    const revealAfter = performance.now() + 70
-    const clear = (): void => {
-      cancelAnimationFrame(frame)
-      for (const variable of ['--gs-panel-w', '--gs-panel-h', '--gs-cx', '--gs-cy', '--gs-radius']) mask.style.removeProperty(variable)
-      plate?.style.removeProperty('--gs-morph-corner')
-      if (tintNode) {
-        tintNode.style.removeProperty('--gs-morph-corner')
-        tintNode.style.transform = ''
-        tintNode.style.transformOrigin = ''
+    let faceCtrl: AnimationPlaybackControls | null = null
+    const reveal = (): void => {
+      if (revealed) return
+      revealed = true
+      if (viewRef.current) {
+        viewRef.current.dataset.contentReady = ''
+        // 玻璃板已到达居中位并完全覆盖挖洞区域，此时恢复遮罩挖洞，既无飞行期空洞幻影、又保证静止态直透采样清晰度。
+        delete viewRef.current.dataset.morphing
+      }
+      faceCtrl = animate(faceOpacity, 1, { duration: 0.12, ease: 'easeOut' })
+    }
+    const maybeReveal = (): void => {
+      if (revealed) return
+      if (
+        Math.abs(plateX.get()) <= 6 &&
+        Math.abs(plateY.get()) <= 6 &&
+        Math.abs(1 - plateScaleX.get()) <= 0.035 &&
+        Math.abs(1 - plateScaleY.get()) <= 0.035
+      ) {
+        reveal()
       }
     }
-    const sample = (): void => {
-      if (plate) {
-        const bounds = plate.getBoundingClientRect()
-        const plateTransform = plate.style.transform
-        const plateOrigin = plate.style.transformOrigin
-        const progress = sizeChange === 0 ? Number(expanded) : Math.max(0, Math.min(1,
-          ((bounds.width - source.width) * widthChange + (bounds.height - source.height) * heightChange) / sizeChange))
-        const key = `${Math.round(bounds.x * 2)}|${Math.round(bounds.y * 2)}|${Math.round(bounds.width * 2)}|${Math.round(bounds.height * 2)}|${plateTransform}`
-        if (key !== prevKey) {
-          prevKey = key
-          const corner = Math.min(trigger.radius + (radius - trigger.radius) * progress, bounds.width / 2, bounds.height / 2)
-          const width = expanded ? geometry.width : source.width
-          const height = expanded ? geometry.height : source.height
-          if (bounds.width && bounds.height) {
-            const morphCorner = `${corner * width / bounds.width}px / ${corner * height / bounds.height}px`
-            // Write to leaf plate/tint nodes instead of `.gs-anchor` so we don't invalidate styles on the entire modal subtree.
-            plate.style.setProperty('--gs-morph-corner', morphCorner)
-            tintNode?.style.setProperty('--gs-morph-corner', morphCorner)
-          }
-          if (tintNode) {
-            tintNode.style.transform = plateTransform
-            tintNode.style.transformOrigin = plateOrigin
-          }
-          mask.style.setProperty('--gs-panel-w', `${bounds.width}px`)
-          mask.style.setProperty('--gs-panel-h', `${bounds.height}px`)
-          mask.style.setProperty('--gs-cx', `${bounds.x - viewport.x + bounds.width / 2}px`)
-          mask.style.setProperty('--gs-cy', `${bounds.y - viewport.y + bounds.height / 2}px`)
-          mask.style.setProperty('--gs-radius', `${corner}px`)
-        }
-        if (!revealed && present && expanded && progress >= .94 && performance.now() >= revealAfter) {
-          revealed = true
-          setReady(true)
-        }
-        if (present && expanded && progress >= .995 && (!plateTransform || plateTransform === 'none')) {
-          settledFrames++
-          if (settledFrames >= 2) {
-            clear()
-            setReady(true)
-            return
-          }
-        } else {
-          settledFrames = 0
-        }
-        if (!present && !expanded) {
-          if (Math.abs(bounds.width - source.width) < 3 && Math.abs(bounds.height - source.height) < 3 &&
-            Math.abs(bounds.x - source.x) < 2 && Math.abs(bounds.y - source.y) < 2 && Number(mask.style.opacity) < .04) {
-            safeToRemove?.()
-            return
-          }
-        }
-      }
-      frame = requestAnimationFrame(sample)
+    const revealTimer = window.setTimeout(reveal, 185)
+
+    const controls: AnimationPlaybackControls[] = [
+      animate(plateX, 0, { ...MODAL_OPEN_POS_SPRING, onUpdate: maybeReveal }),
+      animate(plateY, 0, { ...MODAL_OPEN_POS_SPRING, onUpdate: maybeReveal }),
+      animate(plateScaleX, 1, { ...MODAL_OPEN_SCALE_SPRING, onUpdate: maybeReveal }),
+      animate(plateScaleY, 1, { ...MODAL_OPEN_SCALE_SPRING, onUpdate: maybeReveal })
+    ]
+
+    let cancelled = false
+    void Promise.all(controls.map((ctrl) => ctrl.finished)).then(() => {
+      if (cancelled) return
+      reveal()
+      if (viewRef.current) delete viewRef.current.dataset.morphing
+      setRefractionQuality('full')
+    })
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(revealTimer)
+      faceCtrl?.stop()
+      for (const ctrl of controls) ctrl.stop()
     }
-    frame = requestAnimationFrame(sample)
-    const stop = window.setTimeout(() => {
-      clear()
-      if (expanded && present) setReady(true)
-    }, 380)
-    return () => { clear(); window.clearTimeout(stop) }
-  }, [expanded, geometry, present, radius, reduced, safeToRemove, trigger])
+  }, [faceOpacity, isOsReduced, isSimpleFade, measured, plateOpacity, plateScaleX, plateScaleY, plateX, plateY, present, trigger])
+
+  // 关闭动画：完整模式下切回 2 原语快速折射、淡出正文并原路弹簧缩回源按钮；更少动画模式下轻盈淡出
+  useEffect(() => {
+    if (present) return
+    const host = viewRef.current
+    if (host) {
+      delete host.dataset.contentReady
+      host.dataset.morphing = ''
+    }
+    if (isOsReduced || !geometryRef.current) {
+      safeToRemove?.()
+      return
+    }
+    setRefractionQuality('fast')
+    if (isSimpleFade) {
+      let done = false
+      const finish = (): void => {
+        if (done) return
+        done = true
+        safeToRemove?.()
+      }
+      const plateCtrl = animate(plateOpacity, 0, { duration: 0.13, ease: 'easeIn', onComplete: finish })
+      const faceCtrl = animate(faceOpacity, 0, { duration: 0.11, ease: 'easeIn' })
+      const guard = window.setTimeout(finish, 180)
+      return () => {
+        plateCtrl.stop()
+        faceCtrl.stop()
+        window.clearTimeout(guard)
+      }
+    }
+
+    const liveSource = trigger.element?.isConnected ? trigger.element.getBoundingClientRect() : trigger.rect
+    const sourceRect = liveSource.width > 0 && liveSource.height > 0 ? liveSource : trigger.rect
+    const delta = computeExactMorphDelta(sourceRect, geometryRef.current, Boolean(trigger.element))
+
+    let done = false
+    const finish = (): void => {
+      if (done) return
+      done = true
+      safeToRemove?.()
+    }
+
+    const controls: AnimationPlaybackControls[] = [
+      animate(faceOpacity, 0, { duration: 0.05, ease: 'easeIn' })
+    ]
+    const shrinkTimer = window.setTimeout(() => {
+      controls.push(
+        animate(plateX, delta.x, MODAL_CLOSE_POS_SPRING),
+        animate(plateY, delta.y, MODAL_CLOSE_POS_SPRING),
+        animate(plateScaleX, delta.scaleX, MODAL_CLOSE_SCALE_SPRING),
+        animate(plateScaleY, delta.scaleY, { ...MODAL_CLOSE_SCALE_SPRING, onComplete: finish }),
+        animate(plateOpacity, 0, { delay: 0.14, duration: 0.08, ease: 'easeIn' })
+      )
+    }, 30)
+    const guardTimer = window.setTimeout(finish, 380)
+
+    return () => {
+      window.clearTimeout(shrinkTimer)
+      window.clearTimeout(guardTimer)
+      for (const ctrl of controls) ctrl.stop()
+    }
+  }, [faceOpacity, isOsReduced, isSimpleFade, plateOpacity, plateScaleX, plateScaleY, plateX, plateY, present, safeToRemove, trigger])
 
   useLayoutEffect(() => {
     if (!measured) return
@@ -225,50 +320,55 @@ function ModalFrame({ children, onMaskClick, className = '', contentWidth, paddi
     return () => window.removeEventListener('keydown', onKey)
   }, [onMaskClick, present])
 
-  const source = !expanded && !reduced && geometry
-  const sourceBox = (!present && trigger.element?.isConnected) ? trigger.element.getBoundingClientRect() : trigger.rect
-  const sourceRect = sourceBox.width > 0 && sourceBox.height > 0 ? sourceBox : trigger.rect
-  const sourceStyle = source ? {
-    width: sourceRect.width, height: sourceRect.height,
-    left: sourceRect.x - source.x, top: sourceRect.y - source.y,
-    marginLeft: 0, marginTop: 0, '--gs-morph-base-corner': `${trigger.radius}px`
-  } : undefined
-  const maskDuration = reduced ? 0 : present ? .32 : .29
+  const maskDuration = isOsReduced ? 0 : isSimpleFade ? (present ? 0.16 : 0.13) : (present ? 0.24 : 0.20)
+  const sharedGeo = {
+    x: plateX,
+    y: plateY,
+    scaleX: plateScaleX,
+    scaleY: plateScaleY
+  }
+  const sharedTransform = {
+    ...sharedGeo,
+    opacity: plateOpacity
+  }
+  const dialogPaddingStyle = padding !== undefined
+    ? ({ '--gs-dialog-pad': padding } as CSSProperties)
+    : undefined
 
   return <div ref={viewRef} className="gs-viewport gs-modal-motion" data-open={present ? '' : undefined}
-    data-content-ready={present && ready ? '' : undefined}>
-    {!measured && !reduced && <motion.div aria-hidden="true" layoutId={`modal-shared-${id}`}
-      style={{ position: 'absolute', visibility: 'hidden', pointerEvents: 'none', left: trigger.rect.x, top: trigger.rect.y,
-        width: trigger.rect.width, height: trigger.rect.height, borderRadius: trigger.radius }} />}
+    data-motion-mode={motionMode} style={dialogPaddingStyle}>
     <GlassSurface
       center={{ top: 'calc(50% + (var(--safe-top, 0px) - var(--safe-bottom, 0px)) / 2)', left: '50%' }}
       contentWidth={contentWidth}
-      padding={padding}
+      padding="0px"
       layerClassName="gs-layer--dialog"
       panelClassName={`modal glass-host ${className}`.trim()}
       contentClassName="gs-dialog-body"
       contentRole="dialog"
       onGeometry={measure}
-      suspendRefraction={!reduced && (!ready || !present)}
+      suspendRefraction={false}
+      refractionQuality={refractionQuality}
       plateMotion={{
         className: 'gs-motion-plate',
-        layout: !reduced,
-        layoutId: reduced || !measured ? undefined : `modal-shared-${id}`,
-        transition: { layout: GLASS_MODAL_SPRING },
-        style: { ...sourceStyle, backgroundColor: glassTint }
+        style: sharedTransform
+      }}
+      tintMotion={{
+        className: 'gs-motion-tint',
+        style: sharedTransform
       }}
       faceMotion={{
         className: 'gs-modal-face',
         'aria-hidden': !present || undefined,
-        initial: { opacity: reduced ? 1 : 0 },
-        animate: { opacity: present && ready ? 1 : 0 },
-        transition: { duration: reduced ? 0 : present ? .15 : .065 },
-        style: { pointerEvents: present ? undefined : 'none', zIndex: 'var(--gs-z, auto)' }
+        style: {
+          opacity: faceOpacity,
+          pointerEvents: present ? undefined : 'none',
+          zIndex: 'var(--gs-z, auto)'
+        }
       }}
-      layerPrefix={<motion.div ref={maskRef}
+      layerPrefix={<motion.div
         className={`modal-mask gs-motion-mask${present ? '' : ' closing'}`}
-        initial={reduced ? false : { opacity: 0 }}
-        animate={{ opacity: present ? 1 : 0 }}
+        initial={isOsReduced ? false : { opacity: 0 }}
+        animate={{ opacity: present && (measured || isOsReduced) ? 1 : 0 }}
         transition={{ duration: maskDuration, ease: present ? 'easeOut' : 'easeInOut' }}
         onPointerDown={(event) => { pressedMask.current = present && event.target === event.currentTarget }}
         onPointerCancel={() => { pressedMask.current = false }}
@@ -297,17 +397,15 @@ export default function GlassModal(props: Props): JSX.Element {
     return () => source.removeEventListener('click', reopen)
   }, [closing, onReopen, trigger])
   return createPortal(
-    <LayoutGroup>
-      {/*
-       * `closing` 为真时由本组件接管退场（`onExitComplete` 负责卸载宿主）。
-       * 此时必须关闭 `propagate`，避免外层 `<AnimatePresence>` 随后将宿主标为离场时，
-       * 子层 `useLayoutEffect` 先于父层登记 `exitComplete` 就同步调用 `safeToRemove()`，
-       * 导致外层 `exitComplete` 永远停在 false、组件卡死在僵尸态。
-       */}
-      <AnimatePresence propagate={!closing} onExitComplete={closing ? props.onExitComplete : undefined}>
-        {present && !closing && <ModalFrame key="glass-dialog" {...props} trigger={trigger} />}
-      </AnimatePresence>
-    </LayoutGroup>,
+    /*
+     * `closing` 为真时由本组件接管退场（`onExitComplete` 负责卸载宿主）。
+     * 此时必须关闭 `propagate`，避免外层 `<AnimatePresence>` 随后将宿主标为离场时，
+     * 子层 `useLayoutEffect` 先于父层登记 `exitComplete` 就同步调用 `safeToRemove()`，
+     * 导致外层 `exitComplete` 永远停在 false、组件卡死在僵尸态。
+     */
+    <AnimatePresence propagate={!closing} onExitComplete={closing ? props.onExitComplete : undefined}>
+      {present && !closing && <ModalFrame key="glass-dialog" {...props} trigger={trigger} />}
+    </AnimatePresence>,
     document.body
   )
 }

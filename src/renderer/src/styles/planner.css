@@ -546,14 +546,78 @@ button.planner-course:hover { background-color: rgb(34 44 58 / .72); }
 }
 .planner-course span { font-size: 12px; color: var(--text-secondary); }
 .planner-mobile-courses { display: none; }
-.weekly-shell .day-event[data-event-id], .weekly-shell .planner-time-block {
+.weekly-shell .day-event[data-event-id] {
   background-image: linear-gradient(145deg, rgb(204 226 255 / .10), transparent 65%),
     linear-gradient(rgb(12 17 25 / .26), rgb(12 17 25 / .46));
 }
-html[data-desktop-wallpaper] .weekly-shell .day-event[data-event-id],
-html[data-desktop-wallpaper] .weekly-shell .planner-time-block {
+html[data-desktop-wallpaper] .weekly-shell .day-event[data-event-id] {
   background-image: linear-gradient(145deg, rgb(204 226 255 / .12), transparent 65%),
     linear-gradient(rgb(12 17 25 / .45), rgb(12 17 25 / .64));
+}
+
+/* 课程时间块：与普通事件块形成清晰区分（斜纹纹理 + 虚线边框 + 双轨左色带 + 「课」徽标） */
+.weekly-shell .day-event.is-course-block {
+  border-style: dashed;
+  padding-left: 11px;
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.065) 0px,
+      rgba(255, 255, 255, 0.065) 4px,
+      transparent 4px,
+      transparent 10px
+    ),
+    linear-gradient(rgb(12 17 25 / .28), rgb(12 17 25 / .46));
+  box-shadow:
+    inset 4px 0 0 var(--item-color),
+    inset 6px 0 0 rgba(8, 12, 20, 0.55),
+    inset 7.5px 0 0 color-mix(in srgb, var(--item-color) 65%, transparent);
+}
+.weekly-shell .day-event.is-course-block.overview {
+  padding-left: 9px;
+}
+.weekly-shell .day-event.is-course-block.overview-tight {
+  padding-left: 8px;
+}
+html[data-desktop-wallpaper] .weekly-shell .day-event.is-course-block {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.08) 0px,
+      rgba(255, 255, 255, 0.08) 4px,
+      transparent 4px,
+      transparent 10px
+    ),
+    linear-gradient(rgb(12 17 25 / .44), rgb(12 17 25 / .62));
+}
+.course-kind-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: #ffffff;
+  background: color-mix(in srgb, var(--item-color) 42%, rgba(8, 12, 20, 0.72));
+  border: 1px solid color-mix(in srgb, var(--item-color) 80%, transparent);
+}
+.day-event.overview .course-kind-badge {
+  height: 13px;
+  min-width: 13px;
+  padding: 0 2px;
+  font-size: 8.5px;
+  border-radius: 3px;
+}
+.day-event.overview.overview-tight .course-kind-badge {
+  height: 11px;
+  min-width: 11px;
+  font-size: 8px;
 }
 .day-event.read-only.planner-time-block { text-align: start; font: inherit; color: var(--text); pointer-events: auto; touch-action: pan-y; cursor: pointer; }
 .planner-time-block:not(.overview-multiline) .day-event-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

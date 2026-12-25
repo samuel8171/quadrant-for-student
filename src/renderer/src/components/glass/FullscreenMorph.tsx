@@ -1,6 +1,7 @@
-import { motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { motion, useIsPresent } from 'motion/react'
 import { useState, type HTMLAttributes } from 'react'
 import { GLASS_MODAL_SPRING } from '../../lib/motion'
+import { useEffectiveMotionMode } from '../../lib/motionSettings'
 
 const FULLSCREEN_CLIP = 'inset(0px 0px 0px 0px round 0px)'
 
@@ -29,24 +30,46 @@ function originClip(origin?: FullscreenOrigin): string {
   return `inset(${top}px ${right}px ${bottom}px ${left}px round ${origin?.radius || '12px'})`
 }
 
-/** Full-screen surfaces keep their content at its normal size during the morph. */
+/** Full-screen surfaces keep their content at its normal size during the morph (or fade in reduced mode). */
 export default function FullscreenMorph({ origin, children, className, ...props }: HTMLAttributes<HTMLDivElement> & {
   origin?: FullscreenOrigin
 }): JSX.Element {
   const isPresent = useIsPresent()
-  const reduced = useReducedMotion()
+  const motionMode = useEffectiveMotionMode()
+  const isFull = motionMode === 'full'
+  const isOsReduced = motionMode === 'os-reduced'
   const [start] = useState(() => originClip(origin))
+
+  if (!isFull) {
+    const fadeDur = isOsReduced ? 0 : 0.16
+    const exitDur = isOsReduced ? 0 : 0.12
+    return <div {...props} className={className} ref={(element) => { if (element) element.inert = !isPresent }}
+      style={{ ...props.style, pointerEvents: isPresent ? props.style?.pointerEvents : 'none' }}>
+      <motion.div className="fullscreen-morph-surface" aria-hidden="true"
+        initial={isOsReduced ? false : { opacity: 0 }} animate={{ opacity: 1 }}
+        exit={{ opacity: 0, transition: { duration: exitDur, ease: 'easeIn' } }}
+        transition={{ duration: fadeDur, ease: 'easeOut' }} />
+      <motion.div className="fullscreen-morph-content"
+        initial={isOsReduced ? false : { opacity: 0 }} animate={{ opacity: 1 }}
+        exit={{ opacity: 0, transition: { duration: exitDur, ease: 'easeIn' } }}
+        transition={{ duration: fadeDur, ease: 'easeOut' }}>
+        {children}
+      </motion.div>
+    </div>
+  }
+
   return <div {...props} className={className} ref={(element) => { if (element) element.inert = !isPresent }}
     style={{ ...props.style, pointerEvents: isPresent ? props.style?.pointerEvents : 'none' }}>
     <motion.div className="fullscreen-morph-surface" aria-hidden="true"
-      initial={reduced ? false : { clipPath: start }} animate={{ clipPath: FULLSCREEN_CLIP }}
-      exit={{ clipPath: reduced ? FULLSCREEN_CLIP : originClip(origin), transition: reduced
-        ? { duration: 0 }
-        : { ...GLASS_MODAL_SPRING, delay: 0.035, restDelta: 0.8, restSpeed: 12 } }}
-      transition={reduced ? { duration: 0 } : GLASS_MODAL_SPRING} />
+      initial={{ clipPath: start }} animate={{ clipPath: FULLSCREEN_CLIP }}
+      exit={{
+        clipPath: originClip(origin),
+        transition: { ...GLASS_MODAL_SPRING, delay: 0.035, restDelta: 0.8, restSpeed: 12 }
+      }}
+      transition={{ ...GLASS_MODAL_SPRING, restDelta: 0.8, restSpeed: 12 }} />
     <motion.div className="fullscreen-morph-content"
-      initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1, transition: { delay: reduced ? 0 : 0.18, duration: reduced ? 0 : 0.12 } }}
-      exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.07 } }}>
+      initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.18, duration: 0.12 } }}
+      exit={{ opacity: 0, transition: { duration: 0.07 } }}>
       {children}
     </motion.div>
   </div>

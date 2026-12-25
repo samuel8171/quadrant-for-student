@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import lottie, { type AnimationItem } from 'lottie-web/build/player/lottie_light'
+import lottie, { type AnimationItem } from 'lottie-web/build/player/lottie_light_canvas'
 import type { AppIconStyle } from '../lib/iconSettings'
 import type { ModernTileId } from '../lib/modernIconSpec'
 import {
   computeSplashViewportLayout,
-  LOTTIE_STAGE_HEIGHT,
-  LOTTIE_STAGE_WIDTH,
   type SplashViewportInput
 } from '../lib/splashLayout'
 import classicSplashJson from '../assets/lottie/quadrant_splash.json'
@@ -17,6 +15,8 @@ export type SplashTilePosition = ModernTileId
 export interface SplashScreenProps {
   /** 动画全部结束时的回调，用于卸载开屏组件 */
   onComplete?: () => void
+  /** 开屏进入静态停留阶段（离场淡出前约 500ms）触发，便于宿主在无动画竞争时安静挂载主工作区 */
+  onReadyToMountApp?: () => void
   /** 图标与开屏风格，默认 'modern'（VisionOS 同心波纹），可选 'classic'（经典象限聚变） */
   iconStyle?: AppIconStyle
   /** 开屏底色覆盖；默认按风格采用 #080B12 (modern) / #0A0D14 (classic) */
@@ -34,7 +34,14 @@ export interface SplashScreenProps {
 }
 
 interface RawLottieLayer {
+  ind?: number
+  ty?: number
   nm?: string
+  parent?: number
+  ks?: {
+    p?: { a?: number; k?: unknown }
+    [key: string]: unknown
+  }
   [key: string]: unknown
 }
 
@@ -57,33 +64,59 @@ interface SplashPreset {
   secondaryAnchor: string
   exitFrames: number
   reducedHoldFrame: number
+  focusGlowColor: string
 }
 
 const SPLASH_PRESETS: Record<AppIconStyle, SplashPreset> = {
   modern: {
     data: modernRippleSplashJson as unknown as RawLottieData,
     defaultBg: '#080B12',
-    ambientPrimary: 'rgba(111, 208, 255, 0.11)',
-    ambientSecondary: 'rgba(21, 116, 245, 0.12)',
+    ambientPrimary: 'rgba(111, 208, 255, 0.14)',
+    ambientSecondary: 'rgba(21, 116, 245, 0.15)',
     primaryAnchor: '58% 42%',
     secondaryAnchor: '38% 64%',
     exitFrames: 18,
-    reducedHoldFrame: 118
+    reducedHoldFrame: 118,
+    focusGlowColor: 'rgba(111, 208, 255, 0.24)'
   },
   classic: {
     data: classicSplashJson as unknown as RawLottieData,
     defaultBg: '#0A0D14',
-    ambientPrimary: 'rgba(77, 163, 255, 0.11)',
-    ambientSecondary: 'rgba(30, 78, 140, 0.13)',
+    ambientPrimary: 'rgba(77, 163, 255, 0.14)',
+    ambientSecondary: 'rgba(30, 78, 140, 0.16)',
     primaryAnchor: '46% 44%',
     secondaryAnchor: '58% 60%',
     exitFrames: 18,
-    reducedHoldFrame: 108
+    reducedHoldFrame: 108,
+    focusGlowColor: 'rgba(77, 163, 255, 0.24)'
   }
 }
 
 const REDUCED_MOTION_MS = 260
 const EXIT_SAFETY_BUFFER_MS = 650
+
+/**
+ * Hero-only Lottie composition bounds in original Lottie coordinates (centered on (540, 960)).
+ * Covers 100% of icon base (280x280), flying tiles, lifted icon (-100px), ambient shadow (364x344),
+ * Singularity Core at (102,-102), and "象限 / QUADRANT" title (540px wide) even at 104% exit scale.
+ * Shrinking the Lottie Canvas from full-viewport to this tight 600x640 hero box cuts every
+ * per-frame Alpha Matte offscreen canvas by ~8-12x while wide glows & ripples run on GPU.
+ */
+const HERO_COMP_WIDTH = 600
+const HERO_COMP_HEIGHT = 640
+const MAX_HERO_CANVAS_DPR = 1.75
+const TAU = Math.PI * 2
+
+/** Exact parameters of Modern Ripple Waves 1..4 from quadrant_ripple_splash.json */
+const MODERN_RIPPLES = [
+  { start: 24, peak: 31, end: 68, maxAlpha: 0.62, stroke: '185, 215, 242', width: 2.4, glow: '111, 208, 255', glowAlpha: 0.22, glowWidth: 10 },
+  { start: 30, peak: 37, end: 74, maxAlpha: 0.48, stroke: '111, 208, 255', width: 2.0, glow: null, glowAlpha: 0, glowWidth: 0 },
+  { start: 36, peak: 43, end: 80, maxAlpha: 0.38, stroke: '48, 166, 255', width: 1.7, glow: null, glowAlpha: 0, glowWidth: 0 },
+  { start: 42, peak: 49, end: 84, maxAlpha: 0.28, stroke: '21, 116, 245', width: 1.5, glow: null, glowAlpha: 0, glowWidth: 0 }
+] as const
+
+const MODERN_EPICENTER_X = 102
+const MODERN_EPICENTER_Y = -102
 
 function readCssPxVar(style: CSSStyleDeclaration, name: string): number {
   const raw = style.getPropertyValue(name).trim()
@@ -114,39 +147,127 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/**
- * Evaluates cubic-bezier(0.4, 0, 0.2, 1) — matching the exact exit fade curve
- * encoded inside both Lottie files so the full-bleed curtain dissolves in
- * perfect lockstep with the foreground SVG with zero double-alpha seam.
- */
-function evalExitEase(x: number): number {
+/** Generic cubic-bezier evaluator for matching exact Lottie keyframe curves. */
+function evalCubicBezier(x: number, x1: number, y1: number, x2: number, y2: number): number {
   const clamped = Math.max(0, Math.min(1, x))
+  if (clamped === 0 || clamped === 1) return clamped
   let t = clamped
   for (let i = 0; i < 6; i++) {
     const u = 1 - t
-    const bx = 3 * u * u * t * 0.4 + 3 * u * t * t * 0.2 + t * t * t
-    const dbx = 3 * u * u * 0.4 + 6 * u * t * (0.2 - 0.4) + 3 * t * t * (1 - 0.2)
+    const bx = 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t
+    const dbx = 3 * u * u * x1 + 6 * u * t * (x2 - x1) + 3 * t * t * (1 - x2)
     if (Math.abs(dbx) < 1e-6) break
     t = Math.max(0, Math.min(1, t - (bx - clamped) / dbx))
   }
   const u = 1 - t
-  return 3 * u * t * t + t * t * t
+  return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t
+}
+
+/** Exit ease cubic-bezier(0.4, 0, 0.2, 1) matching both Lottie JSON files. */
+function evalExitEase(x: number): number {
+  return evalCubicBezier(x, 0.4, 0, 0.2, 1)
+}
+
+function cloneLottieData(raw: RawLottieData): RawLottieData {
+  if (typeof structuredClone === 'function') return structuredClone(raw)
+  return JSON.parse(JSON.stringify(raw)) as RawLottieData
+}
+
+function isOffloadedWideLayer(layer: RawLottieLayer): boolean {
+  const nm = typeof layer.nm === 'string' ? layer.nm : ''
+  return (
+    nm.startsWith('Deep Space Background') ||
+    nm.startsWith('Aurora Glow') ||
+    nm.startsWith('Ripple Wave') ||
+    nm.startsWith('Crosshair Radial Fade Matte') ||
+    nm.startsWith('Quadrant Coordinate Crosshair')
+  )
 }
 
 /**
- * Removes the internal 1080x1920 Deep Space Background solid rect layer so the
- * full-bleed responsive curtain handles edge-to-edge background + ambient aurora
- * fill & unified exit fade cleanly on every screen aspect ratio (22:9 to 32:9).
+ * Builds a tight 600x640 hero-only Lottie payload by stripping full-viewport background,
+ * aurora, ripple, and crosshair layers (which are rendered on dedicated GPU layers) and
+ * re-centering `Root Master` (ind=1) at (300, 320).
  */
-function stripInternalBackgroundLayer(raw: RawLottieData): RawLottieData {
-  return {
-    ...raw,
-    layers: raw.layers.filter((layer) => !(typeof layer.nm === 'string' && layer.nm.startsWith('Deep Space Background')))
+function prepareHeroLottieData(raw: RawLottieData): RawLottieData {
+  const cloned = cloneLottieData(raw)
+  cloned.w = HERO_COMP_WIDTH
+  cloned.h = HERO_COMP_HEIGHT
+  cloned.layers = cloned.layers.filter((layer) => !isOffloadedWideLayer(layer))
+  const rootMaster = cloned.layers.find((layer) => layer.ind === 1)
+  if (rootMaster?.ks?.p) {
+    rootMaster.ks.p = { a: 0, k: [HERO_COMP_WIDTH / 2, HERO_COMP_HEIGHT / 2, 0] }
   }
+  return cloned
+}
+
+function drawModernRipples(
+  ctx: CanvasRenderingContext2D,
+  frame: number,
+  epicenterX: number,
+  epicenterY: number,
+  scale: number
+): boolean {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  if (frame < 24 || frame > 85) return false
+
+  let drewAny = false
+  for (const wave of MODERN_RIPPLES) {
+    if (frame < wave.start || frame >= wave.end) continue
+    const radiusT = evalCubicBezier((frame - wave.start) / (wave.end - wave.start), 0.14, 0.92, 0.26, 1)
+    const radius = (12 + (1250 - 12) * radiusT) * scale
+    let alpha: number
+    if (frame <= wave.peak) {
+      const inT = evalCubicBezier((frame - wave.start) / (wave.peak - wave.start), 0.16, 1, 0.3, 1)
+      alpha = wave.maxAlpha * inT
+    } else {
+      const outT = evalCubicBezier((frame - wave.peak) / (wave.end - wave.peak), 0.37, 0, 0.63, 1)
+      alpha = wave.maxAlpha * (1 - outT)
+    }
+    if (alpha <= 0.004 || radius <= 0.5) continue
+
+    if (wave.glow) {
+      ctx.beginPath()
+      ctx.arc(epicenterX, epicenterY, radius, 0, TAU)
+      ctx.strokeStyle = `rgba(${wave.glow}, ${(alpha * wave.glowAlpha).toFixed(4)})`
+      ctx.lineWidth = Math.max(1.5, wave.glowWidth * scale)
+      ctx.stroke()
+    }
+
+    ctx.beginPath()
+    ctx.arc(epicenterX, epicenterY, radius, 0, TAU)
+    ctx.strokeStyle = `rgba(${wave.stroke}, ${alpha.toFixed(4)})`
+    ctx.lineWidth = Math.max(1, wave.width * scale)
+    ctx.stroke()
+    drewAny = true
+  }
+  return drewAny
+}
+
+function evalClassicCrosshair(frame: number): { opacity: number; lengthScale: number } {
+  if (frame < 2 || frame >= 41) return { opacity: 0, lengthScale: 0 }
+  let opacity = 0
+  if (frame <= 7) {
+    opacity = 0.96 * evalCubicBezier((frame - 2) / 5, 0.16, 1, 0.3, 1)
+  } else if (frame <= 25) {
+    opacity = 0.96 - 0.04 * evalCubicBezier((frame - 7) / 18, 0.37, 0, 0.63, 1)
+  } else if (frame <= 39) {
+    opacity = 0.92 * (1 - evalCubicBezier((frame - 25) / 14, 0.55, 0, 0.2, 1))
+  }
+  let lengthScale = 0
+  if (frame <= 23) {
+    lengthScale = evalCubicBezier((frame - 2) / 21, 0.16, 1, 0.3, 1)
+  } else if (frame <= 26) {
+    lengthScale = 1
+  } else if (frame <= 39) {
+    lengthScale = 1 - evalCubicBezier((frame - 26) / 13, 0.55, 0, 0.2, 1)
+  }
+  return { opacity, lengthScale }
 }
 
 export default function SplashScreen({
   onComplete,
+  onReadyToMountApp,
   iconStyle = 'modern',
   backgroundColor,
   rippleSpeed = 1,
@@ -158,15 +279,29 @@ export default function SplashScreen({
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const fxCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const focusGlowRef = useRef<HTMLDivElement | null>(null)
+  const crosshairWrapRef = useRef<HTMLDivElement | null>(null)
+  const crosshairXRef = useRef<HTMLDivElement | null>(null)
+  const crosshairYRef = useRef<HTMLDivElement | null>(null)
   const curtainRef = useRef<HTMLDivElement | null>(null)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
+  const onReadyToMountAppRef = useRef(onReadyToMountApp)
+  onReadyToMountAppRef.current = onReadyToMountApp
 
   const [viewport, setViewport] = useState<SplashViewportInput>(readWindowViewport)
   const [phase, setPhase] = useState<'playing' | 'exiting' | 'done'>('playing')
 
-  const overlayData = useMemo(() => stripInternalBackgroundLayer(preset.data), [preset.data])
+  const heroData = useMemo(() => prepareHeroLottieData(preset.data), [preset.data])
   const layout = useMemo(() => computeSplashViewportLayout(viewport), [viewport])
+
+  // Snapshot initial mount stageScale so live window resize scales smoothly on GPU without restarting Lottie.
+  const mountScaleRef = useRef<number | null>(null)
+  if (mountScaleRef.current === null) {
+    mountScaleRef.current = layout.stageScale
+  }
 
   // Track window resize, phone orientation change, mobile dynamic visualViewport, or contained host ResizeObserver
   useEffect(() => {
@@ -201,25 +336,35 @@ export default function SplashScreen({
     }
   }, [contained])
 
-  // Mount Lottie once per animation/speed — resizing or rotating screen NEVER restarts playback!
+  // Mount tight Hero Canvas Lottie once per style/speed — resizing NEVER restarts playback.
   useEffect(() => {
-    const container = stageRef.current
-    if (!container) return
+    const canvas = canvasRef.current
+    const root = rootRef.current
+    if (!canvas) return
 
     let cancelled = false
     let completed = false
+    let mountNotified = false
     let safetyTimer: number | undefined
     let reducedTimer: number | undefined
+
+    const notifyMountReady = (): void => {
+      if (cancelled || mountNotified) return
+      mountNotified = true
+      onReadyToMountAppRef.current?.()
+    }
 
     const finish = (): void => {
       if (cancelled || completed) return
       completed = true
+      notifyMountReady()
       setPhase('done')
       onCompleteRef.current?.()
     }
 
     const totalFrames = preset.data.op - preset.data.ip
     const exitStartFrame = Math.max(0, totalFrames - preset.exitFrames)
+    const holdMountFrame = Math.max(0, exitStartFrame - 32)
     const reduced = prefersReducedMotion()
 
     if (curtainRef.current) {
@@ -227,44 +372,69 @@ export default function SplashScreen({
     }
     setPhase('playing')
 
-    const animationData = JSON.parse(JSON.stringify(overlayData)) as RawLottieData
+    const rect = contained && root ? root.getBoundingClientRect() : null
+    const cssW = Math.max(200, Math.round(rect && rect.width > 0 ? rect.width : viewport.width))
+    const cssH = Math.max(200, Math.round(rect && rect.height > 0 ? rect.height : viewport.height))
+    const initialLayout = computeSplashViewportLayout({
+      width: cssW,
+      height: cssH,
+      safeTop: viewport.safeTop,
+      safeBottom: viewport.safeBottom,
+      safeLeft: viewport.safeLeft,
+      safeRight: viewport.safeRight
+    })
+    mountScaleRef.current = initialLayout.stageScale
 
-    const anim: AnimationItem = lottie.loadAnimation({
-      container,
-      renderer: 'svg',
+    // Hero canvas is tightly bounded to 600x640 * stageScale -> ~8-12x fewer Alpha Matte pixels!
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_HERO_CANVAS_DPR)
+    const heroCssW = Math.max(120, Math.round(HERO_COMP_WIDTH * initialLayout.stageScale))
+    const heroCssH = Math.max(120, Math.round(HERO_COMP_HEIGHT * initialLayout.stageScale))
+    canvas.width = Math.max(1, Math.round(heroCssW * dpr))
+    canvas.height = Math.max(1, Math.round(heroCssH * dpr))
+
+    const ctx = canvas.getContext('2d', { alpha: true })
+    if (!ctx) {
+      finish()
+      return
+    }
+
+    // Optional lightweight 1x-DPR full-viewport canvas ONLY for Modern's 4 stroked ripple arcs (frames 24..85).
+    const fxCanvas = iconStyle === 'modern' ? fxCanvasRef.current : null
+    let fxCtx: CanvasRenderingContext2D | null = null
+    let fxDirty = false
+    if (fxCanvas) {
+      fxCanvas.width = cssW
+      fxCanvas.height = cssH
+      fxCtx = fxCanvas.getContext('2d', { alpha: true })
+      fxCtx?.clearRect(0, 0, cssW, cssH)
+    }
+    const epicenterX = cssW / 2 + initialLayout.offsetX + MODERN_EPICENTER_X * initialLayout.stageScale
+    const epicenterY = cssH / 2 + initialLayout.offsetY + MODERN_EPICENTER_Y * initialLayout.stageScale
+
+    const anim: AnimationItem = lottie.loadAnimation<'canvas'>({
+      renderer: 'canvas',
       loop: false,
       autoplay: !reduced,
-      animationData,
+      animationData: cloneLottieData(heroData),
       rendererSettings: {
+        context: ctx,
+        clearCanvas: true,
         preserveAspectRatio: 'xMidYMid meet',
-        progressiveLoad: false
+        dpr: 1
       }
-    })
-
-    // Render SVG at exact intrinsic 1080x1920 with overflow visible AND strip lottie-web's
-    // root composition <g clip-path="url(#__lottie_element_...)"> so oversized radial aurora
-    // glows and expanding concentric ripples bleed seamlessly to all edges of widescreen /
-    // ultrawide / tall displays without vertical or horizontal cutoff seams.
-    const unclipComposition = (): void => {
-      const svgEl = container.querySelector('svg')
-      if (!svgEl) return
-      svgEl.style.overflow = 'visible'
-      svgEl.style.width = `${LOTTIE_STAGE_WIDTH}px`
-      svgEl.style.height = `${LOTTIE_STAGE_HEIGHT}px`
-      svgEl.style.display = 'block'
-      const rootGroup = svgEl.querySelector(':scope > g[clip-path]')
-      if (rootGroup) {
-        rootGroup.removeAttribute('clip-path')
-      }
-    }
-    unclipComposition()
-    anim.addEventListener('DOMLoaded', unclipComposition)
+    } as unknown as Parameters<typeof lottie.loadAnimation<'canvas'>>[0])
 
     anim.setSpeed(safeSpeed)
 
     const onEnterFrame = (ev: { currentTime?: number }): void => {
       if (cancelled) return
       const currentFrame = typeof ev?.currentTime === 'number' ? ev.currentTime : anim.currentFrame
+
+      if (!mountNotified && currentFrame >= holdMountFrame) {
+        notifyMountReady()
+      }
+
+      // 1. Unified exit dissolve on full-bleed curtain & ambient glow
       if (currentFrame >= exitStartFrame) {
         const progress = (currentFrame - exitStartFrame) / Math.max(1, preset.exitFrames)
         const eased = evalExitEase(progress)
@@ -275,11 +445,42 @@ export default function SplashScreen({
       } else if (curtainRef.current && curtainRef.current.style.opacity !== '1') {
         curtainRef.current.style.opacity = '1'
       }
+
+      // 2. GPU-composited center focus aurora pulse (zero canvas fill)
+      if (focusGlowRef.current) {
+        const pulse =
+          currentFrame < 44
+            ? 0.45 + 0.55 * evalCubicBezier(currentFrame / 44, 0.16, 1, 0.3, 1)
+            : currentFrame >= exitStartFrame
+              ? Math.max(0, 1 - evalExitEase((currentFrame - exitStartFrame) / Math.max(1, preset.exitFrames)))
+              : 0.92 + 0.08 * Math.sin(((currentFrame - 44) / 48) * Math.PI)
+        focusGlowRef.current.style.opacity = pulse.toFixed(3)
+        focusGlowRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(0.72 + 0.32 * pulse).toFixed(3)})`
+      }
+
+      // 3. Wide-field effect layer (Modern: 4 expanding ripple rings; Classic: GPU coordinate crosshair)
+      if (iconStyle === 'modern' && fxCtx) {
+        if (currentFrame >= 24 && currentFrame <= 85) {
+          fxDirty = drawModernRipples(fxCtx, currentFrame, epicenterX, epicenterY, initialLayout.stageScale)
+        } else if (fxDirty) {
+          fxCtx.clearRect(0, 0, fxCtx.canvas.width, fxCtx.canvas.height)
+          fxDirty = false
+        }
+      } else if (iconStyle === 'classic' && crosshairWrapRef.current && crosshairXRef.current && crosshairYRef.current) {
+        const { opacity, lengthScale } = evalClassicCrosshair(currentFrame)
+        crosshairWrapRef.current.style.opacity = opacity.toFixed(3)
+        crosshairXRef.current.style.transform = `translate3d(-50%, -50%, 0) scaleX(${lengthScale.toFixed(4)})`
+        crosshairYRef.current.style.transform = `translate3d(-50%, -50%, 0) scaleY(${lengthScale.toFixed(4)})`
+      }
     }
 
     const onAnimComplete = (): void => {
       if (curtainRef.current) {
         curtainRef.current.style.opacity = '0'
+      }
+      if (fxCtx && fxDirty) {
+        fxCtx.clearRect(0, 0, fxCtx.canvas.width, fxCtx.canvas.height)
+        fxDirty = false
       }
       finish()
     }
@@ -288,6 +489,7 @@ export default function SplashScreen({
     anim.addEventListener('complete', onAnimComplete)
 
     if (reduced) {
+      notifyMountReady()
       anim.goToAndStop(preset.reducedHoldFrame, true)
       reducedTimer = window.setTimeout(finish, REDUCED_MOTION_MS)
     } else {
@@ -299,12 +501,14 @@ export default function SplashScreen({
       cancelled = true
       if (safetyTimer !== undefined) window.clearTimeout(safetyTimer)
       if (reducedTimer !== undefined) window.clearTimeout(reducedTimer)
-      anim.removeEventListener('DOMLoaded', unclipComposition)
       anim.removeEventListener('enterFrame', onEnterFrame)
       anim.removeEventListener('complete', onAnimComplete)
       anim.destroy()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      fxCtx?.clearRect(0, 0, fxCtx.canvas.width, fxCtx.canvas.height)
     }
-  }, [overlayData, preset.data.fr, preset.data.ip, preset.data.op, preset.exitFrames, preset.reducedHoldFrame, safeSpeed])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroData, iconStyle, preset.data.fr, preset.data.ip, preset.data.op, preset.exitFrames, preset.reducedHoldFrame, safeSpeed, contained])
 
   const ambientCurtainBg = useMemo(
     () => [
@@ -325,6 +529,12 @@ export default function SplashScreen({
     ]
   )
 
+  const mountScale = mountScaleRef.current || layout.stageScale
+  const heroBoxW = Math.max(120, Math.round(HERO_COMP_WIDTH * mountScale))
+  const heroBoxH = Math.max(120, Math.round(HERO_COMP_HEIGHT * mountScale))
+  const resizeScale = mountScale > 0 ? layout.stageScale / mountScale : 1
+  const focusGlowSize = Math.round(980 * layout.stageScale)
+
   return (
     <motion.div
       ref={rootRef}
@@ -332,6 +542,7 @@ export default function SplashScreen({
       data-phase={phase}
       data-icon-style={iconStyle}
       data-splash-engine="lottie"
+      data-splash-renderer="canvas-hero"
       data-screen-profile={layout.profile}
       data-stage-scale={layout.stageScale}
       role="status"
@@ -349,7 +560,8 @@ export default function SplashScreen({
         overflow: 'hidden',
         pointerEvents: phase === 'exiting' || phase === 'done' ? 'none' : 'auto',
         userSelect: 'none',
-        WebkitUserSelect: 'none'
+        WebkitUserSelect: 'none',
+        contain: 'layout style paint'
       }}
     >
       {/* Full-bleed adaptive polar-night & wide-field ambient aurora curtain (zero seams from 22:9 to 32:9) */}
@@ -365,9 +577,90 @@ export default function SplashScreen({
           willChange: 'opacity',
           pointerEvents: 'none'
         }}
-      />
+      >
+        <div
+          ref={focusGlowRef}
+          style={{
+            position: 'absolute',
+            left: `calc(50% + ${layout.offsetX}px)`,
+            top: `calc(50% + ${layout.offsetY}px)`,
+            width: focusGlowSize,
+            height: focusGlowSize,
+            borderRadius: '50%',
+            background: `radial-gradient(circle, ${preset.focusGlowColor} 0%, transparent 66%)`,
+            transform: 'translate3d(-50%, -50%, 0) scale(0.78)',
+            opacity: 0.5,
+            willChange: 'transform, opacity',
+            pointerEvents: 'none'
+          }}
+        />
+      </div>
 
-      {/* Intrinsic 1080x1920 Lottie stage uniformly scaled around optical safe-area center */}
+      {/* Lightweight wide-field effect layer: 4 stroked arcs (modern) or GPU crosshair (classic) */}
+      {iconStyle === 'modern' ? (
+        <canvas
+          ref={fxCanvasRef}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            zIndex: 1,
+            pointerEvents: 'none'
+          }}
+        />
+      ) : (
+        <div
+          ref={crosshairWrapRef}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: `calc(50% + ${layout.offsetX}px)`,
+            top: `calc(50% + ${layout.offsetY}px)`,
+            width: Math.round(1040 * layout.stageScale),
+            height: Math.round(1460 * layout.stageScale),
+            transform: 'translate3d(-50%, -50%, 0)',
+            zIndex: 1,
+            opacity: 0,
+            pointerEvents: 'none',
+            willChange: 'opacity',
+            WebkitMaskImage: 'radial-gradient(ellipse 50% 50% at 50% 50%, #000 0%, #000 45%, transparent 100%)',
+            maskImage: 'radial-gradient(ellipse 50% 50% at 50% 50%, #000 0%, #000 45%, transparent 100%)'
+          }}
+        >
+          <div
+            ref={crosshairXRef}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              width: '100%',
+              height: Math.max(1.5, 2 * layout.stageScale),
+              background: 'rgba(116, 184, 255, 0.85)',
+              boxShadow: '0 0 8px rgba(77, 163, 255, 0.55)',
+              transform: 'translate3d(-50%, -50%, 0) scaleX(0)',
+              willChange: 'transform'
+            }}
+          />
+          <div
+            ref={crosshairYRef}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '50%',
+              width: Math.max(1.5, 2 * layout.stageScale),
+              height: '100%',
+              background: 'rgba(116, 184, 255, 0.85)',
+              boxShadow: '0 0 8px rgba(77, 163, 255, 0.55)',
+              transform: 'translate3d(-50%, -50%, 0) scaleY(0)',
+              willChange: 'transform'
+            }}
+          />
+        </div>
+      )}
+
+      {/* Tight hero-bounded 2D Canvas Lottie stage (600x640 logical -> ~8-12x less Alpha Matte fill) */}
       <div
         ref={stageRef}
         data-testid="splash-lottie-stage"
@@ -376,15 +669,24 @@ export default function SplashScreen({
           position: 'absolute',
           left: '50%',
           top: '50%',
-          zIndex: 1,
-          width: LOTTIE_STAGE_WIDTH,
-          height: LOTTIE_STAGE_HEIGHT,
-          transform: `translate3d(calc(-50% + ${layout.offsetX}px), calc(-50% + ${layout.offsetY}px), 0) scale(${layout.stageScale})`,
+          zIndex: 2,
+          width: heroBoxW,
+          height: heroBoxH,
+          transform: `translate3d(calc(-50% + ${layout.offsetX}px), calc(-50% + ${layout.offsetY}px), 0) scale(${resizeScale})`,
           transformOrigin: 'center center',
           willChange: 'transform',
           pointerEvents: 'none'
         }}
-      />
+      >
+        <canvas
+          ref={canvasRef}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: '100%'
+          }}
+        />
+      </div>
     </motion.div>
   )
 }

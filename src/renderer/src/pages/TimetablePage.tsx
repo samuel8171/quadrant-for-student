@@ -8,6 +8,7 @@ import { addDays, dateKey, mondayOf, parseDateKey } from '../../../shared/dateKe
 import { courseMinutes, courseOccurrences, courseWeeks, teachingWeekAt, type CourseOccurrence, type CourseOverride, type CourseRepeat, type Timetable, type TimetableCourse, type TimetableTerm } from '../../../shared/timetable'
 import { WEEK_COLORS } from '../../../shared/types'
 import GlassModal from '../components/glass/GlassModal'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 import { minutesToLabel } from '../lib/weekRules'
 import { useAppStore } from '../state/appStore'
 import { useTutorialStore } from '../state/tutorialStore'
@@ -285,12 +286,19 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
             </div>
             <div className="timetable-actions">
               <label
-                className={`timetable-icon-btn planner-file${progress !== null ? ' disabled is-busy' : ''}`}
+                className={`timetable-icon-btn planner-file rbtn${progress !== null ? ' disabled is-busy' : ''}`}
                 data-tutorial-id="timetable-import-btn"
                 title={progress === null ? '导入课表图片' : `识别中 ${Math.round(progress * 100)}%`}
                 aria-label="导入课表图片"
               >
-                {progress === null ? <ImageUp size={17} aria-hidden="true" /> : <span className="timetable-progress">{Math.round(progress * 100)}%</span>}
+                {progress === null ? (
+                  <>
+                    <ImageUp size={16} aria-hidden="true" />
+                    <ResponsiveLabel full="导入课表" short="导入" />
+                  </>
+                ) : (
+                  <span className="timetable-progress">{Math.round(progress * 100)}%</span>
+                )}
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={progress !== null} onChange={(event) => {
                   const file = event.target.files?.[0]
                   event.currentTarget.value = ''
@@ -299,33 +307,36 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
               </label>
               <button
                 type="button"
-                className={`timetable-icon-btn${helpOpen ? ' active' : ''}`}
+                className={`timetable-icon-btn rbtn${helpOpen ? ' active' : ''}`}
                 data-tutorial-id="timetable-help-btn"
                 aria-label="导入说明"
                 aria-expanded={helpOpen}
                 title="导入说明"
                 onClick={() => setHelpOpen((openState) => !openState)}
               >
-                <CircleHelp size={17} aria-hidden="true" />
+                <CircleHelp size={16} aria-hidden="true" />
+                <ResponsiveLabel full="导入说明" short="说明" />
               </button>
               <button
                 type="button"
-                className="timetable-icon-btn"
+                className="timetable-icon-btn rbtn"
                 data-tutorial-id="timetable-term-btn"
                 aria-label="学期设置"
                 title="学期设置"
                 onClick={() => open({ kind: 'term', term })}
               >
-                <Settings2 size={17} aria-hidden="true" />
+                <Settings2 size={16} aria-hidden="true" />
+                <ResponsiveLabel full="学期设置" short="设置" />
               </button>
               <button
                 type="button"
-                className="timetable-icon-btn primary"
+                className="timetable-icon-btn primary rbtn"
                 aria-label="添加课程"
                 title="添加课程"
                 onClick={() => open({ kind: 'course' })}
               >
-                <Plus size={18} aria-hidden="true" />
+                <Plus size={16} aria-hidden="true" />
+                <ResponsiveLabel full="添加课程" short="添加" />
               </button>
             </div>
           </div>
@@ -431,7 +442,7 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
         </div>)}
       </section>}
       <AnimatePresence>
-        {editor && <GlassModal key="timetable-editor" className="planner-modal" contentWidth="min(620px, calc(100vw - 72px))" onMaskClick={close}>
+        {editor && <GlassModal key="timetable-editor" className="planner-modal" contentWidth="min(640px, calc(100vw - 2 * var(--modal-edge-x, 24px)))" onMaskClick={close}>
           <form
             className="planner-form"
             key={editor.kind}

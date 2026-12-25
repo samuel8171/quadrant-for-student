@@ -25,7 +25,7 @@ export function QuadrantDialog({
   const { closing, close, reopen, finish: finishClose } = useModalClosing(onClose)
 
   return (
-    <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} className="quadrant-group-glass" onMaskClick={close} contentWidth={`min(${width}px, calc(100vw - 28px))`} padding="20px">
+    <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} className="quadrant-group-glass" onMaskClick={close} contentWidth={`min(${width}px, calc(100vw - 2 * var(--modal-edge-x, 24px)))`} padding="20px">
       <section className="quadrant-dialog">
         <header>
           <h2>{title}</h2>

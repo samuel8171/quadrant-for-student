@@ -1,4 +1,5 @@
 import { useGlassStore } from '../../lib/glassSettings'
+import { useSplashSettingsStore } from '../../lib/splashSettings'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 // Minimal 2x2 PNG so the GPU compiles the exact 12-stage SVG filter pipeline on startup idle.
@@ -7,18 +8,11 @@ const TINY_MAP =
 
 let warmed = false
 
-function buildWarmupSvg(id: string): SVGSVGElement {
+function buildWarmupSvg(fastId: string, fullId: string): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg')
   svg.setAttribute('aria-hidden', 'true')
   svg.style.cssText = 'position:absolute;width:16px;height:16px;pointer-events:none'
   const defs = document.createElementNS(SVG_NS, 'defs')
-  const filter = document.createElementNS(SVG_NS, 'filter')
-  filter.setAttribute('id', id)
-  filter.setAttribute('x', '0%')
-  filter.setAttribute('y', '0%')
-  filter.setAttribute('width', '100%')
-  filter.setAttribute('height', '100%')
-  filter.setAttribute('color-interpolation-filters', 'sRGB')
 
   const el = (tag: string, attrs: Record<string, string>): SVGElement => {
     const node = document.createElementNS(SVG_NS, tag)
@@ -26,34 +20,30 @@ function buildWarmupSvg(id: string): SVGSVGElement {
     return node
   }
 
-  filter.append(
+  const fastFilter = el('filter', {
+    id: fastId, x: '0%', y: '0%', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB'
+  })
+  fastFilter.append(
     el('feImage', { x: '0', y: '0', width: '100%', height: '100%', result: 'DM', href: TINY_MAP, preserveAspectRatio: 'xMidYMid slice' }),
-    el('feColorMatrix', { in: 'DM', type: 'matrix', values: '0.3 0.3 0.3 0 0 0.3 0.3 0.3 0 0 0.3 0.3 0.3 0 0 0 0 0 1 0', result: 'EI' })
+    el('feDisplacementMap', { in: 'SourceGraphic', in2: 'DM', scale: '-135', xChannelSelector: 'R', yChannelSelector: 'B' })
   )
-  const edgeMask = el('feComponentTransfer', { in: 'EI', result: 'EM' })
-  edgeMask.append(el('feFuncA', { type: 'discrete', tableValues: '0 0.15 1' }))
-  filter.append(
-    edgeMask,
-    el('feOffset', { in: 'SourceGraphic', dx: '0', dy: '0', result: 'CO' }),
+
+  const fullFilter = el('filter', {
+    id: fullId, x: '0%', y: '0%', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB'
+  })
+  fullFilter.append(
+    el('feImage', { x: '0', y: '0', width: '100%', height: '100%', result: 'DM', href: TINY_MAP, preserveAspectRatio: 'xMidYMid slice' }),
     el('feDisplacementMap', { in: 'SourceGraphic', in2: 'DM', scale: '-118', xChannelSelector: 'R', yChannelSelector: 'B', result: 'RD' }),
-    el('feColorMatrix', { in: 'RD', type: 'matrix', values: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', result: 'RC' }),
+    el('feColorMatrix', { in: 'RD', type: 'matrix', values: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', result: 'R' }),
     el('feDisplacementMap', { in: 'SourceGraphic', in2: 'DM', scale: '-135', xChannelSelector: 'R', yChannelSelector: 'B', result: 'GD' }),
-    el('feColorMatrix', { in: 'GD', type: 'matrix', values: '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', result: 'GC' }),
+    el('feColorMatrix', { in: 'GD', type: 'matrix', values: '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', result: 'G' }),
     el('feDisplacementMap', { in: 'SourceGraphic', in2: 'DM', scale: '-153', xChannelSelector: 'R', yChannelSelector: 'B', result: 'BD' }),
-    el('feColorMatrix', { in: 'BD', type: 'matrix', values: '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', result: 'BC' }),
-    el('feBlend', { in: 'GC', in2: 'BC', mode: 'screen', result: 'GB' }),
-    el('feBlend', { in: 'RC', in2: 'GB', mode: 'screen', result: 'RGB' }),
-    el('feGaussianBlur', { in: 'RGB', stdDeviation: '0.2', result: 'AB' }),
-    el('feComposite', { in: 'AB', in2: 'EM', operator: 'in', result: 'EA' })
+    el('feColorMatrix', { in: 'BD', type: 'matrix', values: '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', result: 'B' }),
+    el('feBlend', { in: 'G', in2: 'B', mode: 'screen', result: 'GB' }),
+    el('feBlend', { in: 'R', in2: 'GB', mode: 'screen' })
   )
-  const invMask = el('feComponentTransfer', { in: 'EM', result: 'IM' })
-  invMask.append(el('feFuncA', { type: 'table', tableValues: '1 0' }))
-  filter.append(
-    invMask,
-    el('feComposite', { in: 'CO', in2: 'IM', operator: 'in', result: 'CC' }),
-    el('feComposite', { in: 'EA', in2: 'CC', operator: 'over' })
-  )
-  defs.append(filter)
+
+  defs.append(fastFilter, fullFilter)
   svg.append(defs)
   return svg
 }
@@ -71,22 +61,30 @@ export function scheduleGlassPipelineWarmup(): () => void {
   let frameA = 0
   let frameB = 0
   let frameC = 0
+  let idle = 0
+  let timer = 0
+  let delayTimer = 0
+  let unsubscribe: (() => void) | null = null
   let host: HTMLDivElement | null = null
 
   const run = (): void => {
     if (cancelled || warmed || !document.body) return
     warmed = true
-    const id = '__gs-pipeline-warmup'
+    const fastId = '__gs-pipeline-warmup-fast'
+    const fullId = '__gs-pipeline-warmup-full'
     host = document.createElement('div')
     host.setAttribute('aria-hidden', 'true')
     // Must stay above the opaque body background (not z-index:-1) so Viz does not
-    // occlusion-cull it before ANGLE/D3D11 compiles the 12-stage SVG filter shader.
+    // occlusion-cull it before ANGLE/D3D11 compiles both 2-stage and 9-stage SVG filter shaders.
     host.style.cssText =
-      'position:fixed;left:0;top:0;width:4px;height:4px;opacity:0.01;pointer-events:none;z-index:99999;contain:strict;'
-    const plate = document.createElement('div')
-    plate.style.cssText =
-      `position:absolute;inset:0;backdrop-filter:blur(16.8px) saturate(140%);filter:url("#${id}");clip-path:inset(0 round 2px);`
-    host.append(buildWarmupSvg(id), plate)
+      'position:fixed;left:0;top:0;width:8px;height:4px;opacity:0.01;pointer-events:none;z-index:99999;contain:strict;'
+    const plateFast = document.createElement('div')
+    plateFast.style.cssText =
+      `position:absolute;left:0;top:0;width:4px;height:4px;backdrop-filter:blur(16.8px) saturate(140%);filter:url("#${fastId}");clip-path:inset(0 round 2px);`
+    const plateFull = document.createElement('div')
+    plateFull.style.cssText =
+      `position:absolute;left:4px;top:0;width:4px;height:4px;backdrop-filter:blur(16.8px) saturate(140%);filter:url("#${fullId}");clip-path:inset(0 round 2px);`
+    host.append(buildWarmupSvg(fastId, fullId), plateFast, plateFull)
     document.body.append(host)
 
     frameA = requestAnimationFrame(() => {
@@ -99,13 +97,33 @@ export function scheduleGlassPipelineWarmup(): () => void {
     })
   }
 
-  const idle = typeof requestIdleCallback === 'function'
-    ? requestIdleCallback(run, { timeout: 600 })
-    : 0
-  const timer = idle ? 0 : window.setTimeout(run, 250)
+  const scheduleRun = (): void => {
+    if (cancelled || warmed) return
+    if (typeof requestIdleCallback === 'function') {
+      idle = requestIdleCallback(run, { timeout: 800 })
+    } else {
+      timer = window.setTimeout(run, 250)
+    }
+  }
+
+  // Never compile the 12-stage SVG filter shader while the Lottie splash screen is playing.
+  if (useSplashSettingsStore.getState().playing) {
+    unsubscribe = useSplashSettingsStore.subscribe((state) => {
+      if (!state.playing) {
+        unsubscribe?.()
+        unsubscribe = null
+        delayTimer = window.setTimeout(scheduleRun, 320)
+      }
+    })
+  } else {
+    scheduleRun()
+  }
 
   return () => {
     cancelled = true
+    unsubscribe?.()
+    unsubscribe = null
+    if (delayTimer) window.clearTimeout(delayTimer)
     if (idle && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle)
     if (timer) window.clearTimeout(timer)
     cancelAnimationFrame(frameA)

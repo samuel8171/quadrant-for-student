@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, BookMarked, FileDown, FolderOpen } from 'lucide-react'
 import AlertDialog from '../components/AlertDialog'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 import ReviewRecords from '../components/review/ReviewRecords'
 import SegmentedSlider from '../components/review/SegmentedSlider'
 import WeekLedger from '../components/money/WeekLedger'
@@ -117,9 +118,9 @@ export default function ReviewPage(): JSX.Element {
       <div ref={pageRef} className="review-page">
         <div key="records" className={`review-view ${navDir === 'forward' ? 'page-enter-right' : ''}`}>
           <header className="page-header review-header">
-            <button className="back-btn review-back" onClick={backCompose}>
-              <ArrowLeft size={16} />
-              返回
+            <button className="back-btn review-back rbtn" title="返回复盘" aria-label="返回" onClick={backCompose}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              <ResponsiveLabel full="返回" />
             </button>
             <h1>复盘记录</h1>
           </header>
@@ -135,18 +136,32 @@ export default function ReviewPage(): JSX.Element {
         <header className="page-header review-header">
           <h1>周日复盘</h1>
           <div className="review-header-actions">
-            <button className="review-btn ghost" onClick={() => { saveReviewDraft(); showToast('草稿已保存') }}>
-              <BookMarked size={15} />
-              <span>保存草稿</span>
+            <button
+              className="review-btn ghost rbtn"
+              title="保存草稿"
+              aria-label="保存草稿"
+              onClick={() => { saveReviewDraft(); showToast('草稿已保存') }}
+            >
+              <BookMarked size={15} aria-hidden="true" />
+              <ResponsiveLabel full="保存草稿" short="草稿" />
             </button>
-            <button className="review-btn primary" onClick={() => void saveWord()}>
-              <FileDown size={15} />
-              <span className="review-btn-label-desktop">{isDesktopRuntime() ? '保存为 Word' : '保存记录'}</span>
-              <span className="review-btn-label-mobile">保存</span>
+            <button
+              className="review-btn primary rbtn"
+              title={isDesktopRuntime() ? '保存为 Word' : '保存记录'}
+              aria-label={isDesktopRuntime() ? '保存为 Word' : '保存记录'}
+              onClick={() => void saveWord()}
+            >
+              <FileDown size={15} aria-hidden="true" />
+              <ResponsiveLabel full={isDesktopRuntime() ? '保存为 Word' : '保存记录'} short="保存" />
             </button>
-            <button className="review-btn ghost review-btn-records" aria-label="复盘记录" title="复盘记录" onClick={goRecords}>
-              <FolderOpen size={15} />
-              <span className="review-btn-label-desktop">复盘记录</span>
+            <button
+              className="review-btn ghost review-btn-records rbtn"
+              aria-label="复盘记录"
+              title="复盘记录"
+              onClick={goRecords}
+            >
+              <FolderOpen size={15} aria-hidden="true" />
+              <ResponsiveLabel full="复盘记录" short="记录" />
             </button>
           </div>
         </header>

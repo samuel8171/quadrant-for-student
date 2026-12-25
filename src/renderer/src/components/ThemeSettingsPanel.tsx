@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence } from 'motion/react'
 import { Play } from 'lucide-react'
 import { ICON_STYLES, useIconStore } from '../lib/iconSettings'
+import { MOTION_MODES, useMotionSettingsStore } from '../lib/motionSettings'
 import { useSplashSettingsStore } from '../lib/splashSettings'
 import { LIGHT_STYLES, THEME_MODES, useThemeStore } from '../lib/themeSettings'
 import AppIcon from './AppIcon'
@@ -20,6 +21,9 @@ export default function ThemeSettingsPanel(): JSX.Element {
   const splashEnabled = useSplashSettingsStore((s) => s.enabled)
   const setSplashEnabled = useSplashSettingsStore((s) => s.setEnabled)
   const resetSplashEnabled = useSplashSettingsStore((s) => s.reset)
+  const motionMode = useMotionSettingsStore((s) => s.mode)
+  const setMotionMode = useMotionSettingsStore((s) => s.setMode)
+  const resetMotionMode = useMotionSettingsStore((s) => s.reset)
   const [previewSplash, setPreviewSplash] = useState(false)
 
   return <div className="settings-fields settings-scroll theme-settings">
@@ -70,6 +74,24 @@ export default function ThemeSettingsPanel(): JSX.Element {
       ))}
     </div>
 
+    <h4>界面动画</h4>
+    <div className="settings-segments" role="group" aria-label="界面动画">
+      {MOTION_MODES.map((item) => (
+        <button
+          type="button"
+          key={item.value}
+          data-testid={`motion-mode-btn-${item.value}`}
+          aria-pressed={motionMode === item.value}
+          onClick={() => setMotionMode(item.value)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+    <p className="theme-settings-status" aria-live="polite">
+      {MOTION_MODES.find((item) => item.value === motionMode)?.hint}
+    </p>
+
     <h4>开屏动画</h4>
     <div className="settings-list theme-splash-toggle-list">
       <div className="theme-settings-toggle-row">
@@ -108,6 +130,7 @@ export default function ThemeSettingsPanel(): JSX.Element {
           set({ mode: 'system', lightStyle: 'blend' })
           resetIconStyle()
           resetSplashEnabled()
+          resetMotionMode()
         }}
       >
         恢复默认

@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  useId,
   useLayoutEffect,
   useRef,
   useState
@@ -133,6 +134,14 @@ export interface GlassSurfaceProps {
   tintMotion?: HTMLMotionProps<'div'>
   /** Pause the heavy SVG displacement filter during active scale/morph transitions. */
   suspendRefraction?: boolean
+  /**
+   * 折射管线档位：
+   * - fast：2 原语单通道位移滤镜（feImage + 1x feDisplacementMap，质心偏移与完整档对齐），
+   *   在弹窗/菜单形变动画期间保持实时液态折射且维持满帧合成（消除 17 原语导致的 3x GPU 掉帧与末尾折射延迟）；
+   * - full：静止态 9 原语 RGB 色差位移滤镜（剔除上游库 7 个恒等无用遮罩原语与 0.2px 不可见模糊，
+   *   像素输出与原版 0.000/255 一致，GPU 开销降约 35%）。
+   */
+  refractionQuality?: 'full' | 'fast'
   /** Optional independent animation for the face and its unscaled content. */
   faceMotion?: HTMLMotionProps<'div'>
   onGeometry?: (geometry: { width: number; height: number; x: number; y: number }) => void
@@ -162,6 +171,7 @@ export default function GlassSurface({
   plateMotion,
   tintMotion,
   suspendRefraction = false,
+  refractionQuality = 'full',
   faceMotion,
   onGeometry,
   interactive = false,
@@ -176,12 +186,14 @@ export default function GlassSurface({
   const elasticity = useGlassStore((s) => preview?.elasticity ?? s.elasticity)
   const cornerRadius = useGlassStore((s) => surfaceRadius ?? preview?.cornerRadius ?? s.cornerRadius)
 
+  const filterUid = useId()
   const layerRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const plateRef = useRef<HTMLDivElement>(null)
   const tintRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<{ w: number; h: number } | null>(null)
   const [filterId, setFilterId] = useState<string | null>(null)
+  const [mapHref, setMapHref] = useState<string | null>(null)
   /**
    * 这一层当前有没有**布局盒**（也就是没被 `display:none` 掉）。
    *
@@ -283,21 +295,26 @@ export default function GlassSurface({
   useLayoutEffect(() => {
     if (engine !== 'chromium' || !laid) {
       setFilterId(null)
+      setMapHref(null)
       return
     }
     const host = hostRef.current
     const filter =
       host?.querySelector<SVGFilterElement>(':scope > .gs-anim > .gs-panel > svg filter') ??
       host?.querySelector<SVGFilterElement>('svg filter')
+    const feImage = filter?.querySelector<SVGFEImageElement>('feImage')
+    const href =
+      feImage?.getAttribute('href') ||
+      feImage?.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ||
+      null
     if (filter) {
-      // 库默认滤镜区域为 -35%..170%（2.89 倍像素面积），但 feImage 仅覆盖 0%..100%
-      // 且材质板会用 clip-path: inset(0) 裁回边界；收紧到 0%..100% 可减少约 65% GPU 像素着色量。
       filter.setAttribute('x', '0%')
       filter.setAttribute('y', '0%')
       filter.setAttribute('width', '100%')
       filter.setAttribute('height', '100%')
     }
     setFilterId(filter?.id ?? null)
+    setMapHref(href)
   }, [engine, laid, mode, displacementScale, aberrationIntensity])
 
   /*
@@ -326,16 +343,35 @@ export default function GlassSurface({
    * `opacity(1)` 不改变画面，只让 filter 值变化，在两种写法间切换即可强制重建。
    */
   const [filterEpoch, setFilterEpoch] = useState(false)
+  const prevBoxRef = useRef<{ w: number; h: number } | null>(null)
   useLayoutEffect(() => {
-    if (box) setFilterEpoch((value) => !value)
+    if (!box) return
+    const prev = prevBoxRef.current
+    prevBoxRef.current = box
+    if (prev && (prev.w !== box.w || prev.h !== box.h)) setFilterEpoch((value) => !value)
   }, [box])
 
+  const safeUid = filterUid.replace(/[^a-zA-Z0-9_-]/g, '')
+  const fastFilterId = `gs-fast-${safeUid}`
+  const settledFilterId = `gs-rgb-${safeUid}`
+  const useCustomFilter = engine === 'chromium' && Boolean(mapHref) && displacementScale > 0
+  const useFastFilter = refractionQuality === 'fast' || aberrationIntensity <= 0.05
+  const effectiveFilterId = useCustomFilter
+    ? (useFastFilter ? fastFilterId : settledFilterId)
+    : filterId
+  const sign = (mode as string) === 'shader' ? 1 : -1
+  const redScale = displacementScale * sign
+  const greenScale = displacementScale * (sign - aberrationIntensity * 0.05)
+  const blueScale = displacementScale * (sign - aberrationIntensity * 0.1)
+
   const plateStyle = {
-    ...(filterId ? { '--gs-fid': `url("#${filterId}")${filterEpoch ? ' opacity(1)' : ''}` } : {}),
+    ...(effectiveFilterId
+      ? { '--gs-fid': `url("#${effectiveFilterId}")${filterEpoch ? ' opacity(1)' : ''}` }
+      : {}),
     // 首次量到尺寸前不显示：此时材质板是 0×0，露出来只会在错误的形状上闪一下
     ...(box ? null : { visibility: 'hidden' })
   } as CSSProperties
-  const showRefractionSplit = engine === 'chromium' && Boolean(box && filterId) && displacementScale > 0
+  const showRefractionSplit = engine === 'chromium' && Boolean(box && effectiveFilterId) && displacementScale > 0
   const showRefraction = showRefractionSplit && !suspendRefraction
 
   const content = (
@@ -399,7 +435,7 @@ export default function GlassSurface({
       </div>
     )
 
-  const plateClassName = `gs-plate${filterId ? ' gs-refract' : ''}${showRefractionSplit ? ' gs-refract-split' : ''}${showRefraction ? ' gs-refract-active' : ''}`
+  const plateClassName = `gs-plate${effectiveFilterId ? ' gs-refract' : ''}${showRefractionSplit ? ' gs-refract-split' : ''}${showRefraction ? ' gs-refract-active' : ''}`
   const { backgroundColor: motionBackgroundColor, ...restMotionStyle } = plateMotion?.style ?? {}
   const plateMotionStyle = showRefractionSplit ? restMotionStyle : plateMotion?.style
   const tintMotionStyle =
@@ -419,6 +455,29 @@ export default function GlassSurface({
        * 它是材质板的**兄弟**（树序靠前 ⇒ 只会更靠下），不是祖先 —— 见 `layerPrefix` 注释。
        */}
       {layerPrefix}
+      {useCustomFilter && mapHref && (
+        <svg className="gs-filter-svg" aria-hidden="true">
+          <defs>
+            <filter id={fastFilterId} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+              <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" href={mapHref} result="DM" />
+              <feDisplacementMap in="SourceGraphic" in2="DM" scale={greenScale} xChannelSelector="R" yChannelSelector="B" />
+            </filter>
+            {aberrationIntensity > 0.05 && (
+              <filter id={settledFilterId} x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+                <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" href={mapHref} result="DM" />
+                <feDisplacementMap in="SourceGraphic" in2="DM" scale={redScale} xChannelSelector="R" yChannelSelector="B" result="RD" />
+                <feColorMatrix in="RD" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="R" />
+                <feDisplacementMap in="SourceGraphic" in2="DM" scale={greenScale} xChannelSelector="R" yChannelSelector="B" result="GD" />
+                <feColorMatrix in="GD" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="G" />
+                <feDisplacementMap in="SourceGraphic" in2="DM" scale={blueScale} xChannelSelector="R" yChannelSelector="B" result="BD" />
+                <feColorMatrix in="BD" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="B" />
+                <feBlend in="G" in2="B" mode="screen" result="GB" />
+                <feBlend in="R" in2="GB" mode="screen" />
+              </filter>
+            )}
+          </defs>
+        </svg>
+      )}
       <div ref={hostRef} className="gs-anchor" style={{ top: center.top, left: center.left }}>
         {/*
          * 材质板：材质 + 圆角（折射开启时承载 SVG 位移滤镜，染色与投影交由同级 `.gs-tint`）。

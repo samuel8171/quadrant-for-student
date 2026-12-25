@@ -2,29 +2,90 @@
 @import 'overlayscrollbars/styles/overlayscrollbars.css' layer(overlay-scrollbars);
 
 .os-theme-glass {
-  --os-size: 13px;
-  --os-padding-axis: 3px;
-  --os-padding-perpendicular: 3px;
+  --os-size: 10px;
+  --os-padding-axis: 4px;
+  --os-padding-perpendicular: 2px;
   --os-track-border-radius: 999px;
-  --os-track-bg: rgb(14 22 35 / .22);
-  --os-track-bg-hover: rgb(14 22 35 / .43);
+  --os-track-bg: rgb(14 22 35 / .18);
+  --os-track-bg-hover: rgb(14 22 35 / .36);
   --os-track-bg-active: var(--os-track-bg-hover);
   --os-handle-border-radius: 999px;
-  --os-handle-border: 1px solid rgb(225 241 255 / .36);
+  --os-handle-border: 1px solid rgb(225 241 255 / .34);
   --os-handle-border-hover: 1px solid rgb(225 241 255 / .58);
   --os-handle-border-active: var(--os-handle-border-hover);
-  --os-handle-bg: linear-gradient(120deg, rgb(234 246 255 / .54), rgb(124 166 221 / .42));
-  --os-handle-bg-hover: linear-gradient(120deg, rgb(242 248 255 / .76), rgb(131 184 249 / .61));
+  --os-handle-bg: linear-gradient(120deg, rgb(234 246 255 / .52), rgb(124 166 221 / .40));
+  --os-handle-bg-hover: linear-gradient(120deg, rgb(242 248 255 / .76), rgb(131 184 249 / .62));
   --os-handle-bg-active: var(--os-handle-bg-hover);
-  --os-handle-interactive-area-offset: 3px;
-  --os-handle-min-size: 25px;
+  --os-handle-interactive-area-offset: 4px;
+  --os-handle-min-size: 28px;
   z-index: 3;
 }
 
 .os-theme-glass .os-scrollbar-handle {
-  -webkit-backdrop-filter: blur(5px) saturate(1.35);
-  backdrop-filter: blur(5px) saturate(1.35);
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / .2), 0 1px 3px rgb(8 15 27 / .32);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .22), 0 1px 3px rgb(8 15 27 / .28);
+}
+
+/*
+ * Vertical scrollbar top/bottom fade mask:
+ * Smoothly dissolves both track and thumb as they approach the top or bottom edge,
+ * adapting dynamically to the adjustable corner radius (`--gs-radius`, 0..64px) so
+ * scrollbars never look abrupt or clip harshly against rounded containers.
+ */
+.os-theme-glass.os-scrollbar-vertical {
+  --os-fade-raw: clamp(18px, calc(var(--os-container-radius, var(--gs-radius, 32px)) * 0.95 + 10px), 68px);
+  --os-fade-stop: min(var(--os-fade-raw), 24%);
+  --os-padding-axis: clamp(4px, calc(var(--os-container-radius, var(--gs-radius, 32px)) * 0.22), 14px);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgb(0 0 0 / .16) calc(var(--os-fade-stop) * 0.30),
+    rgb(0 0 0 / .68) calc(var(--os-fade-stop) * 0.68),
+    #000 var(--os-fade-stop),
+    #000 calc(100% - var(--os-fade-stop)),
+    rgb(0 0 0 / .68) calc(100% - var(--os-fade-stop) * 0.68),
+    rgb(0 0 0 / .16) calc(100% - var(--os-fade-stop) * 0.30),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgb(0 0 0 / .16) calc(var(--os-fade-stop) * 0.30),
+    rgb(0 0 0 / .68) calc(var(--os-fade-stop) * 0.68),
+    #000 var(--os-fade-stop),
+    #000 calc(100% - var(--os-fade-stop)),
+    rgb(0 0 0 / .68) calc(100% - var(--os-fade-stop) * 0.68),
+    rgb(0 0 0 / .16) calc(100% - var(--os-fade-stop) * 0.30),
+    transparent 100%
+  );
+}
+
+.os-theme-glass.os-scrollbar-horizontal {
+  --os-fade-raw: clamp(16px, calc(var(--os-container-radius, var(--radius-lg, 12px)) * 0.85 + 8px), 48px);
+  --os-fade-stop: min(var(--os-fade-raw), 18%);
+  --os-padding-axis: clamp(4px, calc(var(--os-container-radius, var(--radius-lg, 12px)) * 0.22), 12px);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgb(0 0 0 / .22) calc(var(--os-fade-stop) * 0.35),
+    #000 var(--os-fade-stop),
+    #000 calc(100% - var(--os-fade-stop)),
+    rgb(0 0 0 / .22) calc(100% - var(--os-fade-stop) * 0.35),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    rgb(0 0 0 / .22) calc(var(--os-fade-stop) * 0.35),
+    #000 var(--os-fade-stop),
+    #000 calc(100% - var(--os-fade-stop)),
+    rgb(0 0 0 / .22) calc(100% - var(--os-fade-stop) * 0.35),
+    transparent 100%
+  );
+}
+
+/* Standard inner cards use their own border radius for the scrollbar fade zone. */
+:is(.week-grid, .day-scroll, .preset-list, .group-card-body, .quadrant-group-members, .review-records, .settle-body) {
+  --os-container-radius: var(--radius-lg, 12px);
 }
 
 /* A visible thumb must still follow the visibility of its scroll area. */

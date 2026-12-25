@@ -18,6 +18,7 @@ import { useTutorialStore } from '../state/tutorialStore'
 import { TUTORIAL_COMMITMENT_ID, TUTORIAL_CONFLICT_START_MIN } from '../lib/tutorialFixtures'
 import ConfirmDialog from '../components/ConfirmDialog'
 import GlassModal from '../components/glass/GlassModal'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 
 const statusLabels: Record<CommitmentStatus, string> = {
   pending: '待安排', scheduled: '已安排', grace: '待补录', expired: '已逾期',
@@ -287,9 +288,17 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
         <input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} />
         <span>全部</span>
       </label>
-      <button type="button" data-tutorial-id="commitment-bind-btn" className="modal-btn primary planner-bind" disabled={!data.events.length || recovery} onClick={() => setDialog({ kind: 'bind' })}>
+      <button
+        type="button"
+        data-tutorial-id="commitment-bind-btn"
+        className="modal-btn primary planner-bind rbtn"
+        title="绑定事项"
+        aria-label="绑定事项"
+        disabled={!data.events.length || recovery}
+        onClick={() => setDialog({ kind: 'bind' })}
+      >
         <Link2 size={15} aria-hidden="true" />
-        <span>绑定事项</span>
+        <ResponsiveLabel full="绑定事项" short="绑定" />
       </button>
     </div>
     <div className="planner-commitment-list">

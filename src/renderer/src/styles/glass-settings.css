@@ -11,7 +11,7 @@
   --pad: clamp(14px, 3vw, 26px);
   display: flex;
   flex-direction: column;
-  height: min(660px, calc(min(100svh, var(--app-height, 100dvh)) - var(--safe-top) - var(--safe-bottom) - 44px));
+  height: min(660px, calc(min(100svh, var(--app-height, 100dvh)) - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 2 * var(--modal-edge-y, 24px)));
   color: var(--text);
   background: var(--wash);
   font-size: 14px;

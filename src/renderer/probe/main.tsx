@@ -28,6 +28,7 @@ import TutorialOverlay from '../src/components/tutorial/TutorialOverlay'
 import { DEFAULT_MONEY_CONFIG } from '../../shared/money'
 import '../src/styles/theme.css'
 import '../src/styles/theme-light.css'
+import '../src/styles/responsive-buttons.css'
 
 startGlassScrollbars()
 const stopGlassTriggerCapture = installGlassTriggerCapture()
@@ -91,12 +92,45 @@ const PAGES: Record<Page, () => JSX.Element> = {
   mine: MinePage
 }
 
+const PAGE_ORDER: Page[] = ['goals', 'quadrant', 'weekly', 'review', 'mine']
+
 function Probe(): JSX.Element {
   const init = useAppStore((s) => s.init)
   const loaded = useAppStore((s) => s.loaded)
   const storePage = useAppStore((s) => s.page)
   const setPage = useAppStore((s) => s.setPage)
-  const currentPage = withTutorial ? storePage : pageName
+  const currentPage = withTutorial || withSidebar ? storePage : pageName
+  const prevIndexRef = React.useRef(PAGE_ORDER.indexOf(pageName))
+  const firstRef = React.useRef(true)
+  const currentIndex = PAGE_ORDER.indexOf(currentPage)
+  const dir = currentIndex >= prevIndexRef.current ? 'up' : 'down'
+  const [mountedPages, setMountedPages] = React.useState<Page[]>(() => [pageName])
+
+  React.useEffect(() => {
+    setMountedPages((prev) => (prev.includes(currentPage) ? prev : [...prev, currentPage]))
+  }, [currentPage])
+
+  React.useEffect(() => {
+    if (!loaded || !withSidebar) return
+    const pending = PAGE_ORDER.filter((p) => !mountedPages.includes(p))
+    if (pending.length === 0) return
+    let cancelled = false
+    let timerId: number | undefined
+    const tick = (): void => {
+      const next = pending.shift()
+      if (!next || cancelled) return
+      setMountedPages((prev) => (prev.includes(next) ? prev : [...prev, next]))
+      if (pending.length > 0 && !cancelled) timerId = window.setTimeout(tick, 100)
+    }
+    timerId = window.setTimeout(tick, 150)
+    return () => { cancelled = true; if (timerId !== undefined) window.clearTimeout(timerId) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded])
+
+  React.useEffect(() => {
+    prevIndexRef.current = currentIndex
+    firstRef.current = false
+  }, [currentIndex])
 
   React.useEffect(() => {
     void init()
@@ -172,9 +206,32 @@ function Probe(): JSX.Element {
       <DockGlass />
       {withSidebar && <Sidebar />}
       <main className="content">
-        <div className={`page-switch page-switch-${currentPage}`} key={currentPage}>
-          <Page />
-        </div>
+        {withSidebar ? (
+          PAGE_ORDER.map((p) => {
+            if (!mountedPages.includes(p)) return null
+            const isActive = currentPage === p
+            return (
+              <div
+                key={p}
+                className={`page-switch page-switch-${p}${p === 'mine' ? ' page-switch--mine' : ''}${
+                  isActive && !firstRef.current ? ` page-switch-${dir}` : ''
+                }`}
+                style={isActive ? undefined : { display: 'none' }}
+                aria-hidden={isActive ? undefined : true}
+              >
+                {p === 'goals' && <GoalsPage />}
+                {p === 'quadrant' && <QuadrantPage active={isActive} />}
+                {p === 'weekly' && <WeeklyPage />}
+                {p === 'review' && <ReviewPage />}
+                {p === 'mine' && <MinePage />}
+              </div>
+            )
+          })
+        ) : (
+          <div className={`page-switch page-switch-${currentPage}`} key={currentPage}>
+            <Page />
+          </div>
+        )}
       </main>
       {withTutorial && <TutorialOverlay />}
     </div>

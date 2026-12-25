@@ -338,7 +338,7 @@
  */
 .gs-content {
   box-sizing: border-box;
-  width: var(--gs-content-w, min(372px, calc(100vw - 96px)));
+  width: var(--gs-content-w, min(420px, calc(100vw - 2 * var(--modal-edge-x, 24px))));
   font: 400 14px/1.45 var(--font-sans, "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
   color: var(--text);
   text-shadow: none;
@@ -402,11 +402,14 @@
   --glass-opacity-scale: 1;
   --glass-frost-scale: 1;
   --glass-specular-scale: 1;
+  --modal-edge-x: clamp(18px, 4.8vw, 32px);
+  --modal-edge-y: clamp(20px, 3.5vh, 36px);
+  --gs-dialog-pad: 24px;
   --gs-tint: rgb(20 23 29 / clamp(0.05, calc(0.34 * var(--glass-opacity-scale, 1)), 0.92));
   --gs-tint-opaque: rgb(26 29 35 / clamp(0.10, calc(0.62 * var(--glass-opacity-scale, 1)), 0.96));
   --gs-tint-strong: rgb(31 34 40 / clamp(0.18, calc(0.90 * var(--glass-opacity-scale, 1)), 0.98));
   --gs-dock-floor: rgb(26 29 35 / clamp(0.08, calc(0.50 * var(--glass-opacity-scale, 1)), 0.92));
-  --gs-mask-blur: 20px;
+  --gs-mask-blur: 10px;
   --gs-shadow:
     inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.16 * var(--glass-specular-scale, 1)), 0.65)),
     inset 0 -1px 0 rgba(0, 0, 0, 0.28),
@@ -769,18 +772,38 @@
  * 各档的来历见 theme.css 末尾的 PWA 章节（standalone 下 iOS 会把安全区从 dvh 里减掉）。
  */
 .gs-dialog-body {
-  max-height: calc(min(100svh, var(--app-height, 100dvh)) - 96px);
+  padding: var(--gs-dialog-pad, 24px);
+  max-height: calc(
+    min(100svh, var(--app-height, 100dvh))
+    - var(--safe-top, 0px)
+    - var(--safe-bottom, 0px)
+    - 2 * var(--modal-edge-y, 24px)
+  );
+  border-radius: var(--gs-radius, 32px);
   overflow-y: auto;
   /* 内容比面板窄时不该出现横向滚动条（长英文/URL 靠换行处理） */
   overflow-x: hidden;
 }
 
+@media (max-width: 767px) {
+  :root {
+    --gs-dialog-pad: 18px;
+  }
+}
+
 /* The library caches the size of its decorative layers on mount and window resize.
-   Follow the actual face measured by GlassSurface, including capped menu heights. */
+   Follow the actual face measured by GlassSurface, including capped menu heights.
+   Also disable the library's inline `transition: all 0.2s` on static dialog/menu panels
+   so mount-time glassSize updates (270x69 -> actual size) never run phantom CSS transitions. */
 :is(.gs-layer--dialog, .gs-layer--menu)[data-glass-engine='chromium'] .gs-anim > :is(div.pointer-events-none, span) {
   width: var(--gs-panel-w) !important;
   height: var(--gs-panel-h) !important;
-  transition-property: transform, opacity !important;
+  transition: none !important;
+}
+
+:is(.gs-layer--dialog, .gs-layer--menu)[data-glass-engine='chromium'] .gs-panel,
+:is(.gs-layer--dialog, .gs-layer--menu)[data-glass-engine='chromium'] .gs-panel > .glass {
+  transition: none !important;
 }
 
 /*
@@ -792,9 +815,14 @@
  * 新版 Edge 会重建，所以网页探针抓不到。材质板在 box 量到后才挂滤镜，
  * 这里让 svg 从那一刻起就是可见面的尺寸；后续尺寸变化由 GlassSurface 触发重建。
  */
-.gs-layer[data-glass-engine='chromium'] .gs-panel > svg {
+.gs-layer[data-glass-engine='chromium'] .gs-panel > svg,
+.gs-layer[data-glass-engine='chromium'] > .gs-filter-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: var(--gs-panel-w) !important;
   height: var(--gs-panel-h) !important;
+  pointer-events: none;
 }
 
 /*

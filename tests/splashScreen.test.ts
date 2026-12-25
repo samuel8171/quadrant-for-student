@@ -59,8 +59,8 @@ describe('SplashScreen Lottie implementation constraints', () => {
     expect(classicJson.op).toBe(144)
   })
 
-  it('uses lottie-web lightweight SVG player and imports animations for both icon styles', () => {
-    expect(splashSrc).toContain("from 'lottie-web/build/player/lottie_light'")
+  it('uses lottie-web lightweight Canvas hero player and imports animations for both icon styles', () => {
+    expect(splashSrc).toContain("from 'lottie-web/build/player/lottie_light_canvas'")
     expect(splashSrc).toContain("from '../assets/lottie/quadrant_ripple_splash.json'")
     expect(splashSrc).toContain("from '../assets/lottie/quadrant_splash.json'")
     expect(splashSrc).toContain("from 'motion/react'")
@@ -85,9 +85,11 @@ describe('SplashScreen Lottie implementation constraints', () => {
     expect(splashSrc).toContain('window.clearTimeout(safetyTimer)')
     expect(splashSrc).toContain('prefers-reduced-motion: reduce')
     expect(splashSrc).toContain('data-splash-engine="lottie"')
+    expect(splashSrc).toContain('data-splash-renderer="canvas-hero"')
     expect(splashSrc).toContain('data-screen-profile={layout.profile}')
     expect(splashSrc).toContain("height: contained ? '100%' : '100dvh'")
-    expect(splashSrc).toContain("rootGroup.removeAttribute('clip-path')")
+    expect(splashSrc).toContain('prepareHeroLottieData')
+    expect(splashSrc).toContain('onReadyToMountApp')
   })
 
   it('renders a debug replay wrapper with modern/classic switch, screen presets, and speed controls', () => {

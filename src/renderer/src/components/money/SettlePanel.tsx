@@ -1116,46 +1116,48 @@ export default function SettlePanel({ onClose, onOpenDay }: Props): JSX.Element 
       onReopen={reopen}
       onMaskClick={close}
       className="settle-panel"
-      contentWidth="min(600px, calc(100vw - 24px))"
+      contentWidth="min(600px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
       padding="0px"
     >
-      <header className="settle-head" data-tutorial-id="settle-panel-body">
-        <div className="settle-head-main">
-          <div className="settle-head-text">
-            <div className="settle-title-row">
-              <h2 className="settle-title">日结</h2>
-              {effectiveTotal > 1 && (
-                <span className="settle-step-badge">
-                  第 {currentStep} / {effectiveTotal} 天
-                </span>
-              )}
+      <div className="settle-frame">
+        <header className="settle-head" data-tutorial-id="settle-panel-body">
+          <div className="settle-head-main">
+            <div className="settle-head-text">
+              <div className="settle-title-row">
+                <h2 className="settle-title">日结</h2>
+                {effectiveTotal > 1 && (
+                  <span className="settle-step-badge">
+                    第 {currentStep} / {effectiveTotal} 天
+                  </span>
+                )}
+              </div>
+              <p className="settle-sub">{formatSemanticDate(date, today)}</p>
             </div>
-            <p className="settle-sub">{formatSemanticDate(date, today)}</p>
+            <button type="button" className="settle-close" onClick={close} aria-label="关闭日结">
+              ×
+            </button>
           </div>
-          <button type="button" className="settle-close" onClick={close} aria-label="关闭日结">
-            ×
-          </button>
-        </div>
-        {effectiveTotal > 1 && (
-          <div className="settle-progress" aria-hidden="true">
-            <div className="settle-progress-fill" style={{ width: `${progressPct}%` }} />
-          </div>
-        )}
-      </header>
-      <DayForm
-        key={date}
-        date={date}
-        day={day}
-        events={events}
-        commitments={selectCommitmentsForSettlement({ commitments, weekEvents }, date)}
-        config={money.config}
-        dayLimit={dayLimit}
-        openNights={openNights}
-        carriedLatePhone={carriedLatePhone}
-        total={pending.length}
-        onCommitted={handleCommitted}
-        onOpenDay={onOpenDay}
-      />
+          {effectiveTotal > 1 && (
+            <div className="settle-progress" aria-hidden="true">
+              <div className="settle-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+          )}
+        </header>
+        <DayForm
+          key={date}
+          date={date}
+          day={day}
+          events={events}
+          commitments={selectCommitmentsForSettlement({ commitments, weekEvents }, date)}
+          config={money.config}
+          dayLimit={dayLimit}
+          openNights={openNights}
+          carriedLatePhone={carriedLatePhone}
+          total={pending.length}
+          onCommitted={handleCommitted}
+          onOpenDay={onOpenDay}
+        />
+      </div>
     </GlassModal>
   )
 }

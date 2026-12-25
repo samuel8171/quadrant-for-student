@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import type { WeekEvent } from '../../../../shared/types'
 import { withAlpha } from '../../lib/color'
 import { QUADRANT_META } from '../../lib/quadrantMath'
-import { minutesToLabel } from '../../lib/weekRules'
+import { blockColumnStyle, minutesToLabel } from '../../lib/weekRules'
 import MoneyIcon from '../money/MoneyIcon'
 
 interface Props {
@@ -11,6 +11,8 @@ interface Props {
   height: number
   interactive: boolean
   overview?: boolean
+  col?: number
+  cols?: number
   /**
    * 该事件的**预估**时币花费（spec R2 §7 第 2 项）。
    *
@@ -57,6 +59,8 @@ export default function EventBlock({
   height,
   interactive,
   overview,
+  col = 0,
+  cols = 1,
   costTC,
   dragOffset,
   armed,
@@ -67,19 +71,21 @@ export default function EventBlock({
   const timeRange = `${minutesToLabel(event.startMin)}-${minutesToLabel(event.endMin)}`
   const remark = event.remark.trim()
 
-  // 概览态按块高分层：放宽单行硬截断，高块展示双行标题与时段。
-  const showTitle = overview ? height >= 11 : true
-  const overviewMultiline = Boolean(overview && height >= 30)
-  const showOverviewTime = Boolean(overview && height >= 48)
+  // 概览态按实际像素分层：始终显示标题（绝不留空白色条），仅在高度充裕时启双行与时段。
+  const overviewTight = Boolean(overview && height < 22)
+  const overviewMultiline = Boolean(overview && height >= 38)
+  const showOverviewTime = Boolean(overview && height >= 56)
 
-  // 日视图按块高分四档：极矮(<22) / 紧凑单行(22..39) / 标准双行(40..77) / 充裕多行(>=78)
-  const compact = !overview && height < 22
-  const inlineMeta = !overview && height >= 22 && height < 40
-  const spacious = !overview && height >= 78
-  const showMeta = !overview && height >= 40
-  const showRemark = !overview && height >= 92 && remark.length > 0
+  // 日视图按块高分四档：极矮(<24) / 紧凑单行(24..45) / 标准双行(46..81) / 充裕多行(>=82)
+  const compact = !overview && height < 24
+  const inlineMeta = !overview && height >= 24 && height < 46
+  const spacious = !overview && height >= 82
+  const showMeta = !overview && height >= 46
+  const showRemark = !overview && height >= 102 && remark.length > 0
   // 装不下就不画：矮块里画出来只会被 overflow: hidden 裁成残条（见 COST_MIN_BLOCK_H）。
   const showCost = costTC !== null && costTC !== undefined && height >= COST_MIN_BLOCK_H
+  const showInlineTime = inlineMeta && cols < 3
+  const columnPos = blockColumnStyle(col, cols, 2, overview ? 2 : 12, 2)
 
   return (
     <div
@@ -87,12 +93,15 @@ export default function EventBlock({
       data-item-color={event.color}
       className={`day-event${compact ? ' compact' : ''}${inlineMeta ? ' inline-meta' : ''}${
         spacious ? ' spacious' : ''
-      }${overviewMultiline ? ' overview-multiline' : ''}${dragOffset !== undefined ? ' dragging' : ''}${
+      }${overviewTight ? ' overview-tight' : ''}${overviewMultiline ? ' overview-multiline' : ''}${
+        cols > 1 ? ' is-split-col' : ''
+      }${dragOffset !== undefined ? ' dragging' : ''}${
         armed ? ' armed' : ''
       }${interactive ? '' : ' read-only'}${overview ? ' overview' : ''}`}
       style={{
         top,
         height,
+        ...columnPos,
         transform: dragOffset === undefined ? undefined : `translateY(${dragOffset}px)`,
         backgroundColor: withAlpha(event.color, overview ? 0.3 : 0.18),
         borderColor: withAlpha(event.color, 0.55),
@@ -110,10 +119,8 @@ export default function EventBlock({
       }
     >
       <div className="day-event-head">
-        {showTitle && (
-          <div className="day-event-title">{event.title}</div>
-        )}
-        {inlineMeta && (
+        <div className="day-event-title">{event.title}</div>
+        {showInlineTime && (
           <span className="day-event-inline-time">{timeRange}</span>
         )}
         {showCost && (

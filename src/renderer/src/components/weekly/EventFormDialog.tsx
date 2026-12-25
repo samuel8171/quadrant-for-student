@@ -315,7 +315,7 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
         closing={closing} onExitComplete={finishClose} onReopen={reopen}
         onMaskClick={close}
         className="weekly-dialog"
-        contentWidth="min(412px, calc(100vw - 96px))"
+        contentWidth="min(460px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
       >
         <h3>{titleText}</h3>
         {form.kind === 'event-create' && (

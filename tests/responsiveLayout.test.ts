@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { MOBILE_BREAKPOINT, MOBILE_NAV_MIN_HEIGHT, TOUCH_TARGET_MIN } from '../src/renderer/src/lib/responsiveLayout'
+import {
+  MOBILE_BREAKPOINT,
+  MOBILE_NAV_MIN_HEIGHT,
+  TOOLBAR_TIER_PRESETS,
+  TOUCH_TARGET_MIN,
+  resolveButtonTier
+} from '../src/renderer/src/lib/responsiveLayout'
 
 const themeCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme.css'), 'utf8')
 const mobileCss = themeCss.slice(themeCss.indexOf('@media (max-width: 767px)'))
@@ -106,9 +112,19 @@ describe('responsive layout metrics', () => {
 
   it('exposes quadrant creation, full overview, and list view as explicit controls', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/renderer/src/pages/QuadrantPage.tsx'), 'utf8')
-    expect(source).toMatch(/<button[^>]*onClick=\{openCreate\}[^>]*>[^<]*添加/)
-    expect(source).toMatch(/<button[^>]*onClick=\{fitAll\}[^>]*>全览/)
+    expect(source).toMatch(/onClick=\{openCreate\}[\s\S]{0,160}ResponsiveLabel full="添加"/)
+    expect(source).toMatch(/onClick=\{fitAll\}[\s\S]{0,160}ResponsiveLabel full="全览"/)
     expect(source).toMatch(/aria-pressed=\{viewMode === 'list'\}/)
+  })
+
+  it('resolves three-tier single-row button display modes with optional short label', () => {
+    const preset = TOOLBAR_TIER_PRESETS.quadrant
+    expect(resolveButtonTier(preset.shortMaxPx + 40, preset, true)).toBe('full')
+    expect(resolveButtonTier(preset.shortMaxPx, preset, true)).toBe('short')
+    expect(resolveButtonTier(preset.shortMaxPx, preset, false)).toBe('full')
+    expect(resolveButtonTier(preset.iconMaxPx, preset, true)).toBe('icon')
+    expect(resolveButtonTier(preset.iconMaxPx, preset, false)).toBe('icon')
+    expect(resolveButtonTier(Number.NaN, preset, true)).toBe('full')
   })
 
   it('routes quadrant and day-view gestures through the shared kernel', () => {

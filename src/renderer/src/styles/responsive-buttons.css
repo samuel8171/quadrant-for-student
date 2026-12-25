@@ -1,0 +1,378 @@
+/* ==========================================================================
+ * 3-Tier Adaptive Single-Row Button System (Full -> Optional Short -> Icon-Only)
+ *
+ * Uses CSS Container Queries (`container-type: inline-size`) on each toolbar host
+ * so buttons respond to their ACTUAL available row width (desktop window resize,
+ * sidebar present/absent, tablet split-screen, mobile portrait) instead of relying
+ * solely on coarse viewport breakpoints.
+ *
+ * Glass safety note: None of these toolbar containers are ancestors of `.gs-plate`
+ * (GlassModal / AnimatedGlassMenu / DockGlass portal to `body` or `.app`).
+ * ========================================================================== */
+
+.rbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.rbtn > svg {
+  flex: none;
+}
+
+.rbtn-labels {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.rbtn-label-short {
+  display: none;
+}
+
+/* ---------- Container hosts ---------- */
+
+.quadrant-header {
+  container-name: bar-quadrant;
+  container-type: inline-size;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.quadrant-header .quadrant-toolbar {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.quadrant-header .quadrant-toolbar-actions {
+  flex-wrap: nowrap;
+}
+
+.planner-header {
+  container-name: bar-planner;
+  container-type: inline-size;
+  flex-wrap: nowrap;
+}
+
+.day-topbar {
+  container-name: bar-day;
+  container-type: inline-size;
+}
+
+.review-header {
+  container-name: bar-review;
+  container-type: inline-size;
+  flex-wrap: nowrap;
+}
+
+.review-header .review-header-actions {
+  flex-wrap: nowrap;
+}
+
+.subtask-topbar {
+  container-name: bar-subtask;
+  container-type: inline-size;
+  flex-wrap: nowrap;
+}
+
+.timetable-head {
+  container-name: bar-timetable;
+  container-type: inline-size;
+  flex-wrap: nowrap;
+}
+
+.timetable-actions .timetable-icon-btn.rbtn {
+  width: auto;
+  min-width: 36px;
+  padding-inline: 11px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.goal-column-title {
+  container-name: bar-goal-col;
+  container-type: inline-size;
+}
+
+.planner-controls {
+  container-name: bar-commitments;
+  container-type: inline-size;
+}
+
+/* ---------- 1. Quadrant Header (full > 720px | short <= 720px | icon <= 540px) ---------- */
+
+@container bar-quadrant (max-width: 720px) {
+  .quadrant-toolbar-actions > .rbtn {
+    padding-inline: 10px;
+    gap: 5px;
+    font-size: 13px;
+  }
+
+  .quadrant-toolbar-actions .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .quadrant-toolbar-actions .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-quadrant (max-width: 540px) {
+  .quadrant-toolbar {
+    gap: 6px;
+  }
+
+  .quadrant-toolbar-actions {
+    gap: 6px;
+  }
+
+  .quadrant-toolbar-actions > .rbtn {
+    padding: 0;
+    width: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    gap: 0;
+  }
+
+  .quadrant-toolbar-actions .rbtn-labels {
+    display: none;
+  }
+}
+
+@container bar-quadrant (max-width: 370px) {
+  .quadrant-toolbar-actions > .rbtn {
+    width: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .quadrant-toolbar .quadrant-view-toggle button {
+    padding-inline: 7px;
+  }
+}
+
+/* ---------- 2. Weekly Planner Header (full > 500px | short <= 500px | compact <= 340px) ---------- */
+
+@container bar-planner (max-width: 500px) {
+  .planner-nav button {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  .planner-header .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .planner-header .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+
+  .planner-header .planner-streak-prefix {
+    display: none;
+  }
+}
+
+@container bar-planner (max-width: 340px) {
+  .planner-nav button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+
+  .planner-header .week-nav .icon-btn {
+    width: 30px;
+    min-width: 30px;
+  }
+}
+
+/* ---------- 3. DayView Topbar (full > 520px | icon <= 520px so date never truncates) ---------- */
+
+@container bar-day (max-width: 620px) {
+  .day-topbar {
+    gap: 6px;
+  }
+
+  .day-topbar .rbtn {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+
+  .day-topbar .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .day-topbar .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-day (max-width: 520px) {
+  .day-topbar .rbtn {
+    padding: 0;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    gap: 0;
+  }
+
+  .day-topbar .day-nav-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 38px;
+    min-height: 38px;
+  }
+
+  .day-topbar .rbtn-labels {
+    display: none;
+  }
+
+  .day-topbar .day-done-btn {
+    margin-left: 4px;
+  }
+}
+
+/* ---------- 4. Review Header (full > 580px | short <= 580px | icon <= 390px) ---------- */
+
+@container bar-review (max-width: 580px) {
+  .review-header-actions {
+    gap: 6px;
+  }
+
+  .review-header .rbtn {
+    padding: 6px 10px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+
+  .review-header .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .review-header .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-review (max-width: 390px) {
+  .review-header .rbtn {
+    padding: 0;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    gap: 0;
+  }
+
+  .review-header .rbtn-labels {
+    display: none;
+  }
+}
+
+/* ---------- 5. Goals Subtask Topbar & Column History (full > 560px | short <= 560px | icon <= 410px) ---------- */
+
+@container bar-subtask (max-width: 560px) {
+  .subtask-topbar {
+    gap: 10px;
+  }
+
+  .subtask-topbar .rbtn {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .subtask-topbar .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .subtask-topbar .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-subtask (max-width: 410px) {
+  .subtask-topbar .rbtn {
+    padding: 0;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    gap: 0;
+  }
+
+  .subtask-topbar .rbtn-labels {
+    display: none;
+  }
+}
+
+@container bar-goal-col (max-width: 240px) {
+  .goal-history-btn .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .goal-history-btn .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+/* ---------- 6. Timetable Head Actions (full > 700px | short <= 700px | icon <= 490px) ---------- */
+
+@container bar-timetable (max-width: 700px) {
+  .timetable-actions .timetable-icon-btn.rbtn {
+    padding-inline: 9px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+
+  .timetable-actions .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .timetable-actions .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-timetable (max-width: 490px) {
+  .timetable-actions .timetable-icon-btn.rbtn:not(.is-busy) {
+    width: 36px;
+    min-width: 36px;
+    padding-inline: 0;
+    gap: 0;
+  }
+
+  .timetable-actions .rbtn-labels {
+    display: none;
+  }
+}
+
+/* ---------- 7. Commitments Controls (full > 520px | short <= 520px | icon <= 380px) ---------- */
+
+@container bar-commitments (min-width: 521px) {
+  .planner-controls {
+    flex-wrap: nowrap;
+  }
+}
+
+@container bar-commitments (max-width: 520px) {
+  .planner-controls .rbtn-labels[data-has-short='true'] .rbtn-label-full {
+    display: none;
+  }
+
+  .planner-controls .rbtn-labels[data-has-short='true'] .rbtn-label-short {
+    display: inline;
+  }
+}
+
+@container bar-commitments (max-width: 360px) {
+  .planner-controls .planner-bind.rbtn {
+    padding-inline: 9px;
+    gap: 0;
+  }
+
+  .planner-controls .planner-bind .rbtn-labels {
+    display: none;
+  }
+}

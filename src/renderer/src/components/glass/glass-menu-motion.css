@@ -1,3 +1,7 @@
+.gs-layer--motion-menu :is(.gs-plate, .gs-tint, .gs-anim) {
+  will-change: transform, opacity;
+}
+
 .gs-layer--motion-menu .gs-anim {
   /* One local box and one pivot for Motion, the panel and the library's rim. */
   position: absolute;
@@ -57,6 +61,18 @@
   gap: 8px;
   width: 100%;
   min-width: 0;
+  opacity: 0;
+  transition: opacity 60ms ease-out;
+  transition-delay: var(--menu-stagger, 0ms);
+}
+
+.animated-menu-items[data-menu-ready] .animated-menu-label,
+.animated-menu-items[data-menu-reduced] .animated-menu-label {
+  opacity: 1;
+}
+
+.animated-menu-items[data-menu-reduced] .animated-menu-label {
+  transition: none;
 }
 
 .animated-menu-chevron { margin-inline-start: auto; }

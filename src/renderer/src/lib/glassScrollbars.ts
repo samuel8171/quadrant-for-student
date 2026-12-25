@@ -5,7 +5,8 @@ const scrollAreas = [
   '.page', '.subtask-area', '.group-card-body',
   '.quadrant-list-view', '.quadrant-group-members',
   '.week-grid', '.day-scroll', '.preset-list', '.planner-page',
-  '.review-page', '.review-records', '.gs-dialog-body', '.settings-scroll', '.animated-menu-items'
+  '.review-page', '.review-records', '.gs-dialog-body', '.settle-body',
+  '.settings-scroll', '.animated-menu-items'
 ].join(', ')
 
 const options: PartialOptions = {
@@ -18,6 +19,8 @@ const options: PartialOptions = {
 
 export function startGlassScrollbars(): void {
   const instances = new Map<HTMLElement, OverlayScrollbars>()
+  const pending = new Set<HTMLElement>()
+  let scheduledFrame = 0
 
   function attach(element: HTMLElement): void {
     if (instances.has(element) || !element.isConnected || element.closest('.quadrant-view-snapshot')) return
@@ -34,24 +37,49 @@ export function startGlassScrollbars(): void {
     root.querySelectorAll<HTMLElement>(scrollAreas).forEach(attach)
   }
 
-  // Dialogs render into body portals and page switches replace their scroll areas.
-  const observer = new MutationObserver((mutations) => {
-    for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
-        if (node instanceof HTMLElement && !node.classList.contains('os-scrollbar')) scan(node)
-      }
-    }
+  function flush(): void {
+    scheduledFrame = 0
     for (const [element, instance] of instances) {
       if (element.isConnected) continue
       instance.destroy()
       instances.delete(element)
     }
+    if (!pending.size) return
+    const roots = Array.from(pending)
+    pending.clear()
+    for (const root of roots) {
+      if (root.isConnected) scan(root)
+    }
+  }
+
+  function scheduleFlush(): void {
+    if (scheduledFrame) return
+    // Batch DOM mutations onto the next animation frame so mounting dialogs never
+    // triggers a synchronous getComputedStyle + OverlayScrollbars layout stall on frame 1.
+    scheduledFrame = requestAnimationFrame(flush)
+  }
+
+  // Dialogs render into body portals and page switches replace their scroll areas.
+  const observer = new MutationObserver((mutations) => {
+    let dirty = false
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node instanceof HTMLElement && !node.classList.contains('os-scrollbar')) {
+          pending.add(node)
+          dirty = true
+        }
+      }
+      if (mutation.removedNodes.length > 0) dirty = true
+    }
+    if (dirty) scheduleFlush()
   })
 
   scan(document.body)
   observer.observe(document.body, { childList: true, subtree: true })
   import.meta.hot?.dispose(() => {
+    if (scheduledFrame) cancelAnimationFrame(scheduledFrame)
     observer.disconnect()
+    pending.clear()
     for (const instance of instances.values()) instance.destroy()
     instances.clear()
   })

@@ -18,6 +18,8 @@ export const MIN_DURATION_MIN = 5
 export const MAX_DURATION_MIN = 10 * 60
 export const DAY_HOUR_PX = 56
 export const DAY_PAD_PX = 10
+export const OVERVIEW_MIN_BLOCK_H = 16
+export const DAY_MIN_BLOCK_H = 18
 
 export const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
 
@@ -399,4 +401,111 @@ function scanDirection(
 
 function overlaps(s1: number, e1: number, s2: number, e2: number): boolean {
   return s1 < e2 && s2 < e1
+}
+
+export interface DayBlockSpan {
+  id: string
+  startMin: number
+  endMin: number
+  priority?: number
+}
+
+export interface DayBlockLayout {
+  col: number
+  cols: number
+}
+
+/**
+ * Computes side-by-side non-overlapping columns for events & courses within a single day.
+ *
+ * `minVisualMinutes` accounts for the visual pixel floor of short events (e.g. 15m events rendered
+ * at >= 16px) so adjacent short blocks never overlap vertically and occlude each other's text.
+ */
+export function layoutDayBlocks(
+  items: readonly DayBlockSpan[],
+  minVisualMinutes = 0
+): Map<string, DayBlockLayout> {
+  const result = new Map<string, DayBlockLayout>()
+  if (items.length === 0) return result
+
+  const normalized = items.map((item, idx) => ({
+    id: item.id,
+    start: item.startMin,
+    end: Math.max(item.endMin, item.startMin + Math.max(0, minVisualMinutes)),
+    priority: item.priority ?? 0,
+    idx
+  }))
+
+  normalized.sort(
+    (a, b) =>
+      a.start - b.start ||
+      a.priority - b.priority ||
+      (b.end - b.start) - (a.end - a.start) ||
+      a.idx - b.idx
+  )
+
+  type NormItem = (typeof normalized)[number]
+  const flushCluster = (cluster: NormItem[]): void => {
+    if (cluster.length === 1) {
+      result.set(cluster[0].id, { col: 0, cols: 1 })
+      return
+    }
+    const colEnds: number[] = []
+    const placed: { id: string; col: number }[] = []
+    for (const item of cluster) {
+      let col = colEnds.findIndex((end) => end <= item.start)
+      if (col === -1) {
+        col = colEnds.length
+        colEnds.push(item.end)
+      } else {
+        colEnds[col] = item.end
+      }
+      placed.push({ id: item.id, col })
+    }
+    const cols = colEnds.length
+    for (const p of placed) {
+      result.set(p.id, { col: p.col, cols })
+    }
+  }
+
+  let cluster: NormItem[] = [normalized[0]]
+  let clusterMaxEnd = normalized[0].end
+  for (let i = 1; i < normalized.length; i++) {
+    const cur = normalized[i]
+    if (cur.start < clusterMaxEnd) {
+      cluster.push(cur)
+      if (cur.end > clusterMaxEnd) clusterMaxEnd = cur.end
+    } else {
+      flushCluster(cluster)
+      cluster = [cur]
+      clusterMaxEnd = cur.end
+    }
+  }
+  flushCluster(cluster)
+  return result
+}
+
+/**
+ * Generates horizontal positioning for multi-column overlapping blocks while preserving
+ * exact left/right edge clearance (including DayView's right scrollbar gutter).
+ */
+export function blockColumnStyle(
+  col: number,
+  cols: number,
+  insetLeftPx: number,
+  insetRightPx: number,
+  gapPx = 2
+): { left: string; width: string; right: string } | undefined {
+  if (cols <= 1) return undefined
+  const totalInset = insetLeftPx + insetRightPx + gapPx * (cols - 1)
+  const colW = `(100% - ${totalInset}px) / ${cols}`
+  const left =
+    col === 0
+      ? `${insetLeftPx}px`
+      : `calc(${insetLeftPx}px + (${colW} + ${gapPx}px) * ${col})`
+  return {
+    left,
+    width: `calc(${colW})`,
+    right: 'auto'
+  }
 }

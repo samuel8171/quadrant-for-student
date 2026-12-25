@@ -6,7 +6,9 @@ import TimetablePage from './TimetablePage'
 import CommitmentsPage from './CommitmentsPage'
 import SettleCard from '../components/money/SettleCard'
 import SettlePanel from '../components/money/SettlePanel'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 import { GLASS_MODAL_SPRING } from '../lib/motion'
+import { useMotionSettingsStore } from '../lib/motionSettings'
 import { addDays, dateKey, mondayOf, parseDateKey } from '../lib/weekRules'
 import { pendingDays } from '../../../shared/money'
 import { useAppStore } from '../state/appStore'
@@ -17,7 +19,11 @@ type WeeklyView = { kind: 'week'; monday: Date } | { kind: 'day'; date: string }
 type DayMorphOrigin = { top: number; right: number; bottom: number; left: number; radius: string }
 type DayMorphPhase = 'idle' | 'opening' | 'closing'
 const FULL_CLIP = 'inset(0px 0px 0px 0px round 0px)'
-const plannerSections = [['week', '周计划'], ['courses', '课表'], ['commitments', '待排事项']] as const
+const plannerSections = [
+  ['week', '周计划', undefined],
+  ['courses', '课表', undefined],
+  ['commitments', '待排事项', '待排']
+] as const
 type PlannerSection = typeof plannerSections[number][0]
 type PlannerSelection = { section: PlannerSection; entry?: 'from-left' | 'from-right' }
 
@@ -136,7 +142,9 @@ export default function WeeklyPage(): JSX.Element {
     setBackAnim(false)
     setClosing(false)
     setDaySlide(null)
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      useMotionSettingsStore.getState().mode === 'reduced'
     const origin = reduced ? null : measureOrigin(originEl)
     setDayOrigin(origin)
     if (origin) {
@@ -164,7 +172,10 @@ export default function WeeklyPage(): JSX.Element {
   const closeDay = (): void => {
     clearMorphTimer()
     setBackfill(null)
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      useMotionSettingsStore.getState().mode === 'reduced'
+    ) {
       finishClose()
       return
     }
@@ -263,7 +274,7 @@ export default function WeeklyPage(): JSX.Element {
           }}
           transition={
             morphPhase === 'opening'
-              ? GLASS_MODAL_SPRING
+              ? { ...GLASS_MODAL_SPRING, restDelta: 0.8, restSpeed: 12 }
               : { ...GLASS_MODAL_SPRING, delay: 0.035, restDelta: 0.8, restSpeed: 12 }
           }
           onAnimationComplete={() => {
@@ -278,8 +289,8 @@ export default function WeeklyPage(): JSX.Element {
       )}
       {!backfill && (view.kind === 'week' || section !== 'week') && <header className="planner-header">
         <nav className="planner-nav" aria-label="计划表页面">
-          {plannerSections.map(([key, label]) => <button key={key} type="button" aria-pressed={section === key}
-            onClick={() => selectSection(key)}>{label}</button>)}
+          {plannerSections.map(([key, label, shortLabel]) => <button key={key} type="button" className="rbtn" aria-pressed={section === key}
+            title={label} aria-label={label} onClick={() => selectSection(key)}><ResponsiveLabel full={label} short={shortLabel} /></button>)}
         </nav>
         {section === 'week' && view.kind === 'week' && <WeekOverviewControls monday={view.monday} onShift={shiftWeek} />}
       </header>}

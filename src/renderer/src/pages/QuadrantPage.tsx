@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { CalendarCheck2, ChevronDown, Folder, Info } from 'lucide-react'
+import { CalendarCheck2, ChevronDown, Folder, Info, Maximize2, Plus, Undo2 } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
@@ -13,6 +13,7 @@ import EventCard from '../components/EventCard'
 import EventDetailDialog from '../components/EventDetailDialog'
 import QuadrantGroupDialog, { QuadrantChoices, QuadrantDialog } from '../components/QuadrantGroupDialog'
 import QuadrantList from '../components/QuadrantList'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 import ImageViewer from '../components/ImageViewer'
 import { fullscreenOrigin, type FullscreenOrigin } from '../components/glass/FullscreenMorph'
 import QuadrantCostBubble from '../components/money/QuadrantCostBubble'
@@ -222,7 +223,7 @@ function readCamera(): Camera {
   return { x: 0, y: 0, zoom: 1 }
 }
 
-export default function QuadrantPage(): JSX.Element {
+export default function QuadrantPage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
   const lightStyle = useThemeStore((s) => s.lightStyle)
   const events = useAppStore((s) => s.data.events)
@@ -372,6 +373,7 @@ export default function QuadrantPage(): JSX.Element {
     if (!el) return
     const update = (): void => {
       const nextSize = { width: el.clientWidth, height: el.clientHeight }
+      if (nextSize.width <= 0 || nextSize.height <= 0) return
       const oldSize = sizeRef.current
       const firstLayout = !localCameraRef.current
       if (firstLayout) localCameraRef.current = readCamera()
@@ -540,8 +542,14 @@ export default function QuadrantPage(): JSX.Element {
     })
   }, [])
 
+  // 页面被隐藏缓存时收起右键菜单，避免跨页残留。
+  useEffect(() => {
+    if (!active) setMenu(null)
+  }, [active])
+
   // Ctrl+C / Ctrl+X / Ctrl+V 键盘复制粘贴。
   useEffect(() => {
+    if (!active) return
     const onKey = (e: KeyboardEvent): void => {
       const target = e.target as HTMLElement | null
       if (
@@ -577,7 +585,7 @@ export default function QuadrantPage(): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedId, menu?.eventId, copyEvent, cutEvent, pasteEvent])
+  }, [active, selectedId, menu?.eventId, copyEvent, cutEvent, pasteEvent])
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -1602,21 +1610,54 @@ export default function QuadrantPage(): JSX.Element {
           </div>
           <div className="quadrant-toolbar-actions" data-view={viewMode}>
             {hasPreviousView && (
-              <button type="button" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
-                onClick={returnToPreviousView}>返回刚才位置</button>
+              <button
+                type="button"
+                className="quadrant-canvas-tool rbtn"
+                disabled={viewMode === 'list'}
+                title="返回刚才位置"
+                aria-label="返回刚才位置"
+                onClick={returnToPreviousView}
+              >
+                <Undo2 size={15} aria-hidden="true" />
+                <ResponsiveLabel full="返回刚才位置" short="返回" />
+              </button>
             )}
-            <button type="button" data-tutorial-id="quadrant-overview-btn" className="quadrant-canvas-tool" disabled={viewMode === 'list'}
-              aria-pressed={isOverview} onClick={fitAll}>全览</button>
+            <button
+              type="button"
+              data-tutorial-id="quadrant-overview-btn"
+              className="quadrant-canvas-tool rbtn"
+              disabled={viewMode === 'list'}
+              aria-pressed={isOverview}
+              title="全览"
+              aria-label="全览"
+              onClick={fitAll}
+            >
+              <Maximize2 size={14} aria-hidden="true" />
+              <ResponsiveLabel full="全览" />
+            </button>
             <button
               type="button"
               data-tutorial-id="quadrant-commitments-btn"
-              className="quadrant-commitments-btn"
+              className="quadrant-commitments-btn rbtn"
+              title="进入待排事项"
+              aria-label="进入待排事项"
               onClick={() => openPlannerTarget({ kind: 'commitments', date: today, scope: 'week' })}
             >
-              <CalendarCheck2 size={14} aria-hidden="true" />
-              <span>进入待排事项</span>
+              <CalendarCheck2 size={15} aria-hidden="true" />
+              <ResponsiveLabel full="进入待排事项" short="待排" />
             </button>
-            <button ref={addButtonRef} type="button" data-tutorial-id="quadrant-add-btn" className="quadrant-tool-primary" onClick={openCreate}>＋ 添加</button>
+            <button
+              ref={addButtonRef}
+              type="button"
+              data-tutorial-id="quadrant-add-btn"
+              className="quadrant-tool-primary rbtn"
+              title="添加事项"
+              aria-label="添加"
+              onClick={openCreate}
+            >
+              <Plus size={15} aria-hidden="true" />
+              <ResponsiveLabel full="添加" />
+            </button>
           </div>
         </div>
       </header>

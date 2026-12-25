@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAppStore } from '../../state/appStore'
 import {
+  OVERVIEW_MIN_BLOCK_H,
   dateKey,
   eventsOnDate,
   eventHeightPx,
   eventTopPx,
   formatDateRange,
+  layoutDayBlocks,
   minutesToLabel,
   streakNumber,
   weekDays,
@@ -50,14 +52,18 @@ export default function WeekOverview({
   useEffect(() => {
     const el = boardRef.current
     if (!el) return
-    const update = (): void => setBoardH(el.clientHeight)
+    const update = (): void => {
+      if (el.clientHeight > 0) setBoardH(el.clientHeight)
+    }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
-  const hourPx = Math.min(64, Math.max(32, (boardH - HEADER_H) / 17))
+  const hourPx = Math.min(64, Math.max(38, (boardH - HEADER_H) / 17))
+  const gridHeight = 17 * hourPx
+  const minVisualMinutes = (OVERVIEW_MIN_BLOCK_H / hourPx) * 60
   const days = weekDays(monday)
   const courses = courseOccurrences(timetable, dateKey(days[0]), dateKey(days[6]))
   const pendingCount = new Set(days.flatMap((day) => selectAvailableCommitments({ commitments, weekEvents }, dateKey(day)).map((item) => item.id))).size
@@ -72,10 +78,14 @@ export default function WeekOverview({
     const todayKey = dateKey(new Date())
     const todayIndex = days.findIndex((day) => dateKey(day) === todayKey)
     if (todayIndex < 0) return
-    const viewportWidth = grid.clientWidth
-    const target = 52 + todayIndex * MOBILE_WEEK_DAY_MIN_WIDTH -
-      Math.max(0, (viewportWidth - MOBILE_WEEK_DAY_MIN_WIDTH) / 2)
-    grid.scrollLeft = Math.max(0, Math.min(target, grid.scrollWidth - viewportWidth))
+    const scroller = grid.querySelector<HTMLElement>('[data-overlayscrollbars-viewport]') ?? grid
+    const viewportWidth = scroller.clientWidth
+    const visibleCols = Math.max(1, Math.floor((viewportWidth - 52) / MOBILE_WEEK_DAY_MIN_WIDTH))
+    // Snap horizontal scroll to a whole column boundary so the leftmost visible day aligns
+    // flush with the sticky time-axis gutter instead of peeking half-clipped underneath it.
+    const firstVisibleCol = Math.max(0, Math.min(7 - visibleCols, todayIndex - Math.floor(visibleCols / 2)))
+    const target = firstVisibleCol * MOBILE_WEEK_DAY_MIN_WIDTH
+    scroller.scrollLeft = Math.max(0, Math.min(target, scroller.scrollWidth - viewportWidth))
   }, [monday.getTime()])
 
   return (
@@ -102,6 +112,14 @@ export default function WeekOverview({
           {days.map((day) => {
             const key = dateKey(day)
             const events = eventsOnDate(weekEvents, key)
+            const dayCourses = courses.filter((course) => course.date === key && Math.max(420, course.startMin) < course.endMin)
+            const layoutMap = layoutDayBlocks(
+              [
+                ...dayCourses.map((c) => ({ id: `c:${c.id}`, startMin: Math.max(420, c.startMin), endMin: c.endMin, priority: 0 })),
+                ...events.map((e) => ({ id: `e:${e.id}`, startMin: e.startMin, endMin: e.endMin, priority: 1 }))
+              ],
+              minVisualMinutes
+            )
             const isToday = key === dateKey(new Date())
             return (
               <div className="week-col" key={key}>
@@ -122,7 +140,7 @@ export default function WeekOverview({
                 <div
                   className="week-col-body"
                   style={{
-                    height: 17 * hourPx,
+                    height: gridHeight,
                     backgroundImage: `repeating-linear-gradient(to bottom, var(--grid-line, rgba(255,255,255,0.06)) 0px, var(--grid-line, rgba(255,255,255,0.06)) 1px, transparent 1px, transparent ${hourPx}px)`
                   }}
                   onClick={(e) => {
@@ -131,27 +149,41 @@ export default function WeekOverview({
                     onOpenDay(key, head ?? e.currentTarget)
                   }}
                 >
-                  {courses.filter((course) => course.date === key).map((course) => (
-                    <CourseTimeBlock
-                      key={course.id}
-                      course={course}
-                      hourPx={hourPx}
-                      onOpen={() => {
-                        const head = gridRef.current?.querySelector<HTMLElement>(`[data-week-day-btn="${key}"]`)
-                        onOpenDay(key, head)
-                      }}
-                    />
-                  ))}
-                  {events.map((e) => (
-                    <EventBlock
-                      key={e.id}
-                      event={e}
-                      interactive={false}
-                      overview
-                      top={eventTopPx(e.startMin, hourPx)}
-                      height={eventHeightPx(e.startMin, e.endMin, hourPx)}
-                    />
-                  ))}
+                  {dayCourses.map((course) => {
+                    const slot = layoutMap.get(`c:${course.id}`)
+                    return (
+                      <CourseTimeBlock
+                        key={course.id}
+                        course={course}
+                        hourPx={hourPx}
+                        col={slot?.col}
+                        cols={slot?.cols}
+                        maxBottom={gridHeight}
+                        onOpen={() => {
+                          const head = gridRef.current?.querySelector<HTMLElement>(`[data-week-day-btn="${key}"]`)
+                          onOpenDay(key, head)
+                        }}
+                      />
+                    )
+                  })}
+                  {events.map((e) => {
+                    const slot = layoutMap.get(`e:${e.id}`)
+                    const top = eventTopPx(e.startMin, hourPx)
+                    const rawH = eventHeightPx(e.startMin, e.endMin, hourPx)
+                    const height = Math.min(Math.max(OVERVIEW_MIN_BLOCK_H, rawH), Math.max(OVERVIEW_MIN_BLOCK_H, gridHeight - top))
+                    return (
+                      <EventBlock
+                        key={e.id}
+                        event={e}
+                        interactive={false}
+                        overview
+                        top={Math.min(top, Math.max(0, gridHeight - height))}
+                        height={height}
+                        col={slot?.col}
+                        cols={slot?.cols}
+                      />
+                    )
+                  })}
                 </div>
               </div>
             )

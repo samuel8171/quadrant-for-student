@@ -29,19 +29,27 @@ function persistSplashEnabled(enabled: boolean): void {
 
 interface SplashSettingsStore {
   enabled: boolean
+  /** 运行期标记：开屏动画是否正在播放（不持久化，用于推迟重型 GPU 预热等低优任务） */
+  playing: boolean
   setEnabled: (enabled: boolean) => void
+  setPlaying: (playing: boolean) => void
   reset: () => void
 }
 
-export const useSplashSettingsStore = create<SplashSettingsStore>((set) => ({
-  enabled: readSplashEnabled(),
-  setEnabled: (next) => {
-    const sanitized = sanitizeSplashEnabled(next)
-    set({ enabled: sanitized })
-    persistSplashEnabled(sanitized)
-  },
-  reset: () => {
-    set({ enabled: SPLASH_ENABLED_DEFAULT })
-    persistSplashEnabled(SPLASH_ENABLED_DEFAULT)
+export const useSplashSettingsStore = create<SplashSettingsStore>((set) => {
+  const initialEnabled = readSplashEnabled()
+  return {
+    enabled: initialEnabled,
+    playing: initialEnabled,
+    setEnabled: (next) => {
+      const sanitized = sanitizeSplashEnabled(next)
+      set({ enabled: sanitized })
+      persistSplashEnabled(sanitized)
+    },
+    setPlaying: (playing) => set({ playing }),
+    reset: () => {
+      set({ enabled: SPLASH_ENABLED_DEFAULT })
+      persistSplashEnabled(SPLASH_ENABLED_DEFAULT)
+    }
   }
-}))
+})

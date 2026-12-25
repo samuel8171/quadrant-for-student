@@ -7,6 +7,7 @@ import { selectAvailableCommitments, type Commitment } from '../../../../shared/
 import { CommitmentCompletionDialog, CommitmentScheduleDialog } from '../../pages/CommitmentsPage'
 import { collectExcludedPlannedIds, estimateWeekEventCostTC, selectDayPlanBudget } from '../../../../shared/money'
 import ConfirmDialog from '../ConfirmDialog'
+import ResponsiveLabel from '../ResponsiveLabel'
 import AnimatedGlassMenu from '../glass/AnimatedGlassMenu'
 import GlassModal from '../glass/GlassModal'
 import DayMoneyHud from '../money/DayMoneyHud'
@@ -20,6 +21,7 @@ import { useAppStore } from '../../state/appStore'
 import {
   DAY_END_MIN,
   DAY_HOUR_PX,
+  DAY_MIN_BLOCK_H,
   DAY_PAD_PX,
   DAY_START_MIN,
   SNAP_STEP_MIN,
@@ -29,6 +31,7 @@ import {
   eventHeightPx,
   eventTopPx,
   formatDayTitle,
+  layoutDayBlocks,
   minuteFromOffsetY,
   minutesToLabel,
   snapEventStart,
@@ -141,6 +144,19 @@ export default function DayView({
   const dayKey = dateKey(date)
   const dayEvents = eventsOnDate(weekEvents, dayKey)
   const courses = courseOccurrences(timetable, dayKey, dayKey)
+  const visibleCourses = courses.filter((c) => Math.max(420, c.startMin) < c.endMin)
+  const dayMinVisualMin = (DAY_MIN_BLOCK_H / DAY_HOUR_PX) * 60
+  const dayLayoutMap = useMemo(
+    () =>
+      layoutDayBlocks(
+        [
+          ...visibleCourses.map((c) => ({ id: `c:${c.id}`, startMin: Math.max(420, c.startMin), endMin: c.endMin, priority: 0 })),
+          ...dayEvents.map((e) => ({ id: `e:${e.id}`, startMin: e.startMin, endMin: e.endMin, priority: 1 }))
+        ],
+        dayMinVisualMin
+      ),
+    [visibleCourses, dayEvents, dayMinVisualMin]
+  )
   const overlapsCourse = dayEvents.some((event) => courses.some((course) => event.startMin < course.endMin && course.startMin < event.endMin))
   /** 金钱开关关着时整个子系统不参与 —— 事件块与右上角状态条都不渲染。 */
   const moneyConfig = money?.enabled === true ? money.config : null
@@ -499,27 +515,27 @@ export default function DayView({
   return (
     <div className={`day-page ${className ?? ''}`} onAnimationEnd={onAnimationEnd}>
       <div className="day-topbar">
-        <button className="back-btn" onClick={onBack}>
-          <ArrowLeft size={16} />
-          返回
+        <button className="back-btn rbtn" title="返回周视图" aria-label="返回" onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          <ResponsiveLabel full="返回" />
         </button>
-        <button className="day-nav-btn" title="上一日" onClick={() => onShiftDay(-1)}>
-          <ChevronLeft size={16} />
+        <button className="day-nav-btn" title="上一日" aria-label="上一日" onClick={() => onShiftDay(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
         </button>
-        <button className="day-nav-btn" title="下一日" onClick={() => onShiftDay(1)}>
-          <ChevronRight size={16} />
+        <button className="day-nav-btn" title="下一日" aria-label="下一日" onClick={() => onShiftDay(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
         <h2 className="day-title">{formatDayTitle(date)}</h2>
         {planBudget && <DayMoneyHud budget={planBudget} />}
-        <button className="day-add-btn" onClick={() => openCreate(defaultCreateStart())}>
-          <Plus size={16} />
-          添加
+        <button className="day-add-btn rbtn" title="添加日程" aria-label="添加" onClick={() => openCreate(defaultCreateStart())}>
+          <Plus size={16} aria-hidden="true" />
+          <ResponsiveLabel full="添加" />
         </button>
         {/* 日结分支 B 的出口，用户指定放右上角；只在补计划期间渲染（见 Props.onComplete）。 */}
         {onComplete && (
-          <button className="day-done-btn" onClick={onComplete}>
-            <Check size={16} />
-            完成
+          <button className="day-done-btn rbtn" title="完成补计划" aria-label="完成" onClick={onComplete}>
+            <Check size={16} aria-hidden="true" />
+            <ResponsiveLabel full="完成" />
           </button>
         )}
       </div>
@@ -539,6 +555,14 @@ export default function DayView({
                 {minutesToLabel(h)}
               </div>
             ))}
+            {showNow && (
+              <span
+                className="now-label"
+                style={{ top: DAY_PAD_PX + eventTopPx(nowMin, DAY_HOUR_PX) }}
+              >
+                {minutesToLabel(nowMin)}
+              </span>
+            )}
           </div>
           <div
             ref={canvasRef}
@@ -589,16 +613,30 @@ export default function DayView({
               <div
                 className="now-line"
                 style={{ top: DAY_PAD_PX + eventTopPx(nowMin, DAY_HOUR_PX) }}
-              >
-                <span className="now-label">{minutesToLabel(nowMin)}</span>
-              </div>
+              />
             )}
-            {courses.map((course) => <CourseTimeBlock key={course.id} course={course} hourPx={DAY_HOUR_PX} padding={DAY_PAD_PX}
-              onOpen={() => setSelectedCourse(course)} />)}
+            {visibleCourses.map((course) => {
+              const slot = dayLayoutMap.get(`c:${course.id}`)
+              return (
+                <CourseTimeBlock
+                  key={course.id}
+                  course={course}
+                  hourPx={DAY_HOUR_PX}
+                  padding={DAY_PAD_PX}
+                  col={slot?.col}
+                  cols={slot?.cols}
+                  maxBottom={DAY_PAD_PX + GRID_H}
+                  onOpen={() => setSelectedCourse(course)}
+                />
+              )
+            })}
             {dayEvents.map((event) => {
-              const height = eventHeightPx(event.startMin, event.endMin, DAY_HOUR_PX)
-              const top = DAY_PAD_PX + eventTopPx(event.startMin, DAY_HOUR_PX)
+              const rawHeight = eventHeightPx(event.startMin, event.endMin, DAY_HOUR_PX)
+              const rawTop = DAY_PAD_PX + eventTopPx(event.startMin, DAY_HOUR_PX)
+              const height = Math.max(DAY_MIN_BLOCK_H, rawHeight)
+              const top = Math.min(rawTop, DAY_PAD_PX + GRID_H - height)
               const floatingTop = drag?.id === event.id ? drag.floatingTop : undefined
+              const slot = dayLayoutMap.get(`e:${event.id}`)
               const isAlreadyBilledOrClosed = Boolean(
                 excludedIds &&
                   (dayLedger?.settledAt != null ||
@@ -619,6 +657,8 @@ export default function DayView({
                   armed={gestures.armedId === event.id}
                   top={top}
                   height={height}
+                  col={floatingTop !== undefined ? 0 : slot?.col}
+                  cols={floatingTop !== undefined ? 1 : slot?.cols}
                   onContextMenu={onEventContextMenu}
                   onEdit={(ev) => setForm({ kind: 'event-edit', event: ev })}
                 />

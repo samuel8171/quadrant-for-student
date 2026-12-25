@@ -14,7 +14,7 @@ export default function AlertDialog({ title = '提示', message, onClose }: Prop
       closing={closing} onExitComplete={finishClose} onReopen={reopen}
       onMaskClick={close}
       className="confirm-modal"
-      contentWidth="min(312px, calc(100vw - 96px))"
+      contentWidth="min(360px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
     >
       <h3>{title}</h3>
       <p className="confirm-message">{message}</p>

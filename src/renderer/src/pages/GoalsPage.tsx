@@ -16,6 +16,7 @@ import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { AnimatePresence } from 'motion/react'
 import type { GoalType, Subtask } from '../../../shared/types'
 import ConfirmDialog from '../components/ConfirmDialog'
+import ResponsiveLabel from '../components/ResponsiveLabel'
 import AnimatedGlassMenu, { type GlassMenuItem } from '../components/glass/AnimatedGlassMenu'
 import GoalDetailDialog from '../components/GoalDetailDialog'
 import {
@@ -237,13 +238,17 @@ function GoalColumn({
          * 计数还是旧值、卡片也还在下面 —— 两者是一致的。
          */}
         <button
-          className="goal-history-btn"
+          className="goal-history-btn rbtn"
           title={`查看已完成的${title}`}
+          aria-label={`查看已完成的${title}${history.length > 0 ? `（${history.length} 项）` : ''}`}
           aria-haspopup="dialog"
           onClick={onOpenHistory}
         >
-          <History size={14} />
-          <span>历史{history.length > 0 ? ` · ${history.length}` : ''}</span>
+          <History size={14} aria-hidden="true" />
+          <ResponsiveLabel
+            full={`历史${history.length > 0 ? ` · ${history.length}` : ''}`}
+            short={history.length > 0 ? String(history.length) : ''}
+          />
         </button>
       </h2>
       <div className="goal-list" ref={listRef}>
@@ -550,7 +555,9 @@ function LongTermDetailPage({
     const el = areaRef.current
     if (!el) return
     const update = (): void => {
-      setArea({ width: el.clientWidth, height: el.clientHeight })
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setArea({ width: el.clientWidth, height: el.clientHeight })
+      }
     }
     update()
     const ro = new ResizeObserver(update)
@@ -607,14 +614,16 @@ function LongTermDetailPage({
     <div className="page subtask-page page-enter-right">
       <div className="subtask-topbar">
         <button
-          className="back-btn"
+          className="back-btn rbtn"
+          title="返回目标列表"
+          aria-label="返回"
           onClick={() => {
             onBeforeClose()
             closeGoal()
           }}
         >
-          <ArrowLeft size={16} />
-          返回
+          <ArrowLeft size={16} aria-hidden="true" />
+          <ResponsiveLabel full="返回" />
         </button>
         <header className="subtask-header">
           <h1>{goal.title}</h1>
@@ -623,14 +632,15 @@ function LongTermDetailPage({
           </span>
         </header>
         <button
-          className="add-group-btn"
+          className="add-group-btn rbtn"
           data-tutorial-id="goal-add-group-btn"
           disabled={groupCount >= MAX_GROUPS}
           title={groupCount >= MAX_GROUPS ? `最多 ${MAX_GROUPS} 个分组` : '添加分组'}
+          aria-label="添加分组"
           onClick={() => addGroup(goalId)}
         >
-          <Plus size={15} />
-          添加分组
+          <Plus size={15} aria-hidden="true" />
+          <ResponsiveLabel full="添加分组" short="分组" />
         </button>
       </div>
       <div ref={areaRef} className="subtask-area">

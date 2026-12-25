@@ -37,6 +37,11 @@ export default function App(): JSX.Element {
   const firstRef = useRef(true)
   const welcomeCheckedRef = useRef(false)
   const [showSplash, setShowSplash] = useState<boolean>(() => useSplashSettingsStore.getState().enabled)
+  const [appMountReady, setAppMountReady] = useState<boolean>(() => !useSplashSettingsStore.getState().enabled)
+  useEffect(() => {
+    useSplashSettingsStore.getState().setPlaying(showSplash)
+    if (!showSplash) setAppMountReady(true)
+  }, [showSplash])
   const resolvedTheme = useThemeStore((s) => s.resolved)
   const iconStyle = useIconStore((s) => s.style)
   const splashTargetBg = resolvedTheme === 'light' ? '#F5F3EF' : '#0F1115'
@@ -47,13 +52,56 @@ export default function App(): JSX.Element {
           key="app-splash"
           iconStyle={iconStyle}
           targetBackgroundColor={splashTargetBg}
-          onComplete={() => setShowSplash(false)}
+          onReadyToMountApp={() => setAppMountReady(true)}
+          onComplete={() => {
+            setAppMountReady(true)
+            setShowSplash(false)
+          }}
         />
       )}
     </AnimatePresence>
   )
   const index = PAGE_ORDER.indexOf(page)
   const dir = index >= prevIndexRef.current ? 'up' : 'down'
+  const [mountedPages, setMountedPages] = useState<Page[]>(() => [page])
+
+  useEffect(() => {
+    setMountedPages((prev) => (prev.includes(page) ? prev : [...prev, page]))
+  }, [page])
+
+  // 空闲时按序静默预热其余主页面到 display:none 槽位，避免首次切换整页冷挂载导致的起播延迟。
+  useEffect(() => {
+    if (!loaded || !appMountReady || showSplash || recoveryData) return
+    const pending = PAGE_ORDER.filter((p) => !mountedPages.includes(p))
+    if (pending.length === 0) return
+    let cancelled = false
+    let timerId: number | undefined
+    let idleId: number | undefined
+    const scheduleNext = (): void => {
+      const next = pending.shift()
+      if (!next || cancelled) return
+      setMountedPages((prev) => (prev.includes(next) ? prev : [...prev, next]))
+      if (pending.length > 0 && !cancelled) {
+        timerId = window.setTimeout(queue, 120)
+      }
+    }
+    const queue = (): void => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(scheduleNext, { timeout: 300 })
+      } else {
+        timerId = window.setTimeout(scheduleNext, 60)
+      }
+    }
+    timerId = window.setTimeout(queue, 180)
+    return () => {
+      cancelled = true
+      if (timerId !== undefined) window.clearTimeout(timerId)
+      if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, appMountReady, showSplash, Boolean(recoveryData)])
 
   useEffect(() => {
     prevIndexRef.current = index
@@ -87,46 +135,67 @@ export default function App(): JSX.Element {
     }
   }, [saveNow])
 
-  if (!loaded) return <>{splashOverlay}<main role="status">{storageNotice || '正在读取存档…'}</main></>
+  // 始终把 {splashOverlay} 固定在根 Fragment 的同一稳定子节点位置，
+  // 防止 loaded / appMountReady 切换时 React 卸载重挂开屏导致重播两遍。
+  let body: JSX.Element | null = null
+  if (!loaded || !appMountReady) {
+    body = !showSplash ? <main role="status">{storageNotice || '正在读取存档…'}</main> : null
+  } else {
+    body = (
+      <div className="app">
+        <DockGlass />
+        <Sidebar />
+        <main className="content">
+          {storageNotice && (
+            <div className="storage-notice">
+              <span role="status">{storageNotice}</span>
+            </div>
+          )}
+          {recoveryData ? (
+            <details className="storage-notice" open>
+              <summary>可读存档内容</summary>
+              <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {JSON.stringify(recoveryData, null, 2)}
+              </pre>
+            </details>
+          ) : (
+            PAGE_ORDER.map((p) => {
+              if (!mountedPages.includes(p)) return null
+              const isActive = page === p
+              return (
+                <div
+                  key={p}
+                  className={`page-switch${p === 'mine' ? ' page-switch--mine' : ''}${
+                    isActive && !firstRef.current ? ` page-switch-${dir}` : ''
+                  }`}
+                  style={isActive ? undefined : { display: 'none' }}
+                  aria-hidden={isActive ? undefined : true}
+                >
+                  {p === 'goals' && <GoalsPage />}
+                  {p === 'quadrant' && <QuadrantPage active={isActive} />}
+                  {p === 'weekly' && <WeeklyPage />}
+                  {p === 'review' && <ReviewPage />}
+                  {p === 'mine' && <MinePage />}
+                </div>
+              )
+            })
+          )}
+        </main>
+        {pendingPage && (
+          <LeaveConfirmDialog
+            onResolve={(action) => resolveLeave(action)}
+            onCancel={() => resolveLeave('cancel')}
+          />
+        )}
+        <TutorialOverlay />
+      </div>
+    )
+  }
 
   return (
-    <div className="app">
-      <DockGlass />
-      <Sidebar />
-      <main className="content">
-        {storageNotice && (
-          <div className="storage-notice">
-            <span role="status">{storageNotice}</span>
-          </div>
-        )}
-        {recoveryData ? (
-          <details className="storage-notice" open>
-            <summary>可读存档内容</summary>
-            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              {JSON.stringify(recoveryData, null, 2)}
-            </pre>
-          </details>
-        ) : (
-          <div
-            className={`page-switch${page === 'mine' ? ' page-switch--mine' : ''}${firstRef.current ? '' : ` page-switch-${dir}`}`}
-            key={page}
-          >
-            {page === 'goals' && <GoalsPage />}
-            {page === 'quadrant' && <QuadrantPage />}
-            {page === 'weekly' && <WeeklyPage />}
-            {page === 'review' && <ReviewPage />}
-            {page === 'mine' && <MinePage />}
-          </div>
-        )}
-      </main>
-      {pendingPage && (
-        <LeaveConfirmDialog
-          onResolve={(action) => resolveLeave(action)}
-          onCancel={() => resolveLeave('cancel')}
-        />
-      )}
-      <TutorialOverlay />
+    <>
+      {body}
       {splashOverlay}
-    </div>
+    </>
   )
 }

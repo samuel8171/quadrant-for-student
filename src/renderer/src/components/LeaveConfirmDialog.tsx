@@ -22,7 +22,7 @@ export default function LeaveConfirmDialog({ onResolve, onCancel }: Props): JSX.
       closing={closing} onExitComplete={finishClose} onReopen={reopen}
       onMaskClick={() => finish(onCancel)}
       className="confirm-modal"
-      contentWidth="min(312px, calc(100vw - 96px))"
+      contentWidth="min(360px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
     >
       <h3>是否保存草稿？</h3>
       <p className="confirm-message">当前复盘内容有未保存的修改。</p>

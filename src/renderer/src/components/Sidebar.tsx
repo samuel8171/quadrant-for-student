@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { CalendarDays, Grid2x2, RefreshCcw, Target, User } from 'lucide-react'
 import type { Page } from '../state/appStore'
 import { useAppStore } from '../state/appStore'
@@ -14,6 +15,7 @@ const NAV: { page: Page; label: string; icon: typeof Target }[] = [
 export default function Sidebar(): JSX.Element {
   const page = useAppStore((s) => s.page)
   const requestPage = useAppStore((s) => s.requestPage)
+  const pointerNavRef = useRef<Page | null>(null)
   const activeIndex = NAV.findIndex((n) => n.page === page)
 
   return (
@@ -32,7 +34,19 @@ export default function Sidebar(): JSX.Element {
             key={p}
             className={`nav-item${page === p ? ' active' : ''}`}
             aria-current={page === p ? 'page' : undefined}
-            onClick={() => requestPage(p)}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
+              pointerNavRef.current = p
+              requestPage(p)
+            }}
+            onClick={() => {
+              if (pointerNavRef.current === p) {
+                pointerNavRef.current = null
+                return
+              }
+              pointerNavRef.current = null
+              requestPage(p)
+            }}
           >
             <Icon size={18} />
             <span>{label}</span>

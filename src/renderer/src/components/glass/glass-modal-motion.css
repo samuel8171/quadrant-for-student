@@ -3,11 +3,25 @@
 .gs-motion-mask.modal-mask,
 .gs-motion-mask.modal-mask.closing {
   animation: none;
+  will-change: opacity;
+}
+
+/* 弹窗形变飞行期间暂不挖出静止态大洞，避免画面中央悬空出现一个未虚化的空洞残影；
+   玻璃板落位覆盖洞区后自动恢复挖洞，保证静止态背景直透折射清晰度且全程零逐帧重绘。 */
+.gs-modal-motion[data-morphing] .gs-motion-mask.modal-mask {
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .gs-modal-motion:not([data-open]) .gs-motion-mask,
 .gs-modal-motion:not([data-open]) .gs-modal-face * {
   pointer-events: none;
+}
+
+.gs-modal-motion .gs-motion-plate,
+.gs-modal-motion .gs-motion-tint {
+  will-change: transform, opacity;
+  transform-origin: center center;
 }
 
 .gs-modal-motion .gs-motion-plate:not(.gs-refract-split),
@@ -22,11 +36,16 @@
 
 .gs-modal-face {
   position: relative;
+  will-change: opacity;
 }
 
 .gs-modal-face :where(.gs-dialog-body > *, .gs-dialog-body form > *, .gs-dialog-body .modal-actions) {
   opacity: 0;
   transition: opacity 90ms ease-out;
+}
+
+.gs-modal-motion:not([data-open]) .gs-modal-face :where(.gs-dialog-body > *, .gs-dialog-body form > *, .gs-dialog-body .modal-actions) {
+  transition: none;
 }
 
 .gs-modal-motion[data-content-ready] .gs-modal-face :where(.gs-dialog-body > *, .gs-dialog-body form > *) {
@@ -36,6 +55,12 @@
 
 .gs-modal-motion[data-content-ready] .gs-modal-face :where(h2, h3) { transition-delay: 0ms; }
 .gs-modal-motion[data-content-ready] .gs-modal-face :where(.modal-actions) { opacity: 1; transition-delay: 50ms; }
+
+/* 更少动画模式：由整块面板做轻盈淡入淡出，内部子节点不做交错延迟 */
+.gs-modal-motion[data-motion-mode='reduced'] .gs-modal-face :where(.gs-dialog-body > *, .gs-dialog-body form > *, .gs-dialog-body .modal-actions) {
+  opacity: 1;
+  transition: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .gs-modal-motion .gs-modal-face :where(.gs-dialog-body > *, .gs-dialog-body form > *, .gs-dialog-body .modal-actions) {

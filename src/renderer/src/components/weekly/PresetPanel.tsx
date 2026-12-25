@@ -66,11 +66,12 @@ interface Props {
   onReorder: (ids: string[]) => void
 }
 
-function presetCardStyle(color: string, duration: number, mobile: boolean): CSSProperties {
+function presetCardStyle(color: string, duration: number, mobile: boolean, hasMeta: boolean): CSSProperties {
+  const floorH = hasMeta ? 80 : 60
   return {
     background: withAlpha(color, 0.12),
     borderColor: withAlpha(color, 0.45),
-    height: mobile ? undefined : Math.min(260, Math.max(56, 56 + (duration / 60) * 24)),
+    minHeight: mobile ? undefined : Math.min(240, Math.max(floorH, 56 + (duration / 60) * 24)),
     '--item-color': color
   } as CSSProperties
 }
@@ -457,7 +458,7 @@ export default function PresetPanel({
         draggable={!reorder}
         data-item-color={preset.color}
         title={reorder ? '拖动左侧手柄调整顺序' : '拖到左侧时间轴创建事件'}
-        style={presetCardStyle(preset.color, preset.durationMin, isMobile && !sortSheetOpen)}
+        style={presetCardStyle(preset.color, preset.durationMin, isMobile && !sortSheetOpen, preset.durationMin >= 45)}
         onDragStart={(e) => {
           // 时间轴在 dragover 阶段读不到 dataTransfer 内容，靠这个登记簿反查预设。
           beginPresetDrag(preset.id)
@@ -557,7 +558,7 @@ export default function PresetPanel({
     >
       {!extraClass && commitments.map((item) => <button key={item.id} type="button" className="preset-card planner-pinned-preset"
         data-item-color={QUADRANT_META[item.quadrant].color}
-        style={presetCardStyle(QUADRANT_META[item.quadrant].color, item.durationMin ?? 30, isMobile)}
+        style={presetCardStyle(QUADRANT_META[item.quadrant].color, item.durationMin ?? 30, isMobile, true)}
         disabled={reorder} draggable={!reorder}
         title={`点击安排「${item.title}」，也可拖入时间轴`} onClick={() => onSchedule(item)}
         onDragStart={(event) => {

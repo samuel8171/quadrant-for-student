@@ -1,7 +1,8 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, LayoutGroup, motion, useIsPresent, useMotionValue, useReducedMotion, type Transition } from 'motion/react'
+import { animate, AnimatePresence, LayoutGroup, motion, useIsPresent, useMotionValue, type AnimationPlaybackControls, type Transition } from 'motion/react'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
+import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import GlassSurface from './GlassSurface'
 import { drawerMenuGeometry, menuGeometry, submenuGeometry, useMenuMetrics } from './glassMenu'
 import './glass-menu-motion.css'
@@ -84,32 +85,66 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
 }): JSX.Element {
   const group = useId()
   const present = useIsPresent()
-  const reduced = useReducedMotion()
+  const motionMode = useEffectiveMotionMode()
+  const reduced = motionMode !== 'full'
+  const isSimpleFade = motionMode === 'reduced'
   const { rowHeight, viewport } = useMenuMetrics()
   const [list, setList] = useState<HTMLDivElement | null>(null)
   const [measured, setMeasured] = useState(false)
-  const [materialReady, setMaterialReady] = useState(false)
-  const [refractReady, setRefractReady] = useState(Boolean(reduced))
+  const [refractionQuality, setRefractionQuality] = useState<'fast' | 'full'>(motionMode === 'os-reduced' ? 'full' : 'fast')
   const [active, setActive] = useState<string | null>(null)
   const [submenu, setSubmenu] = useState<{ key: string; placement: SubPlacement } | null>(null)
   const rows = useRef(new Map<string, HTMLButtonElement>())
+  const listRef = useRef<HTMLDivElement | null>(null)
   const visibility = useRef(false)
-  const refractOn = useRef(Boolean(reduced))
+  const faceCtrlRef = useRef<AnimationPlaybackControls | null>(null)
+  const scaleX = useMotionValue(1)
+  const scaleY = useMotionValue(1)
+  const plateOpacity = useMotionValue(0)
+  const faceOpacity = useMotionValue(0)
+  const fade = isSimpleFade ? 0.14 : reduced ? 0.06 : 0.085
+  const exitFade = isSimpleFade ? 0.11 : fade
+
+  const bindList = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node
+    setList(node)
+  }, [])
   const markMeasured = useCallback(() => setMeasured(true), [])
+
+  const setContentVisible = useCallback((ready: boolean) => {
+    if (visibility.current === ready) return
+    visibility.current = ready
+    if (listRef.current) {
+      if (ready) listRef.current.dataset.menuReady = ''
+      else delete listRef.current.dataset.menuReady
+    }
+    faceCtrlRef.current?.stop()
+    faceCtrlRef.current = animate(faceOpacity, ready ? 1 : 0, {
+      duration: ready ? fade : 0.045,
+      ease: ready ? 'easeOut' : 'easeIn'
+    })
+  }, [faceOpacity, fade])
+
   const trackMaterial = useCallback((values: { scaleX?: unknown; scaleY?: unknown }) => {
+    if (!present) return
     const sx = Number(values.scaleX)
     const sy = Number(values.scaleY)
-    const ready = sx >= .86 && sy >= .86
-    if (visibility.current !== ready) {
-      visibility.current = ready
-      setMaterialReady(ready)
+    const ready = sx >= .80 && sy >= .80
+    setContentVisible(ready)
+  }, [present, setContentVisible])
+
+  useEffect(() => {
+    if (!present) {
+      setRefractionQuality('fast')
+      setContentVisible(false)
+      return
     }
-    const refract = sx >= .95 && sy >= .95
-    if (refract && !refractOn.current) {
-      refractOn.current = true
-      setRefractReady(true)
+    if (measured && reduced) {
+      setContentVisible(true)
     }
-  }, [])
+  }, [measured, present, reduced, setContentVisible])
+
+  useEffect(() => () => { faceCtrlRef.current?.stop() }, [])
   const sideMenu = placement !== 'drawer' && 'trigger' in placement ? placement : null
   const geometry = placement === 'drawer' ? drawerMenuGeometry(items.length, rowHeight)
     : 'trigger' in placement ? submenuGeometry(placement.trigger, items.length, rowHeight, viewport)
@@ -164,28 +199,29 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
   const childItems = submenu ? items.find((item) => item.key === submenu.key)?.submenu : null
   // Only the plate drives expansion. The tint, border and rows read its exact MotionValues,
   // avoiding MutationObserver/getComputedStyle sync loops during 300Hz springs.
-  const scaleX = useMotionValue(1)
-  const scaleY = useMotionValue(1)
-  const plateOpacity = useMotionValue(0)
   const surfaceMotion = { originX: geometry.origin.x, originY: geometry.origin.y, scaleX, scaleY }
   const collapsed = reduced ? { opacity: 0 } : { scaleX: 0.36, scaleY: sideMenu ? 0.76 : 0.42, opacity: 0 }
   const expanded = reduced ? { opacity: 1 } : { scaleX: 1, scaleY: 1, opacity: 1 }
-  const fade = reduced ? 0.06 : 0.085
-  const showContent = measured && (reduced || materialReady)
 
   return <>
     <GlassSurface center={geometry.center} contentWidth={geometry.contentWidth} padding={geometry.padding}
       layerClassName={`gs-layer--menu gs-layer--motion-menu ${layerClassName}`.trim()} contentRole="menu"
       onGeometry={markMeasured}
-      suspendRefraction={!reduced && (!refractReady || !present)}
+      suspendRefraction={false}
+      refractionQuality={refractionQuality}
       plateMotion={{
         initial: collapsed,
         animate: expanded,
-        exit: { ...collapsed, transition: reduced ? { duration: fade } : closeEase },
-        transition: reduced ? { duration: fade } : { ...openSpring, opacity: { duration: 0.1 }, layout: positionSpring },
+        exit: { ...collapsed, transition: reduced ? { duration: exitFade, ease: 'easeIn' } : closeEase },
+        transition: reduced ? { duration: fade, ease: 'easeOut' } : { ...openSpring, opacity: { duration: 0.1 }, layout: positionSpring },
         layout: reduced ? undefined : 'position',
         onUpdate: reduced ? undefined : trackMaterial,
-        onAnimationComplete: () => { if (present && !refractOn.current) { refractOn.current = true; setRefractReady(true) } },
+        onAnimationComplete: () => {
+          if (present) {
+            setContentVisible(true)
+            setRefractionQuality('full')
+          }
+        },
         style: { ...surfaceMotion, opacity: plateOpacity }
       }}
       tintMotion={{
@@ -194,15 +230,13 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
         style: { ...surfaceMotion, opacity: plateOpacity }
       }}
       faceMotion={{
-        style: surfaceMotion,
-        initial: { opacity: 0 },
-        animate: { opacity: showContent ? 1 : 0 },
-        exit: { opacity: 0, transition: { duration: 0.045 } },
-        transition: { opacity: { duration: fade }, layout: positionSpring },
+        style: { ...surfaceMotion, opacity: faceOpacity },
+        transition: { layout: positionSpring },
         layout: reduced ? undefined : 'position'
       }}>
       <LayoutGroup id={group}>
-        <div ref={setList} className="animated-menu-items" data-menu-tree={tree} tabIndex={-1}
+        <div ref={bindList} className="animated-menu-items" data-menu-tree={tree} tabIndex={-1}
+          data-menu-reduced={reduced ? '' : undefined}
           style={geometry.contentMaxHeight === undefined ? undefined : { maxHeight: geometry.contentMaxHeight, overflowY: 'auto' }}
           data-exiting={present ? undefined : ''} aria-hidden={present ? undefined : true}
           onKeyDown={onKeyDown} onContextMenu={(event) => event.preventDefault()}>
@@ -226,12 +260,11 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
               onClick={() => run(item)}>
               {item.key === active && <motion.span className="animated-menu-highlight" aria-hidden="true"
                 layoutId={reduced ? undefined : 'highlight'} style={{ borderRadius: 7 }} transition={highlightSpring} />}
-              <motion.span className="animated-menu-label" initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: showContent ? 1 : 0 }}
-                transition={{ duration: 0.06, delay: showContent && !reduced ? Math.min(index, 6) * 0.006 : 0 }}>
+              <span className="animated-menu-label"
+                style={reduced ? undefined : ({ '--menu-stagger': `${Math.min(index, 6) * 6}ms` } as CSSProperties)}>
                 {Icon && <Icon size={15} aria-hidden="true" />}{item.label}
                 {item.submenu && <ChevronRight size={14} className="animated-menu-chevron" aria-hidden="true" />}
-              </motion.span>
+              </span>
             </button>
           })}
         </div>

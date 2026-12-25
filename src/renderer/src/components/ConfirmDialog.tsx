@@ -30,8 +30,8 @@ export default function ConfirmDialog({
       closing={closing} onExitComplete={finishClose} onReopen={reopen}
       onMaskClick={close}
       className="confirm-modal"
-      /* 原 `.confirm-modal` 的外宽是 360px，玻璃版内边距 24px，故内容宽 312px */
-      contentWidth="min(312px, calc(100vw - 96px))"
+      /* 原 `.confirm-modal` 的外宽是 360px；GlassModal 内边距已移入 `.gs-dialog-body`，contentWidth 即外宽 */
+      contentWidth="min(360px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
     >
       <h3>{title}</h3>
       <p className="confirm-message">{message}</p>

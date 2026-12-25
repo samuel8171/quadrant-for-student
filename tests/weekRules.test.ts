@@ -3,6 +3,7 @@ import type { WeekEvent, WeekPreset } from '../src/shared/types'
 import {
   DAY_HOUR_PX,
   MIN_TOUCH_MOVE_MIN,
+  blockColumnStyle,
   clampEndForDuration,
   clampEventStart,
   clampEventTimes,
@@ -15,6 +16,7 @@ import {
   eventsOnDate,
   formatDateRange,
   formatDuration,
+  layoutDayBlocks,
   minuteFromOffsetY,
   minutesToLabel,
   mondayOf,
@@ -313,5 +315,56 @@ describe('weekRules · unlinkQuadrantEvent', () => {
   it('没有命中时返回原数组对象', () => {
     const list = [event({ id: 'we-1' })]
     expect(unlinkQuadrantEvent(list, 'q-9')).toBe(list)
+  })
+})
+
+describe('weekRules · layoutDayBlocks & blockColumnStyle', () => {
+  it('gives non-overlapping blocks full single-column width', () => {
+    const layout = layoutDayBlocks([
+      { id: 'a', startMin: 480, endMin: 540 },
+      { id: 'b', startMin: 600, endMin: 660 }
+    ])
+    expect(layout.get('a')).toEqual({ col: 0, cols: 1 })
+    expect(layout.get('b')).toEqual({ col: 0, cols: 1 })
+    expect(blockColumnStyle(0, 1, 2, 12)).toBeUndefined()
+  })
+
+  it('places overlapping events and courses side-by-side with course priority on the left', () => {
+    const layout = layoutDayBlocks([
+      { id: 'c1', startMin: 540, endMin: 660, priority: 0 },
+      { id: 'e1', startMin: 540, endMin: 600, priority: 1 },
+      { id: 'e2', startMin: 600, endMin: 660, priority: 1 }
+    ])
+    expect(layout.get('c1')).toEqual({ col: 0, cols: 2 })
+    expect(layout.get('e1')).toEqual({ col: 1, cols: 2 })
+    expect(layout.get('e2')).toEqual({ col: 1, cols: 2 })
+  })
+
+  it('splits back-to-back short events when visual height floor causes overlap', () => {
+    // 15m events with 26m visual floor (e.g. 16px at 38px/h) visually overlap -> placed side-by-side
+    const layout = layoutDayBlocks(
+      [
+        { id: 's1', startMin: 600, endMin: 615 },
+        { id: 's2', startMin: 615, endMin: 630 }
+      ],
+      26
+    )
+    expect(layout.get('s1')).toEqual({ col: 0, cols: 2 })
+    expect(layout.get('s2')).toEqual({ col: 1, cols: 2 })
+  })
+
+  it('computes column CSS preserving right scrollbar clearance', () => {
+    const col0 = blockColumnStyle(0, 2, 2, 12, 2)
+    const col1 = blockColumnStyle(1, 2, 2, 12, 2)
+    expect(col0).toEqual({
+      left: '2px',
+      width: 'calc((100% - 16px) / 2)',
+      right: 'auto'
+    })
+    expect(col1).toEqual({
+      left: 'calc(2px + ((100% - 16px) / 2 + 2px) * 1)',
+      width: 'calc((100% - 16px) / 2)',
+      right: 'auto'
+    })
   })
 })

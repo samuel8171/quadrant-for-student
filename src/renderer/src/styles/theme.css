@@ -687,7 +687,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-right: 2px;
+  padding-right: 12px;
 }
 
 .group-empty {
@@ -1438,6 +1438,7 @@ body {
 .quadrant-dialog .modal-field { margin: 0; }
 .quadrant-dialog select { min-width: 0; }
 .quadrant-group-members { max-height: min(42dvh, 360px); overflow: auto; }
+.quadrant-group-members:has(> .os-scrollbar-vertical.os-scrollbar-visible) > [data-overlayscrollbars-viewport] { padding-right: 12px; }
 .quadrant-group-members article { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
 .quadrant-group-member-label { display: grid; flex: 1; min-width: 0; gap: 4px; }
 .quadrant-group-member-label small { color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1553,6 +1554,7 @@ body {
  * 加一个修饰类（如 `.modal-mask.strong`）单独覆盖。
  */
 .modal-mask {
+  contain: layout style;
   /*
    * ⚠️ `absolute` 而不是 `fixed`（2026-09-26 第十四轮，改之前先读这条）。
    *
@@ -1962,6 +1964,11 @@ body {
   -webkit-user-select: none;
 }
 
+.day-canvas > .day-event,
+.day-canvas > .day-event-ghost {
+  right: 12px;
+}
+
 .day-event:not(.read-only) {
   cursor: grab;
 }
@@ -1973,16 +1980,38 @@ body {
 .day-event.compact {
   padding: 0 6px;
   justify-content: center;
+  gap: 0;
 }
 
 .day-event.inline-meta {
   padding: 2px 7px;
   justify-content: center;
+  gap: 0;
 }
 
 .day-event.overview {
   padding: 2px 5px;
   gap: 1px;
+  justify-content: center;
+}
+
+.day-event.overview.overview-tight {
+  padding: 0 4px;
+  gap: 0;
+  justify-content: center;
+}
+
+.day-event.overview.overview-multiline {
+  padding: 3px 5px;
+  justify-content: flex-start;
+}
+
+.day-event.is-split-col {
+  padding-inline: 5px;
+}
+
+.day-event.overview.is-split-col {
+  padding-inline: 4px;
 }
 
 .day-event.overview .day-event-title {
@@ -1991,8 +2020,13 @@ body {
   line-height: 1.2;
 }
 
+.day-event.overview.overview-tight .day-event-title {
+  font-size: 10.5px;
+  line-height: 1.15;
+}
+
 .day-event.overview.overview-multiline .day-event-title {
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.25;
   white-space: normal;
   display: -webkit-box;
@@ -2066,14 +2100,14 @@ body {
 .day-event-title {
   font-weight: 600;
   font-size: 13px;
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .day-event.compact .day-event-title {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.15;
 }
 
@@ -2099,6 +2133,11 @@ body {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.day-event.overview .day-event-head,
+.day-event.is-split-col .day-event-head {
+  gap: 3px;
 }
 
 .day-event.spacious .day-event-head {
@@ -2305,6 +2344,7 @@ body {
 }
 
 .day-gutter {
+  position: relative;
   width: 52px;
   flex: none;
   /*
@@ -2365,20 +2405,37 @@ body {
   left: 0;
   right: 0;
   height: 0;
-  border-top: 1px solid var(--danger);
+  border-top: 1.5px solid var(--danger);
   pointer-events: none;
   z-index: 2;
 }
 
+.now-line::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
 .now-label {
   position: absolute;
-  left: 5px;
-  top: -10px;
+  right: 4px;
+  transform: translateY(-50%);
+  z-index: 3;
   background: var(--danger);
   color: #ffffff;
   font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
   border-radius: 4px;
-  padding: 1px 5px;
+  padding: 1px 4px;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .preset-panel {
@@ -2442,7 +2499,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-right: 2px;
+  padding-right: 12px;
   /*
    * 显式给定位上下文：`@formkit/auto-animate` 在父元素计算样式为 `static` 时会
    * **自己往内联样式里塞 `position: relative`**，与其被它悄悄改，不如这里写清楚。
@@ -2497,25 +2554,34 @@ body {
 }
 
 .preset-title {
+  flex: none;
   font-weight: 600;
   font-size: 13px;
+  line-height: 1.32;
   color: var(--text);
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  padding-right: 46px;
+  word-break: break-word;
+  padding-right: 0;
 }
 
 .preset-meta {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 5px;
   font-size: 11px;
+  line-height: 1.25;
   color: rgba(255, 255, 255, 0.78);
 }
 
 .preset-duration {
+  flex: none;
   font-size: 11px;
+  line-height: 1.25;
   color: rgba(255, 255, 255, 0.65);
 }
 
@@ -2525,7 +2591,8 @@ body {
   right: 6px;
   display: none;
   gap: 2px;
-  background: rgba(15, 17, 21, 0.82);
+  background: rgba(15, 17, 21, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   padding: 2px;
 }
@@ -3288,10 +3355,12 @@ body {
 
 .page-switch-up {
   animation: page-switch-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform, opacity;
 }
 
 .page-switch-down {
   animation: page-switch-down 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform, opacity;
 }
 
 @keyframes page-switch-up {
@@ -3978,21 +4047,46 @@ body {
 .settle-panel {
   display: flex;
   flex-direction: column;
-  /* 玻璃内容层本身就是这个 flex 列；让它撑满可用高度以便内部分段滚动。 */
   width: 100%;
   min-height: 0;
 }
 
+.settle-panel .gs-content.gs-dialog-body {
+  padding: 0;
+  max-height: none;
+  overflow: hidden;
+  border-radius: var(--gs-radius, 32px);
+}
+
+.settle-frame {
+  --settle-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --settle-wash: color-mix(in srgb, var(--panel) 32%, transparent);
+  --settle-chrome: color-mix(in srgb, var(--panel) 44%, transparent);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  contain: layout style;
+  max-height: calc(
+    min(100svh, var(--app-height, 100dvh))
+    - var(--safe-top, 0px)
+    - var(--safe-bottom, 0px)
+    - 2 * var(--modal-edge-y, 24px)
+  );
+  border-radius: inherit;
+  background: var(--settle-wash);
+  overflow: hidden;
+}
+
 .settle-head {
-  position: sticky;
-  top: 0;
+  position: relative;
+  flex: none;
   z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 20px 12px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border-bottom: 1px solid var(--border);
+  padding: 18px 20px 14px;
+  background: var(--settle-chrome);
+  border-bottom: 1px solid var(--settle-line);
 }
 
 .settle-head-main {
@@ -4082,11 +4176,12 @@ body {
 }
 
 /*
- * `DayForm` 生成的主体。滚动由外层 `.gs-dialog-body` 统一负责，
- * 头部 `.settle-head` 与底部 `.settle-foot` 在该滚动容器内 sticky 吸顶/吸底。
- * 切换天数的动画只动 opacity，避免引入 transform 破坏 sticky 包含块。
+ * `DayForm` 生成的主体：固定顶栏 + 独立滚动中间区 `.settle-body` + 固定底栏 `.settle-foot`，
+ * 彻底消除正文穿透上下遮罩与滚动条贯穿头尾的割裂感，并由 `.settle-frame` 统一跟随弹窗圆角裁切。
  */
 .settle-day {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   animation: settle-day-fade 180ms ease-out;
@@ -4103,6 +4198,11 @@ body {
 }
 
 .settle-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -4782,17 +4882,17 @@ body {
   gap: 8px;
 }
 
-/* 吸底汇总栏 */
+/* 吸底汇总栏（三段式固定底栏，贴合玻璃外框圆角，不与滚动正文重叠） */
 .settle-foot {
-  position: sticky;
-  bottom: 0;
+  position: relative;
+  flex: none;
   z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 20px 14px;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border-top: 1px solid var(--border);
+  padding: 13px 20px 16px;
+  background: var(--settle-chrome);
+  border-top: 1px solid var(--settle-line);
 }
 
 .settle-quota {
@@ -5055,11 +5155,21 @@ body {
    * 这里只保留手机档特有的**内边距收紧**（窄屏上 20px 太奢侈）。
    */
   .settle-head {
-    padding: 14px 16px 12px;
+    padding: 15px 16px 12px;
   }
 
   .settle-day {
-    padding: 14px 16px 16px;
+    padding: 0;
+  }
+
+  .settle-body {
+    padding: 14px 16px 18px;
+  }
+
+  .settle-foot {
+    padding: 12px 16px 15px;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .settle-row {
@@ -5105,11 +5215,6 @@ body {
     width: 100%;
     margin-left: 0;
     text-align: center;
-  }
-
-  .settle-foot {
-    flex-direction: column;
-    align-items: stretch;
   }
 }
 
@@ -5448,20 +5553,6 @@ body {
     flex: none;
   }
 
-  .review-btn-records {
-    width: 40px;
-    min-width: 40px;
-    padding: 6px;
-  }
-
-  .review-btn-label-desktop {
-    display: none;
-  }
-
-  .review-btn-label-mobile {
-    display: inline;
-  }
-
   .review-sliders {
     gap: 8px;
     margin: 4px 0 8px;
@@ -5634,22 +5725,22 @@ body {
     position: sticky;
     top: 0;
     z-index: 3;
-    background: rgba(12, 14, 18, 0.94);
+    background: #0e1117;
   }
 
   .week-gutter {
     position: sticky;
     left: 0;
-    z-index: 4;
-    background: rgba(12, 14, 18, 0.96);
+    z-index: 5;
+    background: #0e1117;
   }
 
   .week-gutter-head {
     position: sticky;
     top: 0;
     left: 0;
-    z-index: 5;
-    background: rgba(12, 14, 18, 0.96);
+    z-index: 6;
+    background: #0e1117;
   }
 
   /*
@@ -5821,11 +5912,11 @@ body {
   }
 
   .preset-card {
-    flex: 0 0 136px;
-    min-height: 0;
+    flex: 0 0 162px;
+    min-height: 88px;
     height: auto;
-    /* 抽屉的纵向留白放在这里（而不是列表的 padding），见 .preset-list 的说明。 */
-    margin: 10px 0 12px;
+    /* 抽屉的纵向留白放在这里（而不是列表的 padding），底部多留 3px 避开横向滚动条。 */
+    margin: 10px 0 15px;
     cursor: pointer;
     scroll-snap-align: start;
   }
@@ -6039,7 +6130,8 @@ body {
    * 手机端的弹窗从「贴底抽屉」改为「居中卡片」，**这是本轮的一次有意的版式变更**，
    * 不是顺手改的，理由如下：
    *
-   * 原实现靠 `.modal-mask { align-items: flex-end }` + `.modal { width: min(100%,560px);
+   * 原实现靠 `.modal-mask {
+  contain: layout style; align-items: flex-end }` + `.modal { width: min(100%,560px);
    * border-radius: 22px 22px 0 0 }` 把它压到屏幕底部。但玻璃层的定位不参与
    * 父容器的 flex 排布 —— 它是 `.gs-layer`（满视口定位层）里的绝对定位锚点，
    * 遮罩的 align-items 对它完全没有作用。
@@ -6055,6 +6147,7 @@ body {
    * 若哪天想把抽屉形态找回来，改这里 + glass.css 的定位层，不要再动 `.modal`。
    */
   .modal-mask {
+  contain: layout style;
     /*
      * padding 归零仍然要保留：遮罩原本给贴底面板留了 0 内边距，居中之后
      * 由玻璃层自己去留边（视觉上左右各 24px），若这里补 padding 会二次缩进。
