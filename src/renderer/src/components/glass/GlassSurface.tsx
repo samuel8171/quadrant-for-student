@@ -251,6 +251,7 @@ export default function GlassSurface({
     if (!face) return
 
     const measure = (width: number, height: number): void => {
+      if (!laid || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
       const w = Math.round(width)
       const h = Math.round(height)
       if (!w || !h) return
@@ -259,12 +260,20 @@ export default function GlassSurface({
     measure(face.offsetWidth, face.offsetHeight)
 
     const ro = new ResizeObserver((entries) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       const bb = entries[0]?.borderBoxSize
       const first = Array.isArray(bb) ? bb[0] : bb
       measure(first?.inlineSize ?? face.offsetWidth, first?.blockSize ?? face.offsetHeight)
     })
     ro.observe(face)
-    return () => ro.disconnect()
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') measure(face.offsetWidth, face.offsetHeight)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      ro.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [engine, laid])
 
   useLayoutEffect(() => {

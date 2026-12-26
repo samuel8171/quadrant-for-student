@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readCssBundle } from './helpers/readCssBundle'
 import { BACKGROUNDS, DEFAULT_LAYOUT, texture, wallpaperSize, wallpaperViewport } from '../src/renderer/src/lib/desktopWallpaper'
 
 describe('wallpaper preview and page sizing', () => {
@@ -43,7 +44,7 @@ describe('wallpaper preview and page sizing', () => {
   })
 
   it('sizes html/body/root to at least --app-height so standalone wallpapers cover the full screen', () => {
-    const themeCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme.css'), 'utf8')
+    const themeCss = readCssBundle('src/renderer/src/styles/theme.css')
     expect(themeCss).toMatch(/html,\s*body,\s*#root\s*\{[\s\S]*?height:\s*max\(100%,\s*var\(--app-height,\s*0px\)\)/)
   })
 })

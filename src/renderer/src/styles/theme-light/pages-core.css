@@ -1,0 +1,368 @@
+/* ---------- 6. 登录页、通用主按钮、提示条 ---------- */
+
+html[data-theme='light'] .login-card {
+  box-shadow: 0 20px 56px rgba(24, 30, 42, 0.12);
+}
+
+html[data-theme='light'] .modal-btn.primary,
+html[data-theme='light'] .day-add-btn,
+html[data-theme='light'] .review-btn.primary,
+html[data-theme='light'] .event-photo-badge {
+  color: #ffffff;
+}
+
+html[data-theme='light'] .modal-btn.danger {
+  border-color: rgba(209, 56, 64, 0.45);
+}
+
+html[data-theme='light'] .modal-btn.danger:hover {
+  background: rgba(209, 56, 64, 0.10);
+}
+
+html[data-theme='light'] .icon-btn:hover,
+html[data-theme='light'] .goal-history-btn:hover,
+html[data-theme='light'] .preset-grip:hover {
+  background: var(--light-hover);
+}
+
+html[data-theme='light'] .icon-btn.active {
+  background: rgba(34, 114, 216, 0.12);
+}
+
+html[data-theme='light'] .storage-notice {
+  color: #7c4d03;
+  background: #fff5db;
+  border-color: #ead08d;
+}
+
+html[data-theme='light'] .storage-notice button {
+  color: inherit;
+}
+
+/* ---------- 7. 长期目标页 ---------- */
+
+html[data-theme='light'] .accent-blue .goal-column-title {
+  color: #185ab5;
+}
+
+html[data-theme='light'] .accent-green .goal-column-title {
+  color: #1e7a3c;
+}
+
+html[data-theme='light'] .goal-check input:checked + .checkmark {
+  box-shadow: inset 0 0 0 1.5px var(--card);
+}
+
+html[data-theme='light'] .lock-icon {
+  color: #a67414;
+}
+
+html[data-theme='light'] .confirm-detail {
+  background: var(--light-subtle);
+  border-color: rgba(28, 34, 46, 0.10);
+  color: var(--text-secondary);
+}
+
+html[data-theme='light'] .confirm-detail.warning {
+  background: rgba(209, 56, 64, 0.08);
+  border-color: rgba(209, 56, 64, 0.30);
+  color: #a12028;
+}
+
+/* ---------- 8. 四象限页（画布 & 列表）---------- */
+
+html[data-theme='light'] .quadrant-viewport {
+  background: #f8f6f2;
+  border-color: var(--border);
+}
+
+html[data-theme='light'] .hint-pill {
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(28, 34, 46, 0.10);
+  box-shadow: 0 2px 8px rgba(24, 30, 42, 0.06);
+}
+
+html[data-theme='light'] .quadrant-page .q1 {
+  --quadrant-ink: var(--quadrant-one);
+  --quadrant-text: #7a2e07;
+}
+
+html[data-theme='light'] .quadrant-page .q2 {
+  --quadrant-ink: var(--quadrant-two);
+  --quadrant-text: #6a4704;
+}
+
+html[data-theme='light'] .quadrant-page .q3 {
+  --quadrant-ink: var(--quadrant-three);
+  --quadrant-text: #0b5555;
+}
+
+html[data-theme='light'] .quadrant-page .q4 {
+  --quadrant-ink: var(--quadrant-four);
+  --quadrant-text: #3a2f85;
+}
+
+html[data-theme='light'] .quadrant-label {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+html[data-theme='light'] .quadrant-label.q1 {
+  color: #b54509;
+  border-color: rgba(212, 93, 24, 0.58);
+}
+
+html[data-theme='light'] .quadrant-label.q2 {
+  color: #8f5c02;
+  border-color: rgba(184, 125, 10, 0.58);
+}
+
+html[data-theme='light'] .quadrant-label.q3 {
+  color: #086362;
+  border-color: rgba(14, 124, 123, 0.55);
+}
+
+html[data-theme='light'] .quadrant-label.q4 {
+  color: #46399c;
+  border-color: rgba(91, 78, 184, 0.55);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .quadrant-label {
+  background: color-mix(in srgb, var(--quadrant-ink) 16%, rgba(255, 255, 255, 0.92));
+  border-width: 1.5px;
+  font-weight: 650;
+  box-shadow: 0 2px 8px rgba(20, 34, 62, 0.10);
+}
+
+html[data-theme='light'] .event-card {
+  background: color-mix(in srgb, var(--quadrant-ink) 10%, rgba(255, 255, 255, 0.93));
+  border-color: color-mix(in srgb, var(--quadrant-ink) 58%, transparent);
+  box-shadow: inset 3px 0 0 var(--quadrant-ink), 0 2px 8px rgba(24, 30, 42, 0.08);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .event-card {
+  background: color-mix(in srgb, var(--quadrant-ink) 17%, rgba(255, 255, 255, 0.92));
+  border: 1.5px solid color-mix(in srgb, var(--quadrant-ink) 72%, transparent);
+  box-shadow:
+    inset 4px 0 0 var(--quadrant-ink),
+    inset 0 1px 0 rgba(255, 255, 255, 0.90),
+    0 4px 14px rgba(18, 32, 60, 0.14);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .quadrant-page .q1 { --quadrant-text: #632203; }
+html[data-theme='light'][data-light-style='liquid'] .quadrant-page .q2 { --quadrant-text: #573700; }
+html[data-theme='light'][data-light-style='liquid'] .quadrant-page .q3 { --quadrant-text: #064544; }
+html[data-theme='light'][data-light-style='liquid'] .quadrant-page .q4 { --quadrant-text: #2e2373; }
+
+html[data-theme='light'] .event-card.overdue {
+  box-shadow: 0 0 0 2px rgba(209, 56, 64, 0.28), 0 2px 8px rgba(209, 56, 64, 0.14);
+}
+
+html[data-theme='light'] .event-card.dragging {
+  box-shadow: 0 10px 26px rgba(24, 30, 42, 0.18);
+}
+
+html[data-theme='light'] .event-input {
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 6px 20px rgba(24, 30, 42, 0.14);
+}
+
+html[data-theme='light'] .event-photos {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 16px rgba(24, 30, 42, 0.14);
+}
+
+html[data-theme='light'] .event-photo {
+  border-color: rgba(28, 34, 46, 0.18);
+  background: var(--panel);
+  box-shadow: 0 2px 6px rgba(24, 30, 42, 0.12);
+}
+
+html[data-theme='light'] .event-photo-empty {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(28, 34, 46, 0.05) 0px,
+    rgba(28, 34, 46, 0.05) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+html[data-theme='light'] .quadrant-toolbar button,
+html[data-theme='light'] .quadrant-view-toggle button {
+  background: rgba(28, 34, 46, 0.04);
+}
+
+html[data-theme='light'] .quadrant-toolbar button:hover {
+  color: var(--text);
+  border-color: rgba(34, 114, 216, 0.55);
+}
+
+html[data-theme='light'] .quadrant-toolbar-actions > .quadrant-tool-primary {
+  color: #144d9c;
+  background: rgba(34, 114, 216, 0.12);
+  border-color: rgba(34, 114, 216, 0.34);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .quadrant-toolbar-actions > button {
+  background: rgba(255, 255, 255, 0.68);
+  color: var(--text);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .quadrant-toolbar-actions > .quadrant-tool-primary {
+  color: #0e4696;
+  background: rgba(232, 243, 255, 0.88);
+  border-color: rgba(26, 108, 224, 0.45);
+}
+
+html[data-theme='light'] .quadrant-view-toggle {
+  background: rgba(28, 34, 46, 0.06);
+}
+
+html[data-theme='light'] .quadrant-view-indicator {
+  border-color: rgba(34, 114, 216, 0.30);
+  background: rgba(255, 255, 255, 0.90);
+  box-shadow: 0 1px 4px rgba(24, 30, 42, 0.08);
+}
+
+html[data-theme='light'] .quadrant-view-toggle button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+html[data-theme='light'] .event-group-badge,
+html[data-theme='light'] .event-group-info-btn,
+html[data-theme='light'] .quadrant-group-expanded-header {
+  border-color: rgba(34, 114, 216, 0.32);
+  color: #164e9e;
+  background: rgba(235, 244, 255, 0.94);
+}
+
+html[data-theme='light'] .quadrant-group-expanded-header .event-group-info-btn {
+  border-color: transparent;
+  background: transparent;
+}
+
+html[data-theme='light'] .quadrant-group-expanded-header .event-group-info-btn:hover {
+  border-color: rgba(34, 114, 216, 0.32);
+  background: rgba(34, 114, 216, 0.12);
+}
+
+html[data-theme='light'] .quadrant-group-expanded-frame {
+  background: color-mix(in srgb, var(--quadrant-ink) 8%, rgba(255, 255, 255, 0.35));
+}
+
+html[data-theme='light'] .quadrant-group-connectors path {
+  stroke: #8c96a6;
+}
+
+html[data-theme='light'] .quadrant-group-anchor {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(24, 30, 42, 0.08);
+}
+
+html[data-theme='light'] .quadrant-overview-marker::before {
+  box-shadow: 0 0 0 1px #ffffff;
+}
+
+html[data-theme='light'] .quadrant-overview-marker:hover::before,
+html[data-theme='light'] .quadrant-overview-marker.selected::before,
+html[data-theme='light'] .quadrant-overview-marker:focus-visible::before {
+  outline-color: var(--text);
+}
+
+html[data-theme='light'] .quadrant-overview-marker.group-anchor::before {
+  background: #ffffff;
+}
+
+html[data-theme='light'] .quadrant-drop-instruction {
+  color: #144d9c;
+  background: #e8f1fd;
+  border-color: #b2cff6;
+}
+
+html[data-theme='light'] .quadrant-list-event {
+  border-color: color-mix(in srgb, var(--quadrant-ink) 32%, rgba(28, 34, 46, 0.10));
+  background: color-mix(in srgb, var(--quadrant-ink) 8%, rgba(255, 255, 255, 0.86));
+  box-shadow: inset 3px 0 0 var(--quadrant-ink);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .quadrant-list-event {
+  border-color: color-mix(in srgb, var(--quadrant-ink) 46%, rgba(255, 255, 255, 0.65));
+  background: color-mix(in srgb, var(--quadrant-ink) 14%, rgba(255, 255, 255, 0.90));
+  box-shadow: inset 3.5px 0 0 var(--quadrant-ink), 0 2px 6px rgba(18, 32, 60, 0.08);
+}
+
+html[data-theme='light'] .quadrant-list-event.group-drop-target {
+  outline-color: var(--accent);
+}
+
+html[data-theme='light'] .quadrant-list-column[data-drop-active] {
+  border-color: rgba(34, 114, 216, 0.55);
+}
+
+html[data-theme='light'] .quadrant-list-drag {
+  color: #7c8594;
+}
+
+html[data-theme='light'] .quadrant-list-actions button:hover {
+  color: var(--text);
+  background: var(--light-hover);
+}
+
+html[data-theme='light'] .quadrant-list-actions button:active {
+  background: rgba(28, 34, 46, 0.09);
+}
+
+html[data-theme='light'] .quadrant-list-event.group-drop-target::after {
+  border-color: rgba(34, 114, 216, 0.55);
+}
+
+html[data-theme='light'] .quadrant-list-children {
+  border-left-color: rgba(34, 114, 216, 0.32);
+}
+
+html[data-theme='light'] .quadrant-list-event.is-group-member {
+  background: color-mix(in srgb, var(--quadrant-ink) 5%, rgba(255, 255, 255, 0.92));
+}
+
+html[data-theme='light'] .quadrant-list-group {
+  border-color: rgba(34, 114, 216, 0.24);
+  color: #1954a6;
+  background: rgba(34, 114, 216, 0.08);
+}
+
+html[data-theme='light'] .quadrant-list-drag-preview {
+  border-color: rgba(34, 114, 216, 0.45);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 28px rgba(24, 30, 42, 0.16);
+}
+
+html[data-theme='light'] .quadrant-list-drag-preview.is-grouping {
+  border-color: var(--success);
+  box-shadow: 0 0 0 5px rgba(42, 136, 70, 0.16);
+}
+
+html[data-theme='light'] .quadrant-list-drag-preview small {
+  color: var(--success);
+}
+
+html[data-theme='light'] .quadrant-dialog-close {
+  background: var(--light-subtle);
+}
+
+html[data-theme='light'] .quadrant-group-move select,
+html[data-theme='light'] .quadrant-group-add select,
+html[data-theme='light'] .quadrant-group-member-actions > select,
+html[data-theme='light'] .quadrant-group-member-actions > button {
+  background: var(--card);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme='light'] .quadrant-group-member-actions > button:hover {
+  background: var(--light-hover);
+  border-color: var(--accent);
+}
+

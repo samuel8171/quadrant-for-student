@@ -1,0 +1,1061 @@
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .sidebar {
+    --sidebar-gap: 18px;
+    width: 176px;
+    min-width: 176px;
+    padding: 16px 10px;
+    gap: var(--sidebar-gap);
+  }
+
+  .brand {
+    gap: 8px;
+    padding: 0 4px;
+  }
+
+  .brand-name {
+    font-size: 16px;
+  }
+
+  .nav-item {
+    gap: 8px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .tagline {
+    padding: 10px;
+    font-size: 11px;
+  }
+
+  .page,
+  .quadrant-page,
+  .weekly-page,
+  .review-page,
+  .day-page {
+    /* 平板横竖屏同样避让顶部安全区（iPad 无灵动岛时该值为 0，无副作用）。 */
+    padding: calc(22px + var(--safe-top)) 20px 22px;
+  }
+
+  .goal-columns {
+    gap: 16px;
+  }
+
+  .goal-column {
+    padding: 14px;
+  }
+
+  .week-grid {
+    grid-template-columns: 46px repeat(7, minmax(88px, 1fr));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+  }
+
+  .week-gutter-head {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+  }
+
+  .week-col-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: rgba(12, 14, 18, 0.94);
+  }
+
+  .preset-panel {
+    width: 220px;
+    min-width: 220px;
+    padding: 12px;
+  }
+
+  .day-body {
+    gap: 12px;
+  }
+
+  .day-gutter {
+    width: 46px;
+  }
+
+  .day-hour-label {
+    padding-right: 6px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    /*
+     * 底部导航条高。
+     *
+     * 高度沿革 78 → 58 → 66。78px 时圆角与内边距吃掉太多，收到 58px 是为
+     * 给内容区省 20px；但 58 减去内边距 6×2 与边框 1×2 后内容高只剩 44px，
+     * 而「图标 20 + 间距 3 + 文字 11」实需 34px，上下仅余 5px，视觉上很局促。
+     *
+     * 定 66px：内容高 = 66 − 5×2(内边距) = 56px（描边已随玻璃化移除，原为 54），
+     * 图标+文字 34px 居中后上下各留 11px 呼吸；单个入口高 56px，
+     * 远高于 44px 触摸下限。代价是内容区少 8px。
+     */
+    --mobile-nav-height: 66px;
+
+    /*
+     * 菜单行高在手机端放大到 48px（触摸目标）。
+     * 组件侧的 useMenuRowHeight 会把这个值读回去算玻璃中心点，
+     * 所以这里改了行高，菜单定位也跟着走，不需要去改 TS。
+     */
+    --gs-menu-row: 48px;
+  }
+
+  body {
+    overflow: hidden;
+  }
+
+  .app {
+    display: block;
+    position: relative;
+    height: var(--app-height);
+  }
+
+  .content {
+    height: 100%;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 100;
+    left: 12px;
+    right: 12px;
+    /*
+     * 安全区只在 bottom 这里避让一次。
+     *
+     * 曾经在 padding-bottom 里又叠了一遍 env(safe-area-inset-bottom)，
+     * 属双重计算：bottom 已经把整条导航抬到安全区之上，padding 再加一次
+     * 纯属白挤内容。Safari 标签页下 inset-bottom 只有 ~8px 不易察觉，
+     * 但 PWA standalone 下是 34px，会把本来就紧的内容区再削掉一层。
+     * 规则：定位负责避让，padding 不叠加。
+     */
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto;
+    min-width: 0;
+    height: var(--mobile-nav-height);
+    /* 内边距收到 5px，把省下的 2px 让给内容（见 --mobile-nav-height 的推导）。 */
+    padding: 5px 8px;
+    display: block;
+    /*
+     * 底栏的**保底底色**已搬到玻璃层里（R3-F2，2026-10-03）—— 这里**置为透明**。
+     *
+     * 原本这层 50% 不透明的底画在 `.sidebar` 上。问题在于 `.sidebar` 是
+     * `z-index: 100` 的堆叠上下文，**保底底与五个导航项的文字同在里面**；
+     * 而材质板在它外面（挂在 `.app` 上，见 App.tsx 与 glass.css §五），
+     * 只要板压过 100 就把**整棵** `.sidebar` 一起压过 —— 包括文字。
+     *
+     *   实测（`scripts/dock-label-order-probe.mjs`，导航标签笔画对比度，材质开/关）：
+     *     板 z:103（曾用修法）  开 1.28 / 关 2.38   Δ−1.10  ← 文字被玻璃盖住
+     *     底搬进玻璃层 + 板 z:50 开 5.93 / 关 5.90  Δ+0.03  ← 文字清楚，材质也活
+     *
+     * 病根是底与文字挤在同一个堆叠上下文，外部任何 z 都插不进两者之间。
+     * 所以底搬到 `.gs-layer--dock` 内、材质板**之前**（`.gs-dock-floor`，
+     * 见 DockGlass.tsx 的 `layerPrefix`），层级变成
+     *   底(z:0) → 材质板(z:50) → 本层(z:100, 只剩导航)
+     * 板夹在中间：够得着糊底，又压不到文字。
+     *
+     * ⚠️ 本层置透明后，**首帧的可读性由玻璃层里那层底兜住**（它是无条件渲染的，
+     * 不像 `panel` 那样等 `laid`）—— 别把 `.gs-dock-floor` 也删了，否则首帧
+     * 导航文字会直接落在页面内容上。不透明度仍由 `--gs-dock-floor`（0.5）管。
+     *
+     * ---------- 以下为搬迁前的原文（保留作为"为什么当初要有这层底"的记录）----------
+     *
+     * 桌面基类给 .sidebar 的 `background: var(--panel)` 是**不透明**的，必须换掉：
+     * 那层实色底会把玻璃本来要采的身后内容整条挡死（2026-10-02 R2-K 实测：
+     * 不换时 dock 区域条纹 std(开)=std(关)=0，是纯实心条；换掉后材质才采得到东西）。
+     * 实测数字与复跑命令见 docs/probes/dock-glass/ 与 scripts/dock-glass-retention.mjs。
+     */
+    background: transparent;
+    /*
+     * ---------- 材质已交给液态玻璃 ----------
+     *
+     * 原来的实色底（0.78）+ 24px 模糊 + 描边 + 投影全部移除：这些由
+     * components/glass 的玻璃层接管。而且**必须**移除——留着的话玻璃之上
+     * 会再压一层 0.78 不透明的底，折射与被模糊的内容全被盖住，观感与
+     * 改造前几乎一样，那层滤镜就是白付的开销。
+     *
+     * 这里只留几何（位置、尺寸、内边距）与上面那层保底底。
+     * 描边一并去掉，因此内容盒高度由 54 变成 56，
+     * 与 glass.css 里 `.gs-dock-plate` 的 56px 严格对应，改一处必须改另一处。
+     *
+     * 圆角仍需保留：玻璃层的圆角由外观设置驱动（--gs-radius），
+     * 这条让 .sidebar 自身跟着走，指示块再用 calc 减一圈。
+     */
+    border-radius: var(--gs-radius, 32px);
+  }
+
+  .brand,
+  .tagline {
+    display: none;
+  }
+
+  /* 这两个按钮只在桌面外壳（window.quadrantApi）下渲染，此处为触屏外壳兜底。
+     内边距收到 5px 后 top 同步下移，保证与导航项垂直居中对齐。 */
+  .sync-button,
+  .login-button { position: absolute; right: 8px; top: 5px; height: 54px; min-width: 44px; width: 44px; padding: 4px 2px; flex-direction: column; font-size: 10px; }
+  .upload-button { display: none; }
+  .sync-message { position: fixed; right: 14px; bottom: calc(var(--mobile-nav-height) + 18px); z-index: 110; }
+
+  .nav {
+    height: 100%;
+    display: grid;
+    /* 五列：五个页面项。外观入口已移入「我的」的设置组，不再占这里的格子。 */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  /*
+   * 底部栏沿用与左侧栏**同一个**指示块和同一条 transition，只是把滑动轴从纵向
+   * 换成横向。translateX 里的百分比相对元素自身宽度，所以「自身宽 + gap」正好
+   * 等于 grid 一格的步长，等分时不需要知道任何像素值——换列数只需改这里的分母。
+   * 五列时 4 个间隙共 8px。
+   *
+   * --nav-index 由页面项给出（0~4），桌面端与手机端都由它驱动指示块。
+   */
+  .nav-indicator {
+    display: block;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    height: auto;
+    width: calc((100% - 8px) / 5);
+    /*
+     * 与容器圆角同步。容器圆角由外观设置驱动（--gs-radius），内层比外层
+     * 小一圈才贴合；减 11px 使默认设置（32px）下正好得到原来的 21px。
+     */
+    border-radius: calc(var(--gs-radius, 32px) - 11px);
+    background: rgba(77, 163, 255, 0.18);
+    background-image: none;
+    border: 1px solid rgba(77, 163, 255, 0.55);
+    box-shadow: 0 0 18px rgba(77, 163, 255, 0.14);
+    transform: translateX(calc(var(--nav-index, 0) * (100% + 2px)));
+  }
+
+  .nav-item {
+    min-width: 0;
+    min-height: 44px;
+    height: 100%;
+    padding: 5px 2px;
+    gap: 3px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 21px;
+    font-size: 11px;
+    line-height: 1.15;
+    text-align: center;
+    color: #b8bdc8;
+  }
+
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /*
+   * 高亮完全交给指示块（与桌面端同一套逻辑），激活项本身交回透明：
+   * 否则两层高亮叠在一起，指示块滑走之后旧项还会留一圈残留底色。
+   */
+  .nav-item.active {
+    color: #fff;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .page,
+  .quadrant-page,
+  .weekly-page,
+  .review-page,
+  .day-page {
+    /*
+     * 上内边距必须叠加顶部安全区，并且要**多留 12px 余量**。
+     *
+     * 第一轮只写到 `calc(12px + var(--safe-top))`，探针量「盒顶 top」达标
+     * （恰好 = safe-top），但真机上标题仍被状态栏虚化一部分。原因是
+     * `env(safe-area-inset-top)` 给的是**安全区的硬边界**，而 iOS 状态栏那层
+     * 毛玻璃在边界之下还有 8~14px 的渐变羽化带。盒顶贴在边界上，标题墨迹
+     * （实测从盒顶再往下 12px 才开始）正好落进羽化区。
+     *
+     * 所以这里写成 12 + safe-top + 12：第一个 12px 是原有的版式留白，
+     * 后面独立的 12px 专门用来把墨迹推出羽化带。实测墨迹余量 12.3 → 24.3px。
+     *
+     * 避让只做一次：这里负责把内容推到安全区之下，页面内部不再叠加
+     * env(safe-area-inset-top)。左右不涉及安全区（竖屏不裁切），
+     * 横屏的左右安全区由 .app 的溢出裁切兜住，本项目只支持竖屏。
+     */
+    padding: calc(24px + var(--safe-top)) 12px calc(16px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+  }
+
+  .review-header {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .review-header h1 {
+    font-size: 19px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .review-header-actions {
+    width: auto;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .review-btn {
+    justify-content: center;
+    min-width: 0;
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .review-sliders {
+    gap: 8px;
+    margin: 4px 0 8px;
+    padding: 8px;
+  }
+
+  /*
+   * 标签与轨道同行（原先标签独占一行，行内容高约 76px 而 flex:1 只给到 44px，
+   * 每行溢出约 43px，导致标签被轨道压住、第三条轨道压到文本框）。
+   * 标签定宽 → 三条轨道必然等长。
+   */
+  .review-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    border-radius: 12px;
+    background: transparent;
+  }
+
+  .review-slider-label {
+    display: block;
+    flex: 0 0 68px;
+    width: 68px;
+    margin-bottom: 0;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .review-textarea {
+    min-height: 96px;
+    padding: 12px;
+    font-size: 16px;
+    overflow-y: auto;
+  }
+
+  .review-toast,
+  .mine-toast {
+    bottom: calc(20px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
+
+  .review-record-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 10px;
+  }
+
+  .review-record-date,
+  .review-record-size {
+    grid-column: 2;
+    font-size: 11px;
+  }
+
+  .review-record-size {
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .page-header {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .page-header h1 {
+    font-size: 19px;
+  }
+
+  .quadrant-header {
+    flex: none;
+    margin-bottom: 10px;
+  }
+
+  .event-handle {
+    width: 14px;
+    height: 14px;
+    left: 4px;
+    border-width: 2px;
+  }
+
+  /*
+   * 手机端缩略图放大到 56px：46px 在这个尺寸下比指尖（约 8-10mm ≈ 40px）
+   * 还小，加上堆叠时的负 margin，实际可点面积只剩 ~32px，很容易点错张数。
+   * 堆叠间距同步收到 -18px，保持总宽不至于溢出卡片太多。
+   */
+  .event-photos {
+    --photo-overlap: -18px;
+  }
+
+  .event-photo {
+    width: 56px;
+    height: 56px;
+  }
+
+  /*
+   * 手机端删除按钮放大到 20px（桌面 16px）。
+   *
+   * 热区靠 `.event-photo-delete::before` 的 inset 撑开，所以视觉尺寸不必大；
+   * 但 16px 的圆点在 56px 的缩略图上比例偏低，加上"确认删除"那一下需要
+   * 明确的视觉变化，放大一点更容易命中。
+   */
+  .event-photo-delete {
+    width: 20px;
+    height: 20px;
+    top: -6px;
+    right: -6px;
+  }
+
+  .image-viewer-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .page-switch-up,
+  .page-switch-down {
+    animation-duration: 0.2s;
+  }
+
+  .page-switch-up {
+    animation-name: page-switch-up-mobile;
+  }
+
+  .page-switch-down {
+    animation-name: page-switch-down-mobile;
+  }
+
+  .icon-btn,
+  .back-btn,
+  .day-nav-btn,
+  .day-add-btn,
+  .day-done-btn,
+  .review-btn,
+  .add-group-btn,
+  .add-goal-btn {
+    min-height: 44px;
+  }
+
+  .icon-btn {
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .day-nav-btn {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .week-board {
+    overflow: hidden;
+    padding-bottom: 4px;
+  }
+  .week-grid {
+    grid-template-columns: 52px repeat(7, minmax(var(--mobile-week-day-min-width, 96px), 1fr));
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .week-col {
+    min-width: var(--mobile-week-day-min-width, 96px);
+  }
+
+  .week-col-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #0e1117;
+  }
+
+  .week-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background: #0e1117;
+  }
+
+  .week-gutter-head {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    background: #0e1117;
+  }
+
+  /*
+   * 预设面板在手机上改为「底部悬浮抽屉」：脱离 .day-body 的纵向流（否则它会
+   * 把时间轴挤到只剩 135px，见 docs/probes/mobile-density.md），默认只露一条
+   * 46px 把手，展开时以半透明浮层**盖**在时间轴上而不是挤压它。
+   *
+   * 材质读外观设置的三个变量，**不自己写死一份**。理由有两条：
+   * ① 同一块屏幕上不该出现两套互不相干的玻璃参数——用户在设置面板里调了模糊/
+   *    饱和度，这个抽屉必须跟着变，否则「设置」只对一半的浮层生效；
+   * ② 它本来就是手搓的 `blur(24px) saturate(150%)`，改成引用变量后这两条硬编码
+   *    消失，`--gs-blur` / `--gs-sat` 回到「唯一的定义处」。
+   *
+   * 染色取「加重档」（--gs-tint-strong）：抽屉里有可点击的预设卡片，
+   * 底太透会让卡片边缘糊在时间轴上，判定不了点到哪儿。
+   *
+   * **此处刻意不上折射**，与弹窗/菜单的处置不同。它不是瞬时浮层而是
+   * 一块「工作面」：卡片是 draggable 的，拖动时折射位移会让整块面板随指针游动；
+   * 且它的展开/收起靠 `.preset-collapse` 的 `grid-template-rows: 0fr → 1fr`
+   * 过渡，需要自己是一个有真实高度的普通盒——玻璃层的根节点是
+   * `position:absolute` 的 shrink-to-fit，托不住这条高度过渡。
+   * 代价是 Android Chrome 上它是纯 CSS 材质，与桌面端时间轴的口径一致。
+   */
+  .preset-panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+    z-index: 90;
+    width: auto;
+    min-width: 0;
+    max-height: min(300px, 46dvh);
+    padding: 0;
+    border-radius: var(--gs-radius, 32px);
+    background: var(--gs-tint-strong, rgba(31, 34, 40, 0.9));
+    box-shadow: var(
+      --gs-shadow-strong,
+      0 12px 36px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1)
+    );
+    backdrop-filter: blur(var(--gs-blur, 16.8px)) saturate(var(--gs-sat, 140%));
+    -webkit-backdrop-filter: blur(var(--gs-blur, 16.8px)) saturate(var(--gs-sat, 140%));
+    overflow: hidden;
+  }
+
+  .preset-head {
+    height: 46px;
+    margin-bottom: 0;
+    padding: 0 4px 0 12px;
+  }
+
+  .preset-panel.expanded .preset-head {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .preset-toggle {
+    min-height: 44px;
+  }
+
+  .preset-toggle svg {
+    transition: transform 0.15s ease;
+  }
+
+  .preset-panel.collapsed .preset-toggle svg {
+    transform: rotate(-90deg);
+  }
+
+  .day-body {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /*
+   * 390px 宽时「返回 + 两个翻页 + 日期 + 添加」正好挤爆：添加按钮被压到换行，
+   * 工具条从 44px 涨到 48px。日期让出弹性宽度并省略号截断，其余按钮一律不收缩。
+   */
+  .day-topbar {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .day-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0 4px 0 2px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .day-add-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+
+  /* 补计划期间顶栏会同时出现「添加」与「完成」：两者都压到最紧凑，把宽度留给日期。 */
+  .day-done-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+
+  .day-scroll {
+    min-height: 0;
+    width: 100%;
+    /* 收起态的把手盖在时间轴底部之上：留出等量余量让最后几条日程能滚到把手之外。 */
+    padding-bottom: calc(46px + 10px);
+  }
+
+  /*
+   * 展开/收起走 grid-template-rows 0fr → 1fr 的高度过渡。
+   * 为什么不用 max-height：max-height 的过渡是按"猜的那个上限"计时的，内容比上限矮
+   * 就会出现"先动完再干等"，且卡顿感随内容长度变化；fr 是在计算后的真实高度之间插值，
+   * 时长恒定、不需要 JS 量 scrollHeight。
+   * 内层 .preset-list 的 min-height: 0 是这套写法的前提，缺了它轨道压不到 0。
+   */
+  .preset-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+    flex: 0 0 auto;
+    transition: grid-template-rows 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    /*
+     * 必须裁剪：内层 .preset-list 有 10/12px 的纵向内边距，而 border-box 下 padding
+     * 是硬性的——轨道压到 0fr 只能把元素盒高变成 0，padding 仍占位，收起后会长出
+     * 22px 的残留（实测过）。在轨道外层裁一刀才是干净的零高度。
+     */
+    overflow: hidden;
+  }
+
+  .preset-panel.collapsed .preset-collapse {
+    grid-template-rows: 0fr;
+  }
+
+  /* 抽屉内预设改横向滚动条：一行铺开若干张，取代原先 260px 高的纵向列表。 */
+  .preset-list {
+    min-height: 0;
+    flex-direction: row;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 8px;
+    /*
+     * 这里**不能写 padding**。padding 属于元素自身的盒子，border-box 下哪怕高度被
+     * 0fr 轨道压成 0，这 10/12px 内边距依然是硬性的最小外尺寸，收起后会残留 22px
+     * （实测过）。留白改用下面的伪元素与卡片外边距，它们属于内容，可以被裁掉。
+     */
+    padding: 0;
+    scroll-snap-type: x proximity;
+    scroll-padding-left: 12px;
+    overscroll-behavior-x: contain;
+  }
+
+  /* 列表首尾留白：伪元素同样是 flex item，收起时随内容一起被裁剪。 */
+  .preset-list::before,
+  .preset-list::after {
+    content: '';
+    flex: 0 0 12px;
+  }
+
+  /*
+   * 收起后列表必须脱离焦点序列，否则 Tab 会走进看不见的卡片。visibility 的切换
+   * 延到过渡结束（0.28s）才发生，动画进行期间内容仍然可见，不会出现"边收边消失"。
+   */
+  .preset-panel.collapsed .preset-list {
+    visibility: hidden;
+    transition: visibility 0s linear 0.28s;
+  }
+
+  .preset-card {
+    flex: 0 0 162px;
+    min-height: 88px;
+    height: auto;
+    /* 抽屉的纵向留白放在这里（而不是列表的 padding），底部多留 3px 避开横向滚动条。 */
+    margin: 10px 0 15px;
+    cursor: pointer;
+    scroll-snap-align: start;
+  }
+
+  /*
+   * 触屏没有 hover，桌面端的「悬停才显示操作区」等于把编辑/删除彻底藏起来。
+   * 抽屉里把两个小尺寸透明图标按钮常驻在右下角，避免撑高或遮挡预设卡片。
+   */
+  .preset-actions {
+    position: static;
+    align-self: flex-end;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-top: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .preset-list:not(.preset-sort-list) .preset-actions .icon-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+  }
+
+  .preset-title {
+    padding-right: 0;
+  }
+
+  .goal-columns {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .goal-column {
+    padding: 14px;
+  }
+
+  .goal-card,
+  .subtask-card {
+    min-height: 56px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .goal-card .icon-btn,
+  .subtask-card .icon-btn,
+  .group-card-head .icon-btn {
+    flex: none;
+  }
+
+  /* 窄屏：三个图标收进 "…"（点击后从底部弹出），只在卡片上留一个 44px 控件。 */
+  .goal-actions {
+    display: none;
+  }
+
+  .goal-card .goal-more,
+  .subtask-card .goal-more {
+    display: inline-flex;
+  }
+
+  /*
+   * 只给外层触摸区 44px。可见圆环的尺寸由后面的规则单独给定，
+   * 不跟着放大——否则描边会被撑到 44px 粗得离谱。
+   */
+  .goal-check {
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .add-goal-row,
+  .add-subtask-row {
+    flex-wrap: wrap;
+  }
+
+  .add-goal-row input,
+  .add-subtask-row input {
+    min-width: 0;
+    min-height: 44px;
+    /*
+     * 16px 是 iOS 的分水岭：聚焦时如果输入框计算字号 < 16px，
+     * Safari/standalone 会自动把页面放大到一眼能看清的程度，
+     * 而 blur 之后**不会**自动缩回去——表现为"点一下输入框，整页就变大了"。
+     * 桌面端该行是 14px，移动端必须抬到 16px 才能挡住这个自动缩放。
+     */
+    font-size: 16px;
+  }
+
+  .subtask-topbar {
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .subtask-topbar .back-btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 6px 10px;
+    gap: 4px;
+    font-size: 13px;
+  }
+
+  .subtask-topbar .subtask-header {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-basis: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .subtask-topbar .subtask-header h1 {
+    width: 100%;
+    font-size: 17px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtask-topbar .subtask-progress {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .subtask-topbar .add-group-btn {
+    margin-left: 0;
+    flex: none;
+    white-space: nowrap;
+    padding: 6px 10px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .subtask-area {
+    overflow-y: auto;
+  }
+
+  .group-grid {
+    width: 100% !important;
+    max-width: 1000px;
+    height: auto !important;
+    margin: 0;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+
+  .group-card {
+    min-height: 0;
+    height: max-content;
+    overflow: visible;
+  }
+
+  .group-card-body {
+    overflow: visible;
+    flex: none;
+  }
+
+  .goal-check { width: 44px; height: 44px; align-items: center; justify-content: center; }
+  /*
+   * 可见尺寸由 10px 提到 20px：10px 的圆放不下「环 2px + 间隙 1.5px」这层细节，
+   * 会糊成一坨。触摸区仍是外层 .goal-check 的 44px，不受影响。
+   */
+  .goal-check .checkmark { width: 20px; height: 20px; border-radius: 50%; }
+  .goal-title { flex: 1; min-width: 0; text-align: left; }
+  .review-sliders { flex: 0 0 auto; }
+  .review-sliders { height: 150px; box-sizing: border-box; gap: 0; }
+  .review-slider-row { flex: 1; min-height: 0; }
+  /* 行内不再需要竖向压缩，沿用移动端 44px 触摸目标（原 30px 覆盖已移除）。 */
+  .review-textarea { flex: 1; min-height: 0; max-height: none; }
+
+  /*
+   * `.context-menu` 的定位与材质块**已整体删除**：三处菜单（四象限画布、
+   * 日视图、目标卡溢出）现在都走玻璃层，定位与背景由 glass.css 负责。
+   * 手机档原来是「贴底弹出 + z-index 110」，其中贴底形态只属于目标卡菜单，
+   * 现在由 GoalsPage 的 OverflowMenu 自己算底部锚点；z-index 110 搬到了
+   * glass.css 的 `.gs-layer--menu` 手机档（dock 是 100，菜单必须压过它）。
+   * 保留下来的只有下面的 `.context-item` 排版。见 components/glass/glass.css。
+   */
+
+  .context-item {
+    /*
+     * 行高改用变量统一给出。原来是 `min-height: 48px`——它大于 `.context-item`
+     * 的 `height` 时会胜出，于是菜单行高在桌面是 34、手机是 48，
+     * 而组件侧按 34 推中心点，菜单整体偏移了 49px。
+     * 现在两边读同一个 `--gs-menu-row`（手机 48 见 :root 覆盖）。
+     */
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .context-item.danger {
+    color: #ff7b80;
+  }
+
+  /*
+   * 手机端的弹窗从「贴底抽屉」改为「居中卡片」，**这是本轮的一次有意的版式变更**，
+   * 不是顺手改的，理由如下：
+   *
+   * 原实现靠 `.modal-mask {
+  contain: layout style; align-items: flex-end }` + `.modal { width: min(100%,560px);
+   * border-radius: 22px 22px 0 0 }` 把它压到屏幕底部。但玻璃层的定位不参与
+   * 父容器的 flex 排布 —— 它是 `.gs-layer`（满视口定位层）里的绝对定位锚点，
+   * 遮罩的 align-items 对它完全没有作用。
+   *
+   * 想恢复贴底也不是改几行 CSS 能做到的：库的根节点 transform 硬编码
+   * `translate(-50%,-50%)`，它的 top/left 是**中心点**语义，因此"底边贴屏幕底"
+   * 需要先知道面板高度（内容决定，渲染前拿不到）。要么加 ResizeObserver
+   * （首帧会闪），要么引入一套抵消用的补偿变换 + 专用关键帧。
+   * 收益与代价不成比例，尤其是居中卡片天然免疫 iOS 的
+   * `env(safe-area-inset-bottom)` 与 dvh 那堆坑 —— 贴底方案当年正是为此打了补丁。
+   *
+   * 高弹窗（事件表单）靠下面的 `.gs-dialog-body` 限高滚动兜住，不会溢出屏幕。
+   * 若哪天想把抽屉形态找回来，改这里 + glass.css 的定位层，不要再动 `.modal`。
+   */
+  .modal-mask {
+  contain: layout style;
+    /*
+     * padding 归零仍然要保留：遮罩原本给贴底面板留了 0 内边距，居中之后
+     * 由玻璃层自己去留边（视觉上左右各 24px），若这里补 padding 会二次缩进。
+     */
+    padding: 0;
+    /* 必须高于底部 dock(100) 与菜单(110)；改动前就是这个值 */
+    z-index: 120;
+  }
+
+  /*
+   * `.modal` 手机档与 `.modal-actions` 手机档**已整体删除**。
+   *
+   * `.modal` 那几条（width/max-height/border-radius/padding）现在全部无效：
+   * 尺寸与内边距由玻璃层决定，`.modal.glass-host` 已把旧壳属性清零。
+   *
+   * `.modal-actions` 那条不只是失效，**而且有害**：它是为旧的 16px 弹窗内边距
+   * 设计的，用 `margin: 20px -16px -16px` 让按钮行向两侧出血、贴住面板底边。
+   * 玻璃版内边距是 24px，负外边距抵消不掉 24 —— 实测按钮行比正文宽 32px、
+   * 左侧错位 16px、底边只剩 8px（正文侧是 24px），标题与按钮两边不齐。
+   * 按钮的紧凑高度（min-height: 36px）与等分宽度由下面的 `.modal-btn` / `.modal-actions .modal-btn` 保留。
+   */
+
+  .modal-actions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .modal-spacer {
+    display: none;
+  }
+
+  .modal-btn {
+    min-height: 36px;
+  }
+
+  .modal-actions .modal-btn {
+    flex: 1 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 12px;
+    white-space: nowrap;
+  }
+
+  .modal-field select,
+  .modal-field input,
+  .modal-field textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .day-canvas {
+    touch-action: pan-y;
+    min-height: 370px;
+  }
+
+  /*
+   * 事件块的手势分配（移动端）。
+   *
+   * 目标两个，且互斥：
+   *   ① 未长按解锁时，块上的纵向滑动必须是**滚动时间轴**；
+   *   ② 长按 0.4 秒解锁后，块上的移动必须是**拖动块体**。
+   *
+   * 为什么这里是 none 而不是 pan-y（实测结论，别改回去）：
+   * touch-action 在 `pointerdown` 那一刻就**锁存**了，整段手势期间改类无效。
+   * 实测隔离实验：按下时 pan-y、中途把类改成 none，移动仍照样触发原生滚动
+   * 并派发 pointercancel（记录为 `pointermove → pointercancel → SCROLL`）。
+   * 所以想靠 ".armed 时切 none" 来区分两种手势是行不通的。
+   *
+   * 既然 CSS 无法中途切换，就必须**从一开始就拿走浏览器的默认滚动**
+   * （none = 浏览器完全不介入），改用 JS 自己实现滚动：
+   * 未解锁的纵向位移由 useEventBlockScroll 手动写进 .day-scroll 的 scrollTop，
+   * 解锁后的位移交给状态机做拖动。实测确认这条路径两端都成立：
+   * 手指上移 90px → scrollTop +90；下移 80px → scrollTop -80。
+   *
+   * 代价是必须自己维护滚动，收益是两种手势的判定权完全归我们，
+   * 不再有"浏览器先抢走、状态机只能等 pointercancel"的竞态。
+   */
+  .day-event {
+    touch-action: none;
+  }
+
+  /*
+   * 兜底：移动端所有可输入控件一律不低于 16px。
+   * 单条规则写在各组件里容易被后续改动漏掉（本文件里就有 14px/15px 的多处
+   * 输入框），这条放在媒体查询最末尾，用属性选择器一次盖住全部，
+   * 免去每加一个输入框都要记得加字号。
+   * 只影响字体渲染尺寸，不改布局高度（min-height 已单独给到 44px）。
+   */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  .desktop-only { display: none !important; }
+  .mobile-only { display: initial !important; }
+}
+
+@keyframes page-switch-up-mobile {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hint-fade {
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes page-switch-down-mobile {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (min-width: 768px) {
+  .mobile-only { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quadrant-view-indicator { transition: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+  .day-event, .event-card {
+    transition-property: none !important;
+  }
+}
+

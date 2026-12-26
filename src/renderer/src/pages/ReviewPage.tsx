@@ -19,7 +19,7 @@ import { useAppStore } from '../state/appStore'
 
 type ReviewView = 'compose' | 'records'
 
-export default function ReviewPage(): JSX.Element {
+export default function ReviewPage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
   const data = useAppStore((s) => s.data)
   const reviewEdit = useAppStore((s) => s.reviewEdit)
@@ -62,7 +62,7 @@ export default function ReviewPage(): JSX.Element {
     const viewport = window.visualViewport
     const page = pageRef.current
     const editor = taRef.current
-    if (!page || !editor || !viewport || view !== 'compose') return
+    if (!active || !page || !editor || !viewport || view !== 'compose') return
     const update = (): void => {
       const hidden = document.activeElement === editor
         ? page.getBoundingClientRect().bottom - viewport.offsetTop - viewport.height
@@ -80,7 +80,7 @@ export default function ReviewPage(): JSX.Element {
       editor.removeEventListener('blur', update)
       page.style.removeProperty('--review-keyboard-inset')
     }
-  }, [view])
+  }, [active, view])
 
   const saveWord = async (): Promise<void> => {
     try {

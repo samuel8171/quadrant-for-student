@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readCssBundle } from './helpers/readCssBundle'
 import {
   MOBILE_BREAKPOINT,
   MOBILE_NAV_MIN_HEIGHT,
@@ -9,7 +10,7 @@ import {
   resolveButtonTier
 } from '../src/renderer/src/lib/responsiveLayout'
 
-const themeCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme.css'), 'utf8')
+const themeCss = readCssBundle('src/renderer/src/styles/theme.css')
 const mobileCss = themeCss.slice(themeCss.indexOf('@media (max-width: 767px)'))
 const sliderCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/value-slider.css'), 'utf8')
 
@@ -94,7 +95,7 @@ describe('responsive layout metrics', () => {
   })
 
   it('styles quadrant group member controls for light theme', () => {
-    const lightCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme-light.css'), 'utf8')
+    const lightCss = readCssBundle('src/renderer/src/styles/theme-light.css')
     expect(lightCss).toContain("html[data-theme='light'] .quadrant-group-member-actions > select")
     expect(lightCss).toContain("html[data-theme='light'] .quadrant-group-member-actions > button")
   })

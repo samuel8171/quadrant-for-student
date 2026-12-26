@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AppData, ReviewExport } from '../shared/types'
 import { flushPendingWrites, loadData, loadSnapshot, saveData } from './dataStore'
+import { createIpcGuard, isTrustedIpcEvent, type TrustedSenderOptions } from './ipcSecurity'
 import { listReviews, openReview, saveReview } from './review'
 import { deletePhoto, loadPhoto, savePhoto } from './photoStore'
 import {
@@ -20,8 +21,13 @@ import {
 const QUIT_FLUSH_TIMEOUT_MS = 3000
 const customTitleBar = process.platform === 'win32'
 
+const ipcSenderOptions: TrustedSenderOptions = {
+  rendererEntryPath: path.join(__dirname, '../renderer/index.html'),
+  rendererUrl: process.env['ELECTRON_RENDERER_URL']
+}
+
 function windowForControls(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
-  if (event.senderFrame?.parent !== null) return null
+  if (!isTrustedIpcEvent(event, ipcSenderOptions)) return null
   return BrowserWindow.fromWebContents(event.sender)
 }
 
@@ -74,9 +80,10 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+  const ipc = createIpcGuard(ipcMain, ipcSenderOptions)
   if (customTitleBar) {
-    ipcMain.handle('window:is-maximized', (event) => windowForControls(event)?.isMaximized() ?? false)
-    ipcMain.on('window:control', (event, control: unknown) => {
+    ipc.handleOrDefault('window:is-maximized', false, (event) => windowForControls(event)?.isMaximized() ?? false)
+    ipc.onTrusted('window:control', (event, control: unknown) => {
       const window = windowForControls(event)
       if (!window) return
 
@@ -93,62 +100,54 @@ app.whenReady().then(() => {
           break
       }
     })
-    ipcMain.on('window:theme', (event, mode: unknown, background: unknown) => {
+    ipc.onTrusted('window:theme', (event, mode: unknown, background: unknown) => {
       const window = windowForControls(event)
       if (!window || (mode !== 'system' && mode !== 'light' && mode !== 'dark')) return
       nativeTheme.themeSource = mode
       if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) window.setBackgroundColor(background)
     })
-    ipcMain.on('window:icon', (event, style: unknown) => {
+    ipc.onTrusted('window:icon', (event, style: unknown) => {
       const window = windowForControls(event)
       if (!window || (style !== 'modern' && style !== 'classic')) return
       const iconPath = resolveWindowIcon(style)
       if (iconPath) window.setIcon(nativeImage.createFromPath(iconPath))
     })
   }
-  ipcMain.handle('data:snapshot', () => loadSnapshot())
-  ipcMain.handle('data:load', () => loadData())
-  ipcMain.handle('data:save', (_event, data: AppData) => saveData(data))
-  ipcMain.handle('review:save', (_event, payload: ReviewExport) => saveReview(payload))
-  ipcMain.handle('review:list', () => listReviews())
-  ipcMain.handle('review:open', (_event, filePath: string) => openReview(filePath))
-  ipcMain.handle('photo:save', (_event, id: string, dataUrl: string) => savePhoto(id, dataUrl))
-  ipcMain.handle('photo:load', (_event, id: string) => loadPhoto(id))
-  ipcMain.handle('photo:delete', (_event, id: string) => deletePhoto(id))
-  ipcMain.handle('backup:export', (event, fileName: string, content: string) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return exportBackupJsonFile(windowForControls(event), fileName, content)
-  })
-  ipcMain.handle('backup:import', (event) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return importBackupJsonFile(windowForControls(event))
-  })
-  ipcMain.handle('shell:open-external', (event, url: string) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return openAllowedExternalUrl(url)
-  })
-  ipcMain.handle('update:check', (event) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return checkStudentReleaseUpdate(app.getVersion())
-  })
-  ipcMain.handle('update:download', (event, url: string, fileName: string) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return downloadReleaseAsset(windowForControls(event), url, fileName, (progress) => {
+  ipc.handleStrict('data:snapshot', () => loadSnapshot())
+  ipc.handleStrict('data:load', () => loadData())
+  ipc.handleStrict('data:save', (_event, data: AppData) => saveData(data))
+  ipc.handleStrict('review:save', (_event, payload: ReviewExport) => saveReview(payload))
+  ipc.handleStrict('review:list', () => listReviews())
+  ipc.handleResult('review:open', (_event, filePath: string) => openReview(filePath))
+  ipc.handleStrict('photo:save', (_event, id: string, dataUrl: string) => savePhoto(id, dataUrl))
+  ipc.handleStrict('photo:load', (_event, id: string) => loadPhoto(id))
+  ipc.handleStrict('photo:delete', (_event, id: string) => deletePhoto(id))
+  ipc.handleResult('backup:export', (event, fileName: string, content: string) =>
+    exportBackupJsonFile(windowForControls(event), fileName, content)
+  )
+  ipc.handleResult('backup:import', (event) =>
+    importBackupJsonFile(windowForControls(event))
+  )
+  ipc.handleResult('shell:open-external', (_event, url: string) =>
+    openAllowedExternalUrl(url)
+  )
+  ipc.handleResult('update:check', () =>
+    checkStudentReleaseUpdate(app.getVersion())
+  )
+  ipc.handleResult('update:download', (event, url: string, fileName: string) =>
+    downloadReleaseAsset(windowForControls(event), url, fileName, (progress) => {
       if (!event.sender.isDestroyed()) event.sender.send('update:progress', progress)
     })
-  })
-  ipcMain.handle('update:cancel', (event) => {
-    if (event.senderFrame?.parent !== null) return
+  )
+  ipc.handleOrDefault('update:cancel', undefined, () => {
     cancelReleaseDownload()
   })
-  ipcMain.handle('update:open', (event, filePath: string) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return openUpdateFile(filePath)
-  })
-  ipcMain.handle('update:show-in-folder', (event, filePath: string) => {
-    if (event.senderFrame?.parent !== null) return { ok: false, error: '拒绝跨框架调用' }
-    return showUpdateFileInFolder(filePath)
-  })
+  ipc.handleResult('update:open', (_event, filePath: string) =>
+    openUpdateFile(filePath)
+  )
+  ipc.handleResult('update:show-in-folder', (_event, filePath: string) =>
+    showUpdateFileInFolder(filePath)
+  )
   createWindow()
 
   app.on('activate', () => {

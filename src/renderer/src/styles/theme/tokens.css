@@ -1,0 +1,110 @@
+:root {
+  color-scheme: dark;
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --bg: #0f1115;
+  --panel: #1a1d23;
+  --card: #1f242c;
+  --border: #2c3036;
+  --text: #ffffff;
+  --text-secondary: #b0b5c0;
+  --accent: #4da3ff;
+  --selection-slide: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --success: #66bb6a;
+  --danger: #e5484d;
+  /*
+   * 娱币荧光折线的**淡粉色**（spec R2 §7 第 3 项：「蓝色荧光 + 淡粉色荧光折线趋势图」）。
+   * 设计令牌里没有粉色、也造不出一档「淡粉」的既有色，所以这是 R2-I 唯一新增的字面色 ——
+   * 只给这一条趋势线用，不扩散成新色板。
+   */
+  --money-trend-lt: #ff9ecb;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --mobile-nav-height: 78px;
+
+  /*
+   * 右键菜单行高。**这是唯一的定义处**，各断点各给一次（见下文的移动端块）。
+   *
+   * 为什么不能只写在 CSS、还要让组件读它：玻璃体的位置由
+   * 「行数 × 行高 + 内边距」推出中心点（库的 top/left 是中心点语义，
+   * 而尺寸由内容决定，渲染前拿不到）。行高若与组件侧不一致，
+   * 菜单整体就会偏移——实测漏掉移动端的 48px 那次，菜单顶部偏了 49px。
+   *
+   * 也不要反过来在 TS 里写常量：`min-height` 大于 `height` 时会胜出，
+   * 移动端为了触摸目标另行放大过，写死一定对不上。
+   */
+  --gs-menu-row: 34px;
+
+  /*
+   * 顶部安全区（状态栏 / 灵动岛）。
+   *
+   * 为什么必须有：viewport-fit=cover 让内容延伸到状态栏下方（这是 iOS
+   * 全屏的前提），代价是页面自己要把内容避让出来——否则标题会被状态栏
+   * 盖住。实测 iPhone 14 Pro 的 inset-top 是 59px（灵动岛高度），
+   * 不避让时「长期目标」这类页头会被吃掉上半截。
+   *
+   * Safari 标签页里该值为 0（不侵入安全区），所以这条对非全屏场景无影响，
+   * 不需要额外判据去区分标签页与 standalone。
+   *
+   * 抽成变量是为了集中管理：页面容器、四象限悬浮页头、日视图顶栏
+   * 三处都要用它，各写一遍 env() 容易漏。
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  /*
+   * 底部安全区（Home Indicator）。与 `--safe-top` 一起构成"安全区"这一对：
+   * **玻璃弹窗要按两者的差来居中**（见 GlassModal 的 center 注释）——
+   * 只按 50% 居中时，矮屏 + 高面板会让面板顶边钻到状态栏下面（用户报过"上方被遮挡"）。
+   * 抽成变量是为了不再各处写 `env(safe-area-inset-bottom)`（本文件里已经有 5 处内联）。
+   */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /*
+   * 应用视口高度。默认 100dvh（Safari 标签页里它是唯一正确的「可视区」单位）。
+   *
+   * 但 PWA standalone 模式下 100dvh 是错的：iOS 会在冷启动时把
+   * env(safe-area-inset-top) 从 dvh/svh 里减掉（实测 iPhone 14 Pro
+   * 报 793px，真实屏高 852px，差 59px，正好等于灵动岛高度），
+   * 于是布局比屏幕矮一截，底部露出一条缝。此时正确单位是 100lvh/100vh——
+   * standalone 下没有地址栏，「大视口」就等于全屏。
+   *
+   * 覆盖规则见文件末尾的 @media (display-mode: standalone)。
+   */
+  --app-height: 100dvh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+/*
+ * 根容器与 body 同样按 max(100%, --app-height) 撑满全屏（与 glass.css 的 .gs-viewport 同口径）：
+ * iOS PWA standalone 下初始包含块（100%）会比真实屏幕矮一个状态栏安全区（402×874 上报 812px），
+ * 若 html/body 停在 100%，body 上挂的自定义壁纸在 cover/center 模式下会在 y=812 处截断，
+ * 底部露出一条 62px 的纯色留白；同时给 html 补上 --bg 兜底，避免壁纸画布回退到较矮的 ICB。
+ */
+html,
+body,
+#root {
+  height: 100%;
+  height: max(100%, var(--app-height, 0px));
+  min-height: 100%;
+  min-height: max(100%, var(--app-height, 0px));
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  background: var(--bg);
+  color: var(--text);
+  user-select: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+}

@@ -380,12 +380,26 @@ function makeOcrImage(pixels: Pixels, bounds: Rectangle, lightText: boolean): HT
   return canvas
 }
 
+function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('已取消课表识别', 'AbortError')
+  }
+}
+
 export async function recognizeTimetableImage(
   file: File,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal
 ): Promise<TimetableRecognition> {
   onProgress?.(0)
+  throwIfAborted(signal)
   const pixels = await readScreenshot(file)
+  throwIfAborted(signal)
   const grid = findGrid(pixels)
   if (!grid) throw new Error('没有找到支持的课表版式，请保留截图顶部和左侧节次')
   const result = findCourseBlocks(pixels, grid)
@@ -397,6 +411,7 @@ export async function recognizeTimetableImage(
   }
 
   const { createTimetableOcr } = await import('./timetableOcr')
+  throwIfAborted(signal)
   onProgress?.(0.1)
   let finished = 0
   const reportRecognition = (progress: number) => onProgress?.(0.35 + 0.65 * (finished + progress) / jobs)
@@ -404,18 +419,45 @@ export async function recognizeTimetableImage(
     progress => onProgress?.(0.1 + 0.25 * progress),
     reportRecognition
   )
+  let terminated = false
+  const terminateOnce = (): Promise<void> => {
+    if (terminated) return Promise.resolve()
+    terminated = true
+    return worker.terminate()
+  }
+  const onAbort = (): void => {
+    void terminateOnce()
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
+
   const courses: TimetableCourse[] = []
   let teachingWeek: number | undefined
   try {
+    throwIfAborted(signal)
     if (weekBounds) {
-      const heading = await worker.recognize(makeOcrImage(pixels, weekBounds, false), 'line')
+      const headingCanvas = makeOcrImage(pixels, weekBounds, false)
+      let heading = ''
+      try {
+        heading = await worker.recognize(headingCanvas, 'line')
+      } finally {
+        releaseCanvas(headingCanvas)
+      }
       teachingWeek = parseTimetableTeachingWeek(heading)
       finished++
       reportRecognition(0)
     }
     for (const block of result.blocks) {
+      throwIfAborted(signal)
       const bounds = findTimetableTitleBounds(pixels, block)
-      const title = bounds ? cleanTimetableTitle(await worker.recognize(makeOcrImage(pixels, bounds, true))) : ''
+      let title = ''
+      if (bounds) {
+        const blockCanvas = makeOcrImage(pixels, bounds, true)
+        try {
+          title = cleanTimetableTitle(await worker.recognize(blockCanvas))
+        } finally {
+          releaseCanvas(blockCanvas)
+        }
+      }
       if (title) {
         const { weekday, firstPeriod, lastPeriod } = block
         courses.push({ weekday, firstPeriod, lastPeriod, title })
@@ -429,6 +471,7 @@ export async function recognizeTimetableImage(
       teachingWeek
     }
   } finally {
-    await worker.terminate()
+    signal?.removeEventListener('abort', onAbort)
+    await terminateOnce()
   }
 }

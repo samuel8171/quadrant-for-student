@@ -100,7 +100,6 @@ const REQUIRED_FILES = [
   'src/renderer/probe.html',
   'src/renderer/src/main.tsx',
   'src/renderer/src/lib/platformApi.ts',
-  'src/renderer/src/lib/cloudSync2.ts',
 ]
 
 function checkSources() {
@@ -259,8 +258,8 @@ function checkRefs(group, label, baseDir, refs) {
   }
 }
 
-/** 校验产物目录里的 JS/CSS 体积是否健全（抓空产物与被截断的产物） */
-function checkBundleHeft(label, dir) {
+/** 校验产物目录里的 JS/CSS 体积是否健全（仅对入口主包校验 >= 50 KB，异步分包只校验非空） */
+function checkBundleHeft(label, dir, entryJsFile = null) {
   if (!exists(dir)) { add('构建产物', 'fail', `${label} 目录缺失`); return }
   let entries = []
   try { entries = fs.readdirSync(dir) } catch { add('构建产物', 'fail', `${label} 无法读取`); return }
@@ -271,10 +270,20 @@ function checkBundleHeft(label, dir) {
   if (js.length === 0) {
     add('构建产物', 'fail', `${label} 下没有 JS bundle`)
   } else {
-    const tiny = js.filter((x) => x.s < 50 * 1024)
+    const empty = js.filter((x) => x.s === 0)
+    const entry = entryJsFile
+      ? js.find((x) => x.f === entryJsFile) ?? null
+      : js.reduce((a, b) => (b.s > a.s ? b : a))
     const biggest = Math.max(...js.map((x) => x.s))
-    if (tiny.length) add('构建产物', 'fail', `${label} 有体积异常的 JS（可能被截断）`, tiny.map((x) => `${x.f} ${human(x.s)}`).join(', '))
-    else add('构建产物', 'pass', `${label} JS ${js.length} 个，主包 ${human(biggest)}`)
+    if (empty.length) {
+      add('构建产物', 'fail', `${label} 存在空 JS 文件（可能被截断）`, empty.map((x) => x.f).join(', '))
+    } else if (entryJsFile && !entry) {
+      add('构建产物', 'fail', `${label} 未找到 HTML 入口 JS：${entryJsFile}`)
+    } else if (entry && entry.s < 50 * 1024) {
+      add('构建产物', 'fail', `${label} 入口 JS 体积异常（可能被截断）`, `${entry.f} ${human(entry.s)}`)
+    } else {
+      add('构建产物', 'pass', `${label} JS ${js.length} 个（入口 ${entry ? human(entry.s) : human(biggest)}，最大 ${human(biggest)}）`)
+    }
   }
   if (css.length) {
     const tinyCss = css.filter((x) => x.s < 5 * 1024)
@@ -288,6 +297,7 @@ function checkArtifacts(pkg) {
   const outIdx = abs('out/renderer/index.html')
   const outMain = abs('out/main/index.js')
   const outPreload = abs('out/preload/index.js')
+  let outEntryJs = null
 
   if (isFile(outMain)) add('构建产物', 'pass', 'out/main/index.js 存在')
   else add('构建产物', 'fail', 'out/main/index.js 缺失（需 electron-vite build）')
@@ -296,14 +306,18 @@ function checkArtifacts(pkg) {
 
   if (isFile(outIdx)) {
     const dir = path.dirname(outIdx)
-    checkRefs('构建产物', 'out/renderer/index.html', dir, htmlRefs(readText(outIdx)))
+    const html = readText(outIdx)
+    checkRefs('构建产物', 'out/renderer/index.html', dir, htmlRefs(html))
     // main 入口引用
-    const m = readText(outIdx).match(/src\s*=\s*["']([^"']+\.js)["']/)
-    if (m && isFile(path.resolve(dir, m[1]))) add('构建产物', 'pass', 'out/renderer 主入口可解析')
+    const m = html.match(/src\s*=\s*["']([^"']+\.js)["']/)
+    if (m && isFile(path.resolve(dir, m[1]))) {
+      outEntryJs = path.basename(m[1])
+      add('构建产物', 'pass', 'out/renderer 主入口可解析')
+    }
   } else {
     add('构建产物', 'info', 'out/renderer/index.html 不存在（未构建过桌面端渲染层）')
   }
-  checkBundleHeft('out/renderer/assets', abs('out/renderer/assets'))
+  checkBundleHeft('out/renderer/assets', abs('out/renderer/assets'), outEntryJs)
 
   // package.json 的 main 是否指向真实产物
   if (pkg?.main) {
@@ -347,7 +361,9 @@ function checkArtifacts(pkg) {
       }
     } catch { /* assets 缺失 */ }
     if (cssChecked === 0) add('构建产物', 'info', 'dist-web/assets 下没有 CSS 可校验')
-    checkBundleHeft('dist-web/assets', abs('dist-web/assets'))
+    const webEntryMatch = html.match(/src\s*=\s*["']([^"']+\.js)["']/)
+    const webEntryJs = webEntryMatch ? path.basename(webEntryMatch[1]) : null
+    checkBundleHeft('dist-web/assets', abs('dist-web/assets'), webEntryJs)
 
     // 产物新鲜度：源文件是否比产物新
     const newest = newestMtime(abs('src'))

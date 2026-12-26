@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { AnimatePresence } from 'motion/react'
 import {
   Calendar, CalendarDays, CalendarRange, ChevronLeft, ChevronRight,
@@ -64,6 +64,8 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   const [importedIds, setImportedIds] = useState<string[]>([])
   const [importNotice, setImportNotice] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const ocrAbortRef = useRef<AbortController | null>(null)
+  useEffect(() => () => { ocrAbortRef.current?.abort() }, [])
   const today = dateKey(new Date())
   const term = timetable?.terms.find((item) => item.id === timetable.activeTermId)
   const importPeriods = term?.periods.length ? term.periods : periodRows(defaultPeriodTimes)
@@ -196,6 +198,9 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
 
   const importImage = async (file: File, onOcrProgress?: (p: number) => void): Promise<void> => {
     if (!term) return
+    ocrAbortRef.current?.abort()
+    const controller = new AbortController()
+    ocrAbortRef.current = controller
     setProgress(0)
     onOcrProgress?.(0)
     setError('')
@@ -204,7 +209,8 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
       const result = await recognizeTimetableImage(file, (p) => {
         setProgress(p)
         onOcrProgress?.(p)
-      })
+      }, controller.signal)
+      if (controller.signal.aborted) return
       if (!result.courses.length) {
         const msg = '没有读到课程名。请确认截图清晰，或手动添加。'
         setError(msg)
@@ -214,10 +220,14 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
       open({ kind: 'import', rows: result.courses, partial: result.partial, termId: term.id, detectedWeek,
         week: detectedWeek === undefined ? week : detectedWeek <= term.weekCount ? detectedWeek : null })
     } catch (reason) {
+      if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return
       const msg = reason instanceof Error ? reason.message : '课表图片识别失败'
       setError(msg)
       throw reason
-    } finally { setProgress(null) }
+    } finally {
+      if (ocrAbortRef.current === controller) ocrAbortRef.current = null
+      setProgress(null)
+    }
   }
 
   useEffect(() => {

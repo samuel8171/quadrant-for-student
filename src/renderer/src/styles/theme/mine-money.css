@@ -1,0 +1,551 @@
+/* ---------- mine page ---------- */
+
+/*
+ * 页面骨架：分组标题 + 分组容器 + 行。
+ * 刻意只给"一列卡片"的最低限度版式 —— 金钱组的卡片栅格是 Task 7 的事，
+ * 在这里预设 12 栏会与那边打架。
+ */
+.mine-group {
+  margin-bottom: 24px;
+}
+
+.mine-group-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mine-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.mine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 52px;
+  padding: 12px 16px;
+}
+
+.mine-row-label {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.mine-row-value {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 可点击的整行入口（「外观」）。
+ *
+ * 复用 .mine-row 的排布，只补三件事：抹掉 button 的默认外观、给整行一个
+ * 52px 的触摸目标（min-height 来自 .mine-row）、悬停给一点反馈。
+ * 整行使用透明底色，材质由所在卡片提供。
+ *
+ * 圆角是为了让悬停底色收进卡片（--radius-lg）的圆角里：这张卡片里它正好是最后一行，
+ * 方角会在卡片两个下角戳出小方块。减 1px 是卡片自身的 1px 描边。
+ */
+.mine-row-action {
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
+.mine-row-action:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* 同一卡片内的第二行起画分隔线；首行不画，免得贴着卡片顶边多出一条。 */
+.mine-card > .mine-row + .mine-row {
+  border-top: 1px solid var(--border);
+}
+
+/*
+ * 开关：button[role=switch]，轨道 + 滑块。
+ * 46 × 26 是轨道尺寸，滑块 18px、四周各留 3px（46 − 2×1 边框 − 2×3 − 18 = 20，
+ * 正是位移量），所以开态的 translateX 必须与这几个数字同改。
+ */
+.mine-switch {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  cursor: pointer;
+  transition: background-color var(--selection-slide), border-color var(--selection-slide);
+}
+
+.mine-switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mine-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .18);
+  transition: transform var(--selection-slide), width var(--selection-slide);
+}
+
+.mine-switch.on .mine-switch-knob {
+  transform: translateX(20px);
+}
+
+.mine-switch:enabled:active .mine-switch-knob { width: 22px; }
+.mine-switch.on:enabled:active .mine-switch-knob { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) {
+  .mine-switch, .mine-switch-knob { transition: none; }
+}
+
+.mine-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 80;
+  animation: toast-in 0.2s ease-out;
+}
+
+/* ---------- mine page: money widgets ---------- */
+
+/*
+ * 12 栏基准栅格：两个 hero 各跨 6 栏（一行两个），四个小卡各跨 3 栏（一行四个）。
+ *
+ * 跨栏数不写在 CSS 里，而由组件通过 `--money-span` 传进来 —— 因为内联样式的
+ * 优先级高于媒体查询，若在组件里内联 `grid-column`，下面的手机档规则就盖不掉了。
+ * `minmax(0, 1fr)` 而不是 `1fr`：前者允许列被压缩到内容宽度以下，图表才不会把
+ * 栅格顶出横向滚动条。
+ */
+.money-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/*
+ * 小组件卡片布局。Dashboard 的玻璃材质由 DashboardGlass 提供。
+ */
+.money-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  grid-column: span var(--money-span, 12);
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.money-widget-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.money-widget-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.money-widget-subtitle,
+.money-widget-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-widget-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* ---- 货币小图标（MoneyIcon，spec R2 §7 第 1 项）---- */
+
+/*
+ * 颜色一律由 `currentColor` 承接外层文字色，**这里不写 fill / stroke** ——
+ * 图标会落在余额卡（var(--text) 白）、日结行（var(--text-secondary) 灰）、
+ * 事件块（事件色半透明底）三种底色上，硬编码一种颜色必然有一处看不清。
+ *
+ * `vertical-align` 只作用于**行内排版**（日结页脚那种 inline 上下文）：
+ * 在 flex 容器里它是 flex 项，由 align-items 决定对齐，不受这条影响。
+ */
+.money-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+/* ---- 双币余额 ---- */
+
+.money-balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+.money-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 图标与金额同一行（`MoneyIcon` 是 flex 项，纵向居中于 30px 的大数字）。 */
+.money-balance-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.money-balance-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-balance-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-balance-value.neg {
+  color: var(--danger);
+}
+
+/* ---- 进度条 / 占比条 / 堆叠条共用的底槽 ---- */
+
+/*
+ * 圆角交给底槽：里面的 SVG 用 `preserveAspectRatio="none"` 横向拉满，
+ * 拉伸会歪掉 rx，所以矩形本身不画圆角。
+ *
+ * **这里不写 `flex: 1`**：执行质量那张卡里的底槽是 column flex 的直接子项，
+ * `flex: 1` 会把 `flex-basis` 变成 `0%` 从而接管**高度**（而不是宽度），
+ * 底槽会被压成 0 高。要横向撑满的是「底槽 + 文字」那一行里的底槽，
+ * 所以那条规则写在 `.money-meter-row .money-track` 上。
+ */
+.money-track {
+  min-width: 0;
+  height: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.money-meter-row .money-track {
+  flex: 1;
+}
+
+.money-track-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.money-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.money-meter-note {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-fill-accent {
+  fill: var(--accent);
+}
+
+.money-fill-danger {
+  fill: var(--danger);
+}
+
+.money-fill-night {
+  fill: var(--accent);
+}
+
+/* ---- 手写图表：荧光折线趋势（spec R2 §7 第 3 项）---- */
+
+/*
+ * 荧光 = **双层描边**：下面一条更宽、半透明、被 `feGaussianBlur` 糊开的线做光晕，
+ * 上面压一条细实线保证锐利。**不用渐变**（项目禁用）、**不用 `box-shadow`**
+ * （折线不是矩形元素，`box-shadow` 无从谈起）。颜色由 `--trend` 承接：
+ * tc = 蓝（既有令牌 `--accent`），lt = 淡粉（新增令牌 `--money-trend-lt`）。
+ *
+ * 光晕**显式裁在 SVG 框内**（下面那行 `overflow: hidden` 不是 UA 默认，实测是 `visible`）：
+ * `TrendChart` 又把绘图区上下各留了内边距、光晕半径只有几像素，所以裁边不会切到光晕；
+ * 而 SVG 框本身离卡片外沿还有 16px 内边距，荧光因此渗不到相邻卡片（验收实测缝里零线色）。
+ */
+.money-trend {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+
+.money-trend-tc {
+  --trend: var(--accent);
+}
+
+.money-trend-lt {
+  --trend: var(--money-trend-lt);
+}
+
+.money-trend-glow,
+.money-trend-line {
+  fill: none;
+  stroke: var(--trend);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 光晕层：宽、半透明、被 filter 糊开。 */
+.money-trend-glow {
+  stroke-width: 5;
+  stroke-opacity: 0.5;
+}
+
+/* 实线层：细、不透明，压在光晕之上，保证线本身不被光晕洗掉。 */
+.money-trend-line {
+  stroke-width: 2;
+}
+
+/* 顶点小圆点：帮读者数清七天，不参与光晕。 */
+.money-trend-dot {
+  fill: var(--trend);
+}
+
+/* 日额度基准线：虚线，与趋势线区分开。 */
+.money-trend-cap {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+/*
+ * 入场只做透明度淡入，**不做描边描线动画**：`polyline` 的 `pathLength` 并非所有
+ * 引擎都让 `stroke-dasharray` 尊重，画错会得到一条断线 —— 宁可要一个稳的淡入。
+ *
+ * **整块包在 `no-preference` 里**：系统开了「减弱动态效果」时一行动画都不挂。
+ */
+@keyframes money-trend-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .money-trend {
+    animation: money-trend-in 0.5s ease-out both;
+  }
+}
+
+/*
+ * 文字轴与图表的 7 等分对齐：图表里每天的点都居中于 viewBox 的 1/7，
+ * 这里也用 7 等分网格，两边因此天然对齐，不靠手算留白。
+ */
+.money-axis {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.money-axis span {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ---- 执行质量 ---- */
+
+/* 各段颜色只在这里定义一次：SVG 段取 fill，HTML 图例色块取 background */
+.money-seg-efficient {
+  --seg: var(--success);
+}
+
+.money-seg-normal {
+  --seg: var(--accent);
+}
+
+.money-seg-inefficient {
+  --seg: var(--text-secondary);
+}
+
+.money-seg-missed {
+  --seg: var(--danger);
+}
+
+.money-seg {
+  fill: var(--seg);
+}
+
+.money-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--seg);
+}
+
+.money-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-legend b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 惩罚预告 ---- */
+
+.money-penalty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/*
+ * 档位徽标：圆底 + 白色档位数字。四档用 success → 强化色的两档透明度 → danger 递进，
+ * 不新造颜色（设计令牌里没有琥珀色）。数字画在圆之后，所以不受圆的 fill-opacity 影响。
+ */
+.money-tier-badge {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+
+.money-tier-0 {
+  fill: var(--success);
+}
+
+.money-tier-1 {
+  fill: var(--accent);
+  fill-opacity: 0.45;
+}
+
+.money-tier-2 {
+  fill: var(--accent);
+  fill-opacity: 0.8;
+}
+
+.money-tier-3 {
+  fill: var(--danger);
+}
+
+.money-tier-num {
+  fill: var(--text);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.money-penalty-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.money-penalty-head {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.money-penalty-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.money-penalty-rates li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.money-rate-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.money-rate-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.money-rate-quota {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 手机档：单列堆叠，顺序就是 DOM 顺序（两个 hero 在最上面）。
+ * `1 / -1` 而不是 `span 12`：栅格列数若将来变了，这条规则不用跟着改。
+ */
+@media (max-width: 767px) {
+  .money-grid {
+    gap: 10px;
+  }
+
+  .money-widget {
+    grid-column: 1 / -1;
+  }
+}
+

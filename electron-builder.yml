@@ -1,5 +1,6 @@
 appId: com.quadrant.app
 productName: 象限
+copyright: Copyright © 2026 quadrant
 directories:
   output: dist
 files:
@@ -7,6 +8,7 @@ files:
   - package.json
 win:
   signAndEditExecutable: false
+  requestedExecutionLevel: asInvoker
   icon: build/icon.ico
   target:
     - target: portable

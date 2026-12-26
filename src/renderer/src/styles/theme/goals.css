@@ -1,0 +1,476 @@
+
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.goal-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+.goal-column {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+
+.goal-column-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 16px;
+}
+
+.accent-blue .goal-column-title {
+  color: #9ec7ff;
+}
+
+.accent-green .goal-column-title {
+  color: #9be0a0;
+}
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  /*
+   * 间距用 `gap`（主页面与历史页共用同一条）。上一版把间距挪到「卡片槽位」的
+   * margin 上，是因为槽位要用 `grid-template-rows: 1fr → 0fr` 折掉高度 ——
+   * 那条是**布局动画**，每帧重算轨道 + 重排整列，用户实测卡顿（2026-10-10）。
+   * 现在移出动画交给 auto-animate（WAAPI 的 transform/opacity，不触发布局），
+   * 间距就回归最简单也最省的一条 `gap`。
+   */
+  gap: 8px;
+  /*
+   * 显式给定位上下文：auto-animate 在父元素计算样式为 `static` 时**会自己往内联样式
+   * 里塞 `position: relative`**（它要把被删卡片临时改成 `absolute` 覆盖层，需要一个
+   * 确定的参照物）。与其被它悄悄改，不如这里写清楚。副作用是它也成为本列表内绝对
+   * 定位后代的包含块 —— 卡片里没有这类元素，安全。
+   */
+  position: relative;
+}
+
+/*
+ * 列标题右侧的「历史」入口。
+ * 列标题是 flex 容器，`margin-left: auto` 即可靠右，无需再包一层。
+ * 字号显式压到 12px：`.goal-column-title` 是 16px，继承下来会盖过标题本身。
+ */
+.goal-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.goal-history-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.goal-history-empty {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.goal-card,
+.subtask-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+}
+
+.goal-card.done .goal-title,
+.subtask-card.done .goal-title {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+/*
+ * 卡片右侧的操作区。宽屏三个图标平铺即可；窄屏放不下——曾经四个 44px 图标加勾选框
+ * 吃掉 220px，把 .goal-title 挤成 25px 宽、95px 高的竖排（实测见
+ * docs/probes/mobile-density.md），所以窄屏改由 "…" 收进底部菜单。
+ */
+.goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.goal-more {
+  /* 必须带祖先选择器：`.icon-btn` 的 display 定义在本文件更后面（第 356 行），
+     同为单类选择器时后者胜出，只写 `.goal-more { display: none }` 会被它盖掉。 */
+  display: none;
+}
+
+.goal-card .goal-more,
+.subtask-card .goal-more {
+  display: none;
+}
+
+.goal-check {
+  position: relative;
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  cursor: pointer;
+}
+
+.goal-check input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+/*
+ * 勾选框：圆形「实心核 + 浅色间隙 + 细环」。
+ *
+ * 几何取自设计参考图（@3x 量测）：实心核 r=22.5、间隙 4px、环厚 6px、
+ * 外径 r=32.5 → 换算 CSS 为 外径 21.7px / 核 15px / 间隙 1.3px / 环 2px。
+ * 落到 20px 的盒子里就是：border 撑起圆环，inset 阴影撑起间隙+实心核。
+ * 未勾选时只有一圈细描边（环），勾选后填满。
+ */
+.checkmark {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid var(--text-secondary);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.goal-check input:checked + .checkmark {
+  background: var(--accent);
+  border-color: var(--accent);
+  /* 间隙用页面底色而非白色：参考图的间隙是"透出背景"，不是白圈。 */
+  box-shadow: inset 0 0 0 1.5px #0f1115;
+}
+
+.goal-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  cursor: text;
+}
+
+.goal-progress {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.icon-btn.danger:hover {
+  color: var(--danger);
+}
+
+.add-goal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.accent-green .add-goal-btn {
+  color: var(--success);
+}
+
+.add-goal-row,
+.add-subtask-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.add-goal-row input,
+.add-subtask-row input,
+.goal-edit-input,
+.group-title-input {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+  outline: none;
+}
+
+.add-goal-row .add-goal-btn,
+.add-subtask-row .add-goal-btn {
+  margin-top: 0;
+  flex: none;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  margin-bottom: 18px;
+}
+
+.subtask-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.subtask-header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.subtask-progress {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.subtask-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.subtask-topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.subtask-topbar .back-btn {
+  margin-bottom: 0;
+  flex: none;
+}
+
+.subtask-topbar .subtask-header {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.add-group-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.add-group-btn:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.add-group-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.subtask-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+}
+
+.group-grid {
+  display: grid;
+  gap: 16px;
+  margin: auto;
+}
+
+.group-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  overflow: hidden;
+}
+
+.group-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  flex: 1;
+  cursor: default;
+  overflow-wrap: anywhere;
+}
+
+.group-title-input {
+  flex: 1;
+  width: auto;
+  margin-bottom: 0;
+  border-color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.group-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex: none;
+}
+
+.group-delete-btn {
+  flex: none;
+}
+
+.group-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 12px;
+}
+
+.group-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 8px 2px;
+}
+
+.group-card .add-subtask-row {
+  margin-top: 10px;
+  flex: none;
+}
+
+.lock-icon {
+  flex: none;
+  color: #d3a54c;
+}
+
+.goal-check.locked {
+  cursor: not-allowed;
+}
+
+.goal-check.locked .checkmark {
+  opacity: 0.45;
+}
+
+.goal-detail-title {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+/*
+ * 确认类弹窗的外宽（原为 360px）已改为组件侧的 `contentWidth`
+ * （ConfirmDialog / AlertDialog / LeaveConfirmDialog 传 312px = 360 − 2×24 内边距）。
+ * 宽度不能再由 CSS 决定：玻璃根节点是绝对定位的 shrink-to-fit，
+ * 尺寸完全由内容宽度推出，CSS 再写一个 width 会与玻璃体错开。
+ * `.confirm-modal` 类本身保留在玻璃根节点上，供将来挂样式。
+ */
+
+.confirm-message {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+/* 同步差异摘要：保留换行，等宽数字便于比对条数 */
+.confirm-detail {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-dim, #9aa1ad);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.confirm-detail.warning {
+  background: rgba(232, 160, 160, 0.12);
+  border-color: rgba(232, 160, 160, 0.4);
+  color: #f0c4c4;
+}

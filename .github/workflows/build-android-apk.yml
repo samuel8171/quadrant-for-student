@@ -66,12 +66,18 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: 校验 APK 固定签名
+      - name: 校验 APK 固定签名与非调试态
         run: |
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+          "$APKSIGNER" verify --print-certs "$APK_PATH"
+          AAPT2=$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)
+          if "$AAPT2" dump badging "$APK_PATH" | grep -q "application-debuggable"; then
+            echo "::error::发布 APK 仍带有 debuggable 标志，已中止"
+            exit 1
+          fi
 
       - name: 重命名 APK 产物
         id: pkg
@@ -79,7 +85,7 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           APK_NAME="Quadrant-${VERSION}-android.apk"
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/${APK_NAME}"
+          cp android/app/build/outputs/apk/release/app-release.apk "release-assets/${APK_NAME}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "apk_path=release-assets/${APK_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh release-assets/

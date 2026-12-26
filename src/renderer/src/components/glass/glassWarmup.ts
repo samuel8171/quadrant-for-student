@@ -1,4 +1,5 @@
 import { useGlassStore } from '../../lib/glassSettings'
+import { useMotionSettingsStore } from '../../lib/motionSettings'
 import { useSplashSettingsStore } from '../../lib/splashSettings'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -54,6 +55,10 @@ function buildWarmupSvg(fastId: string, fullId: string): SVGSVGElement {
  */
 export function scheduleGlassPipelineWarmup(): () => void {
   if (warmed || typeof document === 'undefined') return () => {}
+  if (useMotionSettingsStore.getState().mode !== 'full') return () => {}
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return () => {}
+  }
   const { engine, displacementScale } = useGlassStore.getState()
   if (engine !== 'chromium' || displacementScale <= 0) return () => {}
 

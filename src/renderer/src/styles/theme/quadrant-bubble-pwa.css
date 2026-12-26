@@ -1,0 +1,263 @@
+/* ---------- 象限计费气泡（spec 7.4 / R3-D 玻璃化）---------- */
+
+/*
+ * 非模态内联气泡：挂在 `.event-layer` 内、事件卡片之上，随画布平移缩放一起走。
+ *
+ * ── **现已玻璃化**（R3-D，2026-10-03）
+ *
+ * 材质与外形由 `.gs-layer--bubble` 那一层承载（材质板 `.gs-plate` + 库的镜面边
+ * 或降级档的 `.gs-fallback`）。因此这里**去掉**背景、边框、圆角与投影 ——
+ * 它们会压在材质之上，把玻璃挡得看不出来（与 dock 改造同理）。
+ *
+ * ⚠️ **本类现在挂在「内容层」上**（`GlassSurface` 的 `contentClassName`），
+ * 不再是自成一块的绝对定位浮层。这是 R3-D 探针逼出来的改法：
+ * 旧写法把 `position:absolute` + `transform: translateY(-100% - 8px)` 的整块气泡
+ * 塞进玻璃内容层，于是在玻璃看来内容高为 0（绝对定位子节点不撑高），
+ * 材质板量成 256×24；而气泡自己的 transform 又让它相对材质板上移一整块。
+ * 实测两档保留率 0.461 / 0.656（后者 ≈ 1−染色，是"只剩染色"的指纹）。
+ *
+ * 现在：**玻璃体就是气泡**。本类只负责排版、字号与指针行为；
+ * 定位（贴到卡片上方 8px）由 `QuadrantCostBubble.tsx` 的锚点表达式承担，
+ * 用 `--gs-panel-h` 算中心点 ⇒ 高度变化时也不会错位。
+ *
+ * `pointer-events: auto` 是硬要求：气泡必须自己接住指针，否则事件会穿透到下层画布、
+ * 被手势内核当成拖动或平移（JS 侧另有 stopPropagation，两道一起守）。
+ * 玻璃层自己 pointer-events: none，不参与命中测试 ⇒ 玻璃化不改变任何指针行为。
+ */
+.quadrant-cost-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: default;
+}
+
+.qcb-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qcb-label {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-toggle {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.qcb-opt {
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.qcb-opt.active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.qcb-hours {
+  width: 84px;
+  margin-left: auto;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-align: right;
+}
+
+.qcb-hours:disabled {
+  opacity: 0.45;
+}
+
+.qcb-unit {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-preview {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qcb-preview strong {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.qcb-night {
+  color: var(--money-trend-lt);
+}
+
+.qcb-warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.qcb-hint {
+  color: var(--text-secondary);
+}
+
+.qcb-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qcb-btn {
+  padding: 5px 14px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.qcb-btn--primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.qcb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+  /* 窄屏下可输入控件已被全局规则抬到 16px（防 iOS 聚焦缩放），气泡随之放宽以免挤爆。 */
+  .quadrant-cost-bubble {
+    width: 100%;
+    font-size: 14px;
+  }
+  .qcb-opt,
+  .qcb-btn,
+  .qcb-preview,
+  .qcb-warn {
+    font-size: 13px;
+  }
+}
+
+/*
+ * PWA standalone（添加到主屏幕后全屏打开）的高度修正。
+ *
+ * 成因：iOS 在 standalone 冷启动时把 env(safe-area-inset-top) 从
+ * dvh/svh 里减掉了。实测 iPhone 14 Pro：100dvh 报 793px、真实屏高
+ * 852px、差 59px（= 灵动岛高度），于是布局比屏幕矮一截，底部露缝。
+ * standalone 下没有地址栏，「大视口」就等于全屏，所以 100lvh 才对；
+ * 100lvh 不被支持的旧引擎回落到 100vh（同一语义）。
+ *
+ * 注意：iOS 有个未公开的「docking」行为——滚动/旋转/切后台之后它会
+ * 自行重算成正确值，所以这个缺陷表现为「老安装正常、新安装露缝」，
+ * 靠现象很难复现。这里显式兜住，不依赖那次重算。
+ *
+ * 用 display-mode 与 navigator.standalone 双判据：Safari 对
+ * display-mode: standalone 的支持曾出现过与实际状态不一致的情况，
+ * 故 JS 侧（main.tsx）也会补一个 class，两者取或。
+ */
+@media (display-mode: standalone) {
+  :root {
+    --app-height: 100lvh;
+  }
+}
+
+/* JS 兜底：命中 navigator.standalone === true 时挂上 */
+html[data-standalone='true'] {
+  --app-height: 100lvh;
+}
+
+/*
+ * 兜底顺序说明：100lvh 若不被解析，上面两条声明会整条失效、回落到
+ * :root 的 100dvh。所以此处再补一层 vh 声明，保证至少等于全屏高。
+ */
+@supports not (height: 100lvh) {
+  @media (display-mode: standalone) {
+    :root { --app-height: 100vh; }
+  }
+  html[data-standalone='true'] {
+    --app-height: 100vh;
+  }
+}
+
+.storage-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 0.6rem 1rem;
+  color: #ffdb99;
+  background: #34291b;
+  font-size: 13px;
+}
+
+.storage-notice button {
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 38%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  /*
+   * 移动端提示条必须自带顶部安全区避让，避免正文或按钮被钻进状态栏/灵动岛下方
+   * 被系统模糊成异色条块；同时避免下方页面再叠算一次 --safe-top。
+   */
+  .storage-notice {
+    padding: calc(12px + var(--safe-top)) 14px 10px;
+  }
+
+  .storage-notice + .page-switch :is(.page, .quadrant-page, .weekly-page, .review-page, .day-page, .page.mine-page) {
+    padding-top: 12px;
+  }
+
+  .storage-notice + .page-switch :is(.planner-header, .settle-card) {
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 369px) {
+  .review-header h1 {
+    font-size: 17px;
+  }
+  .review-header-actions {
+    gap: 4px;
+  }
+  .review-btn {
+    padding: 6px 6px;
+    font-size: 11px;
+  }
+  .review-btn-records {
+    width: 36px;
+    min-width: 36px;
+  }
+  .subtask-topbar .back-btn,
+  .subtask-topbar .add-group-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}

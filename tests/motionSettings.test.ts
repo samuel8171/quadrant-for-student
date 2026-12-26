@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readCssBundle } from './helpers/readCssBundle'
 import {
   MOTION_MODES,
   MOTION_MODE_DEFAULT,
@@ -14,7 +15,7 @@ const themeSettingsSrc = readFileSync(resolve(process.cwd(), 'src/renderer/src/c
 const modalSrc = readFileSync(resolve(process.cwd(), 'src/renderer/src/components/glass/GlassModal.tsx'), 'utf8')
 const menuSrc = readFileSync(resolve(process.cwd(), 'src/renderer/src/components/glass/AnimatedGlassMenu.tsx'), 'utf8')
 const surfaceSrc = readFileSync(resolve(process.cwd(), 'src/renderer/src/components/glass/GlassSurface.tsx'), 'utf8')
-const lightCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme-light.css'), 'utf8')
+const lightCss = readCssBundle('src/renderer/src/styles/theme-light.css')
 
 describe('Motion mode settings (完整动画 / 更少动画)', () => {
   it('defaults to full, sanitizes invalid values, and updates/resets store', () => {

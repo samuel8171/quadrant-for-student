@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readCssBundle } from './helpers/readCssBundle'
 import {
   LIGHT_STYLES,
   resolveTheme,
@@ -17,7 +16,7 @@ import {
   sanitize
 } from '../src/renderer/src/lib/glassSettings'
 
-const lightCss = readFileSync(resolve(process.cwd(), 'src/renderer/src/styles/theme-light.css'), 'utf8')
+const lightCss = readCssBundle('src/renderer/src/styles/theme-light.css')
 
 describe('themeSettings', () => {
   it('defaults to following system with the blended light style', () => {

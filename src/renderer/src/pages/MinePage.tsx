@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Coins, Settings } from 'lucide-react'
 import { dateKey } from '../../../shared/dateKey'
 import { selectMoneyStats } from '../../../shared/money'
@@ -16,12 +16,31 @@ function monthDay(date: string): string {
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`
 }
 
-export default function MinePage(): JSX.Element {
+export default function MinePage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const money = useAppStore((s) => s.data.money)
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const today = dateKey(new Date())
-  const stats = useMemo(() => money?.enabled ? selectMoneyStats(money, today) : null, [money, today])
+  const lastStatsRef = useRef<{ money: typeof money; today: string; stats: ReturnType<typeof selectMoneyStats> | null }>({
+    money: undefined,
+    today: '',
+    stats: null
+  })
+  const stats = useMemo(() => {
+    if (!money?.enabled) {
+      lastStatsRef.current = { money, today, stats: null }
+      return null
+    }
+    if (!active && lastStatsRef.current.money === money && lastStatsRef.current.today === today) {
+      return lastStatsRef.current.stats
+    }
+    if (!active && lastStatsRef.current.stats !== null) {
+      return lastStatsRef.current.stats
+    }
+    const next = selectMoneyStats(money, today)
+    lastStatsRef.current = { money, today, stats: next }
+    return next
+  }, [active, money, today])
   const hasWeekRecords = !!stats && !!money?.days.some((day) =>
     day.date >= stats.weekStart && day.date <= today && day.entries.length > 0)
 

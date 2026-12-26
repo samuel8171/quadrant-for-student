@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { ReviewExport, ReviewRecord } from '../shared/types'
 import { buildReviewDocx, reviewFileName } from './reviewDoc'
+import { resolveSafeReviewPath } from './reviewPath'
 
 export function reviewsDir(): string {
   return path.join(app.getPath('userData'), 'reviews')
@@ -42,11 +43,10 @@ export async function listReviews(): Promise<ReviewRecord[]> {
 }
 
 export async function openReview(filePath: string): Promise<{ ok: boolean; error?: string }> {
-  try {
-    await fs.access(filePath)
-  } catch {
-    return { ok: false, error: '文件不存在或已被移动' }
+  const checked = await resolveSafeReviewPath(filePath, reviewsDir())
+  if (!checked.ok) {
+    return { ok: false, error: checked.error }
   }
-  const err = await shell.openPath(filePath)
+  const err = await shell.openPath(checked.resolvedPath)
   return err ? { ok: false, error: err } : { ok: true }
 }

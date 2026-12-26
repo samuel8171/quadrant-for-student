@@ -16,9 +16,14 @@ export const MOTION_MODES: readonly { value: MotionMode; label: string; hint: st
   {
     value: 'reduced',
     label: '更少动画',
-    hint: '弹窗、菜单与全屏面板改为轻盈淡入淡出，减轻平板与低功耗设备渲染负担'
+    hint: '弹窗、菜单与全屏面板改为轻盈淡入淡出，并精简后台页面预加载与页面级毛玻璃模糊，兼顾平板与低功耗设备流畅体验'
   }
 ] as const
+
+export function syncMotionModeAttr(mode: MotionMode): void {
+  if (typeof document === 'undefined' || !document.documentElement) return
+  document.documentElement.dataset.motionMode = mode
+}
 
 export function sanitizeMotionMode(input: unknown): MotionMode {
   return input === 'reduced' ? 'reduced' : MOTION_MODE_DEFAULT
@@ -48,18 +53,24 @@ interface MotionSettingsStore {
   reset: () => void
 }
 
-export const useMotionSettingsStore = create<MotionSettingsStore>((set) => ({
-  mode: readMotionMode(),
-  setMode: (next) => {
-    const sanitized = sanitizeMotionMode(next)
-    set({ mode: sanitized })
-    persistMotionMode(sanitized)
-  },
-  reset: () => {
-    set({ mode: MOTION_MODE_DEFAULT })
-    persistMotionMode(MOTION_MODE_DEFAULT)
+export const useMotionSettingsStore = create<MotionSettingsStore>((set) => {
+  const initial = readMotionMode()
+  syncMotionModeAttr(initial)
+  return {
+    mode: initial,
+    setMode: (next) => {
+      const sanitized = sanitizeMotionMode(next)
+      syncMotionModeAttr(sanitized)
+      set({ mode: sanitized })
+      persistMotionMode(sanitized)
+    },
+    reset: () => {
+      syncMotionModeAttr(MOTION_MODE_DEFAULT)
+      set({ mode: MOTION_MODE_DEFAULT })
+      persistMotionMode(MOTION_MODE_DEFAULT)
+    }
   }
-}))
+})
 
 /**
  * 解析当前生效的动效档位：

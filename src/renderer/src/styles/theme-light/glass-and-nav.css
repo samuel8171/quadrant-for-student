@@ -1,0 +1,307 @@
+/* ---------- 3. 页面级玻璃与侧栏（桌面端与网页端完全统一走 backdrop-filter）---------- */
+
+@media (min-width: 768px) {
+  html[data-theme='light'][data-page-glass] .sidebar {
+    background:
+      linear-gradient(
+        145deg,
+        rgb(255 255 255 / clamp(0.12, calc(0.74 * var(--glass-opacity-scale, 1)), 0.95)),
+        rgb(247 245 240 / clamp(0.10, calc(0.62 * var(--glass-opacity-scale, 1)), 0.93))
+      );
+    border-right: var(--page-glass-border);
+    -webkit-backdrop-filter: var(--page-glass-filter);
+    backdrop-filter: var(--page-glass-filter);
+  }
+
+  html[data-theme='light'][data-light-style='liquid'][data-page-glass] .sidebar {
+    background:
+      linear-gradient(
+        160deg,
+        rgb(255 255 255 / clamp(0.14, calc(0.56 * var(--glass-opacity-scale, 1)), 0.92)),
+        rgb(245 249 255 / clamp(0.10, calc(0.42 * var(--glass-opacity-scale, 1)), 0.88))
+      );
+    border-right: var(--page-glass-border);
+    box-shadow: inset -1px 0 0 rgb(255 255 255 / clamp(0.18, calc(0.82 * var(--glass-specular-scale, 1)), 0.98));
+    -webkit-backdrop-filter: var(--page-glass-filter);
+    backdrop-filter: var(--page-glass-filter);
+  }
+
+  /* 桌面无壁纸时：blend / frost / liquid 同步呈现浅色玻璃侧栏并响应全局透明度 */
+  html[data-theme='light'][data-light-style='blend']:not([data-desktop-wallpaper]) .sidebar {
+    background: linear-gradient(
+      180deg,
+      rgb(255 254 251 / clamp(0.08, calc(0.78 * var(--glass-opacity-scale, 1)), 0.96)),
+      rgb(244 241 235 / clamp(0.08, calc(0.72 * var(--glass-opacity-scale, 1)), 0.96))
+    );
+    border-right: 1px solid rgba(28, 34, 46, 0.08);
+    -webkit-backdrop-filter: blur(calc(14px * var(--glass-frost-scale, 1))) saturate(135%);
+    backdrop-filter: blur(calc(14px * var(--glass-frost-scale, 1))) saturate(135%);
+  }
+
+  html[data-theme='light'][data-light-style='frost']:not([data-desktop-wallpaper]) .sidebar {
+    background: linear-gradient(
+      160deg,
+      rgb(255 255 255 / clamp(0.06, calc(0.66 * var(--glass-opacity-scale, 1)), 0.94)),
+      rgb(244 248 255 / clamp(0.05, calc(0.50 * var(--glass-opacity-scale, 1)), 0.92))
+    );
+    border-right: 1px solid rgb(255 255 255 / clamp(0.18, calc(0.72 * var(--glass-specular-scale, 1)), 0.96));
+    -webkit-backdrop-filter: blur(calc(18px * var(--glass-frost-scale, 1))) saturate(155%);
+    backdrop-filter: blur(calc(18px * var(--glass-frost-scale, 1))) saturate(155%);
+  }
+
+  html[data-theme='light'][data-light-style='liquid']:not([data-desktop-wallpaper]) .sidebar {
+    background:
+      linear-gradient(
+        160deg,
+        rgb(255 255 255 / clamp(0.14, calc(0.56 * var(--glass-opacity-scale, 1)), 0.92)),
+        rgb(245 249 255 / clamp(0.10, calc(0.42 * var(--glass-opacity-scale, 1)), 0.88))
+      );
+    border-right: var(--page-glass-border);
+    box-shadow: inset -1px 0 0 rgb(255 255 255 / clamp(0.18, calc(0.82 * var(--glass-specular-scale, 1)), 0.98));
+    -webkit-backdrop-filter: var(--page-glass-filter);
+    backdrop-filter: var(--page-glass-filter);
+  }
+}
+
+/* 桌面端在 blend / frost / liquid 风格下给主卡片补齐对应玻璃层次（响应全局透明度/磨砂度/高光） */
+html[data-theme='light'][data-light-style='frost']:not([data-page-glass]) .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  box-shadow:
+    0 4px 20px rgba(32, 54, 92, 0.06),
+    inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.85 * var(--glass-specular-scale, 1)), 0.98));
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass-frost-scale, 1))) saturate(150%);
+  backdrop-filter: blur(calc(16px * var(--glass-frost-scale, 1))) saturate(150%);
+}
+
+html[data-theme='light'][data-light-style='liquid']:not([data-page-glass]) .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  box-shadow: var(--light-card-shadow);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .content :is(
+  .goal-card, .subtask-card, .preset-card:not(.preset-drag-ghost), .review-record-row:not(:hover)
+) {
+  background: var(--page-glass-card-inner);
+  border-color: rgb(255 255 255 / clamp(0.18, calc(0.75 * var(--glass-specular-scale, 1)), 0.96));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / clamp(0.10, calc(0.85 * var(--glass-specular-scale, 1)), 0.98));
+}
+
+html[data-theme='light'][data-light-style='blend']:not([data-page-glass]) .content :is(
+  .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: rgb(255 254 251 / clamp(0.08, calc(0.82 * var(--glass-opacity-scale, 1)), 0.98));
+  border: 1px solid rgba(28, 34, 46, 0.08);
+  box-shadow: var(--light-card-shadow);
+  -webkit-backdrop-filter: blur(calc(12px * var(--glass-frost-scale, 1))) saturate(130%);
+  backdrop-filter: blur(calc(12px * var(--glass-frost-scale, 1))) saturate(130%);
+}
+
+/* 暖白纸面（paper）在用户主动调节全局透明度/磨砂度时同样响应 */
+html[data-theme='light'][data-light-style='paper'][data-glass-custom-opacity] .content :is(
+  .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: var(--page-glass-background);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-theme='light'][data-page-glass] :is(.login-card, .storage-notice),
+html[data-theme='light'][data-page-glass] .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  box-shadow: var(--light-card-shadow);
+}
+
+html[data-theme='light'][data-light-style='paper'][data-page-glass] :is(.login-card, .storage-notice),
+html[data-theme='light'][data-light-style='paper'][data-page-glass] .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme='light'][data-page-glass] .content :is(
+  .goal-card, .subtask-card, .preset-card:not(.preset-drag-ghost), .review-record-row:not(:hover),
+  .review-btn.ghost, .storage-notice button
+) {
+  background: var(--page-glass-card-inner);
+  border-color: rgba(28, 34, 46, 0.09);
+}
+
+html[data-theme='light'][data-page-glass] .content .quadrant-viewport {
+  background: rgba(255, 254, 251, 0.56);
+}
+
+html[data-theme='light'][data-light-style='paper'][data-page-glass] .content .quadrant-viewport {
+  background: #f8f6f2;
+}
+
+html[data-theme='light'][data-light-style='frost'] .content .quadrant-viewport {
+  background: rgb(255 255 255 / clamp(0.05, calc(0.44 * var(--glass-opacity-scale, 1)), 0.90));
+}
+
+html[data-theme='light'][data-light-style='liquid'] .content .quadrant-viewport {
+  background: rgb(255 255 255 / clamp(0.20, calc(0.46 * var(--glass-opacity-scale, 1)), 0.90));
+  border-color: rgb(255 255 255 / clamp(0.24, calc(0.82 * var(--glass-specular-scale, 1)), 0.96));
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+/* ---------- 4. 液态玻璃浮层、菜单、弹窗、滚动条、标题栏 ---------- */
+
+html[data-theme='light'] .gs-fallback::after {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.45) 35%,
+    rgba(28, 34, 46, 0.14) 70%,
+    rgba(255, 255, 255, 0.65) 100%
+  );
+}
+
+html[data-theme='light'] .gs-fallback::before {
+  background: radial-gradient(
+    120% 120% at 50% 50%,
+    rgba(255, 255, 255, 0) 62%,
+    rgba(255, 255, 255, 0.28) 88%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+}
+
+html[data-theme='light'] .gs-layer--motion-menu .gs-tint {
+  box-shadow: inset 0 0 0 1px rgb(28 34 46 / .10), inset 0 1px 0 rgb(255 255 255 / .88), 0 10px 26px rgb(24 30 42 / .14);
+}
+
+html[data-theme='light'] .animated-menu-highlight {
+  background: linear-gradient(145deg, rgb(34 114 216 / .14), rgb(34 114 216 / .08));
+  box-shadow: inset 0 0 0 1px rgb(34 114 216 / .16);
+}
+
+html[data-theme='light'] .context-item.danger .animated-menu-highlight {
+  background: rgb(209 56 64 / .11);
+  box-shadow: inset 0 0 0 1px rgb(209 56 64 / .16);
+}
+
+html[data-theme='light'] .gs-modal-motion .gs-tint {
+  box-shadow: inset 0 0 0 1px rgb(28 34 46 / .10), inset 0 1px 1px rgb(255 255 255 / .88);
+}
+
+html[data-theme='light'] .modal-mask {
+  background: rgba(24, 30, 42, 0.22);
+}
+
+html[data-theme='light'] .modal {
+  box-shadow: var(--light-float-shadow);
+}
+
+html[data-theme='light'] .context-item:hover:not(:disabled) {
+  background: rgba(34, 114, 216, 0.11);
+}
+
+html[data-theme='light'] .context-item.danger {
+  color: var(--danger);
+}
+
+html[data-theme='light'] .context-item.danger:hover {
+  background: rgba(209, 56, 64, 0.11);
+}
+
+html[data-theme='light'] .os-theme-glass {
+  --os-track-bg: rgb(28 34 46 / .05);
+  --os-track-bg-hover: rgb(28 34 46 / .10);
+  --os-handle-border: 1px solid rgb(255 255 255 / .65);
+  --os-handle-border-hover: 1px solid rgb(255 255 255 / .85);
+  --os-handle-bg: linear-gradient(120deg, rgb(86 98 118 / .34), rgb(64 78 100 / .28));
+  --os-handle-bg-hover: linear-gradient(120deg, rgb(64 78 100 / .54), rgb(44 58 80 / .46));
+}
+
+html[data-theme='light'] .os-theme-glass .os-scrollbar-handle {
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .45), 0 1px 2px rgb(24 30 42 / .12);
+}
+
+html[data-theme='light'] :where(textarea, select) {
+  scrollbar-color: rgb(90 102 120 / .42) transparent;
+}
+
+html[data-theme='light'] .desktop-titlebar {
+  background: color-mix(in srgb, var(--bg) 55%, var(--panel));
+  border-bottom: 1px solid rgba(28, 34, 46, 0.07);
+}
+
+html[data-theme='light'] .desktop-window-actions button:hover {
+  background: rgb(28 34 46 / .08);
+}
+
+html[data-theme='light'] .desktop-window-actions .desktop-window-close:hover {
+  background: #c42b37;
+  color: #fff;
+}
+
+/* ---------- 5. 导航栏（桌面侧栏 & 手机底栏）---------- */
+
+html[data-theme='light'] .sidebar .nav-indicator {
+  background: rgba(34, 114, 216, 0.12);
+  background-image: none;
+  border: 1px solid rgba(34, 114, 216, 0.28);
+  box-shadow: 0 1px 4px rgba(34, 114, 216, 0.08);
+}
+
+html[data-theme='light'] .nav-item:hover {
+  background: var(--light-hover);
+  color: var(--text);
+}
+
+html[data-theme='light'] .sidebar .nav-item.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html[data-theme='light'] .tagline {
+  background: var(--light-subtle);
+}
+
+@media (max-width: 767px) {
+  html[data-theme='light'] .sidebar .nav-indicator {
+    background: rgba(34, 114, 216, 0.14);
+    border: 1px solid rgba(34, 114, 216, 0.28);
+    box-shadow: 0 2px 10px rgba(34, 114, 216, 0.10);
+  }
+
+  html[data-theme='light'] .nav-item {
+    color: var(--text-secondary);
+  }
+
+  html[data-theme='light'] .nav-item.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+}
+

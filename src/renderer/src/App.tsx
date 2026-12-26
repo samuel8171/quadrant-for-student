@@ -9,6 +9,7 @@ import { isEmptyData } from '../../shared/defaults'
 import { useThemeStore } from './lib/themeSettings'
 import { useIconStore } from './lib/iconSettings'
 import { useSplashSettingsStore } from './lib/splashSettings'
+import { useMotionSettingsStore } from './lib/motionSettings'
 import { useTutorialStore } from './state/tutorialStore'
 import GoalsPage from './pages/GoalsPage'
 import QuadrantPage from './pages/QuadrantPage'
@@ -63,6 +64,7 @@ export default function App(): JSX.Element {
   )
   const index = PAGE_ORDER.indexOf(page)
   const dir = index >= prevIndexRef.current ? 'up' : 'down'
+  const motionMode = useMotionSettingsStore((s) => s.mode)
   const [mountedPages, setMountedPages] = useState<Page[]>(() => [page])
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export default function App(): JSX.Element {
 
   // 空闲时按序静默预热其余主页面到 display:none 槽位，避免首次切换整页冷挂载导致的起播延迟。
   useEffect(() => {
-    if (!loaded || !appMountReady || showSplash || recoveryData) return
+    if (motionMode !== 'full' || !loaded || !appMountReady || showSplash || recoveryData) return
     const pending = PAGE_ORDER.filter((p) => !mountedPages.includes(p))
     if (pending.length === 0) return
     let cancelled = false
@@ -101,7 +103,7 @@ export default function App(): JSX.Element {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, appMountReady, showSplash, Boolean(recoveryData)])
+  }, [loaded, appMountReady, showSplash, Boolean(recoveryData), motionMode])
 
   useEffect(() => {
     prevIndexRef.current = index
@@ -174,8 +176,8 @@ export default function App(): JSX.Element {
                   {p === 'goals' && <GoalsPage />}
                   {p === 'quadrant' && <QuadrantPage active={isActive} />}
                   {p === 'weekly' && <WeeklyPage />}
-                  {p === 'review' && <ReviewPage />}
-                  {p === 'mine' && <MinePage />}
+                  {p === 'review' && <ReviewPage active={isActive} />}
+                  {p === 'mine' && <MinePage active={isActive} />}
                 </div>
               )
             })

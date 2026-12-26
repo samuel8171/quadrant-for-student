@@ -182,3 +182,26 @@ html[data-glass-custom-opacity]:not([data-theme='light']):not([data-page-glass])
     backdrop-filter: var(--page-glass-filter);
   }
 }
+
+/* 「更少动画 / 性能优先」模式：关闭静态页面容器的大面积 backdrop-filter，保留浮层/底栏玻璃观感 */
+html[data-motion-mode='reduced'][data-page-glass] :is(.login-card, .storage-notice),
+html[data-motion-mode='reduced'][data-page-glass] .content :is(
+  .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .week-grid, .day-scroll, .preset-panel, .settle-card,
+  .review-sliders, .review-writing-area, .review-records, .week-ledger,
+  .money-widget, .mine-utility-card
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background:
+    linear-gradient(140deg, rgb(190 214 248 / clamp(0, calc(0.06 * var(--glass-specular-scale, 1)), 0.22)), transparent 65%),
+    rgb(20 25 34 / clamp(0.74, calc(0.84 * var(--glass-opacity-scale, 1)), 0.96));
+}
+
+@media (min-width: 768px) {
+  html[data-motion-mode='reduced'][data-page-glass] .sidebar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgb(17 23 32 / clamp(0.82, calc(0.90 * var(--glass-opacity-scale, 1)), 0.98));
+  }
+}

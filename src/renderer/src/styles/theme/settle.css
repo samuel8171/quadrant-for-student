@@ -1,0 +1,1242 @@
+/* ---------- 日结卡片与结算面板 ---------- */
+
+/*
+ * 卡片与面板的宿主：包住周视图与日视图，让日结卡片在两种视图下都常驻页顶。
+ * 与 `.page-switch` 同构（纵向 flex），否则两个视图的 `flex: 1` 会失去参照。
+ */
+.weekly-shell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/*
+ * 日结卡片：**主动提请**的那一个元素，只在有逾期未结算日时出现。
+ * 普通面板色 + 强调色描边，不做玻璃化（理由同 `.money-widget`）。
+ */
+.settle-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 32px 0;
+  padding: 12px 16px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.settle-card:hover {
+  background: var(--card);
+}
+
+.settle-card-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.settle-card-text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settle-card-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/*
+ * 日结面板已玻璃化（R3-E，2026-10-03）：`.settle-overlay`（旧 `fixed + z-index:130` 的
+ * 遮罩祖先）与 `.settle-panel`（旧实色面板）两个元素都不再存在 —— 它们分别被
+ * `GlassModal` 的 `.modal-mask`（材质板的兄弟）与玻璃内容层接管。
+ *
+ * `.settle-panel` 这个类仍会挂到**玻璃根节点**上（`GlassModal` 的 `className`），
+ * 但只作为「这是日结」的钩子；它的旧壳属性（背景/描边/宽度/圆角/限高）全部作废、
+ * 由玻璃层与 `.gs-dialog-body` 提供 —— 留在这里会叠一层实色面板把材质盖死。
+ *
+ * ⚠️ 旧值是 `max-height: min(84vh, 760px)`。玻璃版的限高改用
+ * `.gs-dialog-body` 的 `calc(min(100svh, var(--app-height,100dvh)) - 96px)`
+ * （`selectDay` 的既有口径，见 glass.css §七），不再需要这里另写一个数。
+ */
+.settle-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.settle-panel .gs-content.gs-dialog-body {
+  padding: 0;
+  max-height: none;
+  overflow: hidden;
+  border-radius: var(--gs-radius, 32px);
+}
+
+.settle-frame {
+  --settle-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --settle-wash: color-mix(in srgb, var(--panel) 32%, transparent);
+  --settle-chrome: color-mix(in srgb, var(--panel) 44%, transparent);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  contain: layout style;
+  max-height: calc(
+    min(100svh, var(--app-height, 100dvh))
+    - var(--safe-top, 0px)
+    - var(--safe-bottom, 0px)
+    - 2 * var(--modal-edge-y, 24px)
+  );
+  border-radius: inherit;
+  background: var(--settle-wash);
+  overflow: hidden;
+}
+
+.settle-head {
+  position: relative;
+  flex: none;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px 14px;
+  background: var(--settle-chrome);
+  border-bottom: 1px solid var(--settle-line);
+}
+
+.settle-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.settle-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.settle-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settle-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.settle-step-badge {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-progress {
+  height: 3px;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  overflow: hidden;
+}
+
+.settle-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 240ms ease;
+}
+
+.settle-close {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-close:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+}
+
+@keyframes settle-day-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/*
+ * `DayForm` 生成的主体：固定顶栏 + 独立滚动中间区 `.settle-body` + 固定底栏 `.settle-foot`，
+ * 彻底消除正文穿透上下遮罩与滚动条贯穿头尾的割裂感，并由 `.settle-frame` 统一跟随弹窗圆角裁切。
+ */
+.settle-day {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: settle-day-fade 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settle-day {
+    animation: none;
+  }
+  .settle-progress-fill,
+  .settle-quota-fill {
+    transition: none;
+  }
+}
+
+.settle-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.settle-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settle-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settle-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.settle-section-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-guard {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+/* 无计划之日：两张并排决策卡 + 下方折叠入口 */
+.settle-branch {
+  gap: 12px;
+}
+
+.settle-decision-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.settle-decision-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.settle-decision-card--rest {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+
+.settle-decision-card--rest:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
+
+.settle-decision-card--backfill:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--card) 75%, var(--panel));
+}
+
+.settle-decision-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.settle-decision-sub {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.settle-expand-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.settle-expand-toggle:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.settle-chevron {
+  display: inline-block;
+  font-size: 12px;
+  transition: transform 160ms ease;
+}
+
+.settle-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.settle-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* ① & ② 两行任务卡片 */
+.settle-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-task-card.missed {
+  opacity: 0.72;
+}
+
+.settle-task-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settle-task-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.settle-row-done {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.settle-checkbox {
+  width: 19px;
+  height: 19px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.settle-task-title,
+.settle-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.settle-quad {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.settle-task-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.settle-stepper-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.settle-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-step-btn {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-step-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--card) 90%, transparent);
+}
+
+.settle-step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.settle-step-input {
+  width: 48px;
+  height: 28px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.settle-step-input::-webkit-outer-spin-button,
+.settle-step-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.settle-unit,
+.settle-plan {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-miss {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.settle-row-cost {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.settle-cost-tc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.settle-row-cost b {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settle-row-cost em {
+  font-style: normal;
+}
+
+.settle-row-cost .is-pos,
+.settle-quota-lt .is-pos {
+  color: var(--success);
+}
+
+.settle-row-cost .is-neg,
+.settle-quota-lt .is-neg {
+  color: var(--danger);
+}
+
+.settle-row-remove {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-row-remove:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* ② 计划外折叠入口与表单 */
+.settle-add-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.settle-add-trigger:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.settle-add-plus {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.settle-inline-add {
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.settle-inline-add:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.settle-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-add-title {
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.settle-add-min {
+  width: 64px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add select,
+.settle-night-time select {
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-add-button {
+  margin-left: auto;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+/* ③ 娱乐消费胶囊快选 */
+.settle-leisure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settle-leisure-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-leisure-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settle-leisure-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.settle-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settle-pill {
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.settle-pill--sm {
+  padding: 4px 9px;
+}
+
+.settle-pill:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.settle-pill.is-active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.settle-custom-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settle-custom-input input {
+  width: 84px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* ④ & ⑤ 昨夜核对合并分区 */
+.settle-night-card {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.settle-help-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.settle-help-btn:hover,
+.settle-help-btn.is-active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.settle-help-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.settle-help-popover p {
+  margin: 0;
+}
+
+.settle-night-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settle-night-item--split {
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.settle-night-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settle-night-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settle-night-tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.settle-backfill-date {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  flex: none;
+}
+
+.settle-seg-btn {
+  min-width: 52px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.settle-seg-btn.is-active {
+  color: #fff;
+  background: var(--accent);
+}
+
+.settle-seg-btn.is-active.is-warn {
+  background: var(--danger);
+}
+
+.settle-night-penalty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-night-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 吸底汇总栏（三段式固定底栏，贴合玻璃外框圆角，不与滚动正文重叠） */
+.settle-foot {
+  position: relative;
+  flex: none;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 20px 16px;
+  background: var(--settle-chrome);
+  border-top: 1px solid var(--settle-line);
+}
+
+.settle-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settle-quota-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.settle-quota-label,
+.settle-quota-lt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settle-quota-label b,
+.settle-quota-lt b {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.settle-quota-track {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  overflow: hidden;
+}
+
+.settle-quota-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 180ms ease, background 180ms ease;
+}
+
+.settle-quota-fill.is-over {
+  background: var(--danger);
+}
+
+.settle-quota-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settle-quota-warn {
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-radius: 999px;
+}
+
+.settle-carry-tag {
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.settle-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settle-nothing {
+  padding: 8px 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-nothing:hover {
+  color: var(--danger);
+}
+
+.settle-commit {
+  margin-left: auto;
+  padding: 9px 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-commit:hover {
+  filter: brightness(1.06);
+}
+
+/* 二次确认条（全未完成 / 申报休息日丢弃项） */
+.settle-confirm-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: var(--radius-md);
+}
+
+.settle-confirm-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.settle-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settle-btn-ghost {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.settle-btn-ghost:hover {
+  color: var(--text);
+}
+
+.settle-btn-ghost--sm {
+  padding: 6px 10px;
+}
+
+.settle-btn-danger {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--danger);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .settle-head {
+    padding: 14px 14px 10px;
+  }
+
+  .settle-body {
+    padding: 14px 14px 18px;
+    gap: 14px;
+  }
+
+  .settle-foot {
+    padding: 10px 14px 12px;
+  }
+
+  .settle-decision-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settle-stepper-group {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .settle-commit {
+    padding: 9px 14px;
+  }
+}
+
+@media (max-width: 767px) {
+  /*
+   * ⭐ 日结栏（R3-F 缺陷一/二，2026-10-03）。
+   *
+   * 它是**唯一一个自己写顶部安全区的页面元素**：宿主 `.weekly-shell` 是
+   * `flex: 1` 的纵向 flex，本身没有内边距；而 `.weekly-page`（下面的兄弟）
+   * 已经吃到 `calc(24px + var(--safe-top))`。两者各自为政 ⇒
+   *   ① 卡片自己的 14px 顶部外边距直接顶在屏顶（含状态栏区）；
+   *   ② 卡片与下面那个 `.weekly-page` 之间**没有任何间距**，
+   *      因为 `.weekly-page` 的内边距是「面板到它自己内容的距离」，
+   *      不是「上一个兄弟到面板的距离」。
+   *
+   * 实测（`node scripts/statusbar-clearance-probe.mjs`，视口 390×844 DPR 3，
+   * 把 `--safe-top` 钉成真机值；探针同时打印三档机型 20/47/59）：
+   *   · 改前：卡片盒顶 y=73，而状态栏羽化带下沿 = 59 + 14 = 73 ⇒
+   *     **墨迹余量 0px**，卡片上边框正好压在羽化带的最后一行像素上。
+   *     对照 `.weekly-page` 的 24px 余量，卡片明显比同页其它内容更靠上。
+   *   · 卡片底 y=118 之后是 `.weekly-page` 的 padding-top（也就是 73+45=118），
+   *     标题「周计划」要到 y=201 才出现 ⇒ **视觉上空出 64px**，
+   *     用户看到的「与下方间隔」就是这个空档。
+   *
+   * 修法：底部外边距与 `.weekly-page` 的**内容起点**对齐成同一套节律，
+   * 顶部改成 `calc(24px + var(--safe-top))` —— 与 `.page` 系列那条
+   * 「12 + safe-top + 12」的余量口径统一（这里直接把 24 写成一个数，
+   * 不再拆成 12+12，避免同一含义出现两处算式）。实测墨迹余量 0 → 24px。
+   *
+   * ⚠️ 底部的 `24px` 与 `.weekly-page` 的 padding-top 是**两个不同的量**：
+   * 前者是「卡片 → 面板」的间隔，后者是「面板 → 面板内标题」的间隔。
+   * 二者都取 24，是因为它们在这条纵向节律里扮演同一个角色（同为"区块之间的呼吸"），
+   * 不是为了相互抵消。改 `.weekly-page` 的 padding-top 不会连带影响卡片。
+   */
+  .settle-card {
+    margin: calc(24px + var(--safe-top)) 20px 24px;
+  }
+
+  /*
+   * ⭐⭐ 日结卡片在场时，它下面的页面**不许再避让一次顶部安全区**（2026-10-10 修）。
+   *
+   * 安全区已经在卡片上面消化掉了（卡片的 `margin-top` 就是 `24px + safe-top`），
+   * 而 `.weekly-page` / `.day-page` 的 `calc(24px + var(--safe-top))` 是给
+   * "页面直接顶到屏幕顶"那种情形准备的。两者叠加的后果：
+   *   ① **安全区被避让两次**；
+   *   ② 卡片底边与「周计划」标题之间凭空多出 `24 + (24 + safe-top)` ——
+   *      safe-top 取真机常见的 47 时就是 **95px** 的空档（用户报的"空隙非常大"）。
+   *
+   * `.weekly-page` 自己没有背景也没有边框（`theme.css:1554`），它的内边距纯粹是间距，
+   * 所以这里把**上内边距整个让出去**，由卡片的 `margin-bottom: 24px` 充当唯一的区块间隔，
+   * 回到全站统一的 24px 节律。（`.weekly-shell` 是纵向 flex，外边距不折叠，24 就是 24。）
+   *
+   * 选择器用相邻兄弟：`SettleCard` 在 `count <= 0` 时返回 `null`，此时没有
+   * `.settle-card` 元素、这条规则不命中，页面照常自己避让安全区。左右内边距不动。
+   */
+  .settle-card + .weekly-page,
+  .settle-card + .day-page {
+    padding-top: 0;
+  }
+
+  /*
+   * 旧的 `.settle-overlay{padding:12px}` 与 `.settle-panel{max-height:88vh}` 随玻璃化作废：
+   * 遮罩由 `GlassModal` 铺满、限高由 `.gs-dialog-body` 统一给（两处的口径见 glass.css §七）。
+   * 这里只保留手机档特有的**内边距收紧**（窄屏上 20px 太奢侈）。
+   */
+  .settle-head {
+    padding: 15px 16px 12px;
+  }
+
+  .settle-day {
+    padding: 0;
+  }
+
+  .settle-body {
+    padding: 14px 16px 18px;
+  }
+
+  .settle-foot {
+    padding: 12px 16px 15px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settle-row {
+    flex-wrap: wrap;
+  }
+
+  /* 手机档标题独占一行并允许折行：窄屏上截断成「周六写」比换行更难读。 */
+  .settle-row-done {
+    flex: 1 1 100%;
+  }
+
+  .settle-row-title {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .settle-row-cost {
+    min-width: 0;
+  }
+
+  .settle-commit {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  /* 手机档是纵向铺满的列，上面那条「顶到右侧」的规则在这里没有意义（且特异性更高，必须显式压回）。 */
+  .settle-commit:first-of-type {
+    margin-left: 0;
+  }
+
+  .settle-branch-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settle-rest,
+  .settle-gobackfill {
+    width: 100%;
+    text-align: center;
+  }
+
+  .settle-nothing {
+    width: 100%;
+    margin-left: 0;
+    text-align: center;
+  }
+}
+

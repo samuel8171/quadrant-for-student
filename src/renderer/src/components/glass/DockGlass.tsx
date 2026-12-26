@@ -1,3 +1,4 @@
+import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import GlassSurface from './GlassSurface'
 
 /*
@@ -55,10 +56,12 @@ import GlassSurface from './GlassSurface'
  * `layerPrefix` 是无条件渲染的，正合此用（弹窗遮罩用的是同一个槽位）。
  */
 export default function DockGlass(): JSX.Element {
+  const motionMode = useEffectiveMotionMode()
   return (
     <GlassSurface
       center={{ top: '50%', left: '50%' }}
       padding="5px 8px"
+      refractionQuality={motionMode === 'full' ? 'full' : 'fast'}
       contentClassName="gs-dock-plate"
       layerClassName="gs-layer--dock"
       layerPrefix={<div className="gs-dock-floor" />}

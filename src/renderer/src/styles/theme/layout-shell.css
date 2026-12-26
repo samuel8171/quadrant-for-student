@@ -1,0 +1,175 @@
+
+.app {
+  display: flex;
+  height: var(--app-height);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background:
+    radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--bg) 84%, var(--accent)), transparent 62%),
+    var(--bg);
+}
+
+.sidebar-bottom { margin-top: auto; }
+/* 侧栏底部布局：有云同步按钮时由按钮组吃掉剩余空间、寄语紧随其下 30px；
+   纯网页端没有这两个按钮，此时寄语自己撑到底部（否则它会浮在导航下方）。 */
+.upload-button,
+.login-button { margin-top: auto; }
+/*
+ * 两个手动同步按钮（上传 / 恢复）在语义上是**一组**动作，它们之间的间距不该沿用
+ * 侧栏的分区间距（--sidebar-gap，宽屏 24px / 中屏 18px）—— 那样两个按钮会被读成
+ * 两个互不相干的条目。取 8px：比上方五个导航项自身的 6px 略大一档，使这一对仍
+ * 自成一个小簇、不至于并进导航；又远小于与下方寄语之间的 30px 固定间距。于是
+ * 纵向节奏是「导航 6 / 按钮对 8 / 寄语 30」，同类相吸、异类相隔。
+ *
+ * 父容器已经按 --sidebar-gap 贡献了一个 gap，这里用负 margin 把差额补回去，
+ * 净间距恰好 = 8px，无需求改 --sidebar-gap（那会连带改掉品牌/导航/寄语的落位）。
+ *
+ * 只限定在 ≥768px 的桌面侧栏：窄屏（≤767px）下 .sync-button 是绝对定位的悬浮
+ * 入口（见文件末尾的移动端媒体查询），此时 margin-top 会直接挪动它的 top，
+ * 必须排除在外。
+ */
+@media (min-width: 768px) {
+  .sync-button { margin-top: calc(8px - var(--sidebar-gap, 24px)); }
+}
+.tagline { margin-top: auto; }
+.sidebar:has(.upload-button) .tagline,
+.sidebar:has(.login-button) .tagline {
+  /* 与上方按钮组的视觉间距固定 30px；父容器已贡献一个 gap，这里只补差额。 */
+  margin-top: calc(30px - var(--sidebar-gap, 24px));
+}
+.sync-message { color: var(--text-secondary); font-size: 12px; padding: 0 8px; }
+.login-shell { min-height: 100%; display: grid; place-items: center; background: var(--bg); }
+.login-card { width: min(380px, calc(100vw - 40px)); padding: 34px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.login-card .brand-name { font-size: 28px; }
+.login-subtitle { text-align: center; color: var(--text-secondary); margin: 8px 0 26px; }
+.login-card label { display:block; color:var(--text-secondary); font-size:13px; margin-top:14px; }
+.login-card input { display:block; width:100%; margin-top:7px; padding:11px 12px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:var(--radius-sm); font:inherit; }
+.primary-button { width:100%; margin-top:24px; padding:11px; border:0; border-radius:var(--radius-sm); background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+.login-error { color:var(--danger); font-size:13px; margin-top:14px; }
+
+.mobile-only { display: none; }
+.desktop-only { display: initial; }
+
+.sidebar {
+  --sidebar-gap: 24px;
+  width: 220px;
+  min-width: 220px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  gap: var(--sidebar-gap);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+}
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.brand-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.brand-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #2d3748, #3a4a5a);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 12px rgba(77, 163, 255, 0.35);
+  /*
+   * 位移由 --nav-index 驱动，桌面端一个项 40px 高 + 6px gap = 46px。
+   * 手机端在各自的媒体查询里把同一变量解释成横向步长。
+   */
+  transform: translateY(calc(var(--nav-index, 0) * 46px));
+  transition: transform var(--selection-slide);
+  pointer-events: none;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  z-index: 1;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+
+.nav-item.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tagline {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tagline span:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.page {
+  flex: 1;
+  padding: 28px 32px;
+  overflow: auto;
+}

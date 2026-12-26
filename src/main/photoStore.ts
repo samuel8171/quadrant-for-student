@@ -12,18 +12,35 @@ import path from 'node:path'
  * 存的是 dataURL 文本而非二进制：渲染进程侧本就用 dataURL 过桥，
  * 直接落盘可以省掉一次 base64↔Buffer 的转换与随之而来的编码坑。
  */
+const MAX_PHOTO_DATA_URL_BYTES = 15 * 1024 * 1024
+
 function photosDir(): string {
   return path.join(app.getPath('userData'), 'photos')
 }
 
+function normalizeForPlatform(filePath: string): string {
+  const resolved = path.resolve(filePath)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
 /** 防目录穿越：id 由渲染进程生成，但落盘前仍要挡住 `../`。 */
 function photoPath(id: string): string {
+  if (typeof id !== 'string') throw new Error('非法的照片 id')
   const safe = path.basename(id).replace(/[^A-Za-z0-9._-]/g, '')
-  if (!safe) throw new Error('非法的照片 id')
-  return path.join(photosDir(), `${safe}.txt`)
+  if (!safe || safe === '.' || safe === '..') throw new Error('非法的照片 id')
+  const dir = path.resolve(photosDir())
+  const target = path.resolve(dir, `${safe}.txt`)
+  if (normalizeForPlatform(path.dirname(target)) !== normalizeForPlatform(dir)) {
+    throw new Error('非法的照片 id')
+  }
+  return target
 }
 
 export async function savePhoto(id: string, dataUrl: string): Promise<void> {
+  if (typeof dataUrl !== 'string' || !dataUrl) throw new Error('非法的照片内容')
+  if (Buffer.byteLength(dataUrl, 'utf-8') > MAX_PHOTO_DATA_URL_BYTES) {
+    throw new Error('照片体积超过上限')
+  }
   const file = photoPath(id)
   await fs.mkdir(photosDir(), { recursive: true })
   const tmp = `${file}.tmp`
