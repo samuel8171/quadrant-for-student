@@ -28,8 +28,24 @@ export interface IpcRegistrar<
 }
 
 function normalizeForPlatform(filePath: string, platform: NodeJS.Platform): string {
-  const resolved = path.resolve(filePath)
+  const pathImpl = platform === 'win32' ? path.win32 : path.posix
+  const resolved = pathImpl.resolve(filePath)
   return platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function fileUrlToPlatformPath(parsed: URL, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    if (/%(?:2f|5c|00)/i.test(parsed.pathname)) {
+      throw new Error('invalid file url path')
+    }
+    const decoded = decodeURIComponent(parsed.pathname)
+    if (decoded.includes('\0')) {
+      throw new Error('invalid file url path')
+    }
+    if (parsed.hostname) return `//${parsed.hostname}${decoded}`
+    return decoded.replace(/^\/([a-zA-Z]:\/)/, '$1')
+  }
+  return fileURLToPath(parsed)
 }
 
 /**
@@ -65,14 +81,14 @@ export function isTrustedRendererUrl(
   if (parsed.protocol !== 'file:') return false
   if (!options?.rendererEntryPath) return false
 
+  const platform = options.platform ?? process.platform
   let actualPath: string
   try {
-    actualPath = fileURLToPath(parsed)
+    actualPath = fileUrlToPlatformPath(parsed, platform)
   } catch {
     return false
   }
 
-  const platform = options.platform ?? process.platform
   return normalizeForPlatform(actualPath, platform) === normalizeForPlatform(options.rendererEntryPath, platform)
 }
 
