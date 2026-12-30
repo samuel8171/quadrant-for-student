@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import {
   WEEK_COLORS,
+  type EventCategory,
   type Quadrant,
   type WeekEvent,
   type WeekPreset
 } from '../../../../shared/types'
+import { findCategoryForWeekItem, resolveCategories } from '../../../../shared/categories'
 import { QUADRANT_META } from '../../lib/quadrantMath'
 import {
   MAX_DURATION_MIN,
@@ -18,9 +20,13 @@ import {
 } from '../../lib/weekRules'
 import { useAppStore } from '../../state/appStore'
 import { overlappingCourses } from '../../../../shared/timetable'
+import CategoryPicker from '../CategoryPicker'
 import ConfirmDialog from '../ConfirmDialog'
+import { ElasticTabs } from '../dawn/ElasticTabs'
+import { TimeWheelPicker, formatMinToTime, parseTimeToMin } from '../dawn/WheelPicker'
 import GlassModal, { shouldAutoFocusModalInput } from '../glass/GlassModal'
 import { useModalClosing } from '../../hooks/useModalClosing'
+import { isMobileViewport } from '../../lib/responsiveLayout'
 
 export type WeeklyFormState =
   | { kind: 'preset-create' }
@@ -34,11 +40,15 @@ interface Props {
 }
 
 const QUICK_DURATIONS = [30, 60, 90, 120, 150, 180, 240]
-const MINUTE_STEPS = Array.from({ length: 12 }, (_, i) => i * 5)
+const CREATE_MODE_ITEMS = [
+  { value: 'custom' as const, label: '自定义' },
+  { value: 'preset' as const, label: '从事件预设' }
+]
 
 interface FieldState {
   title: string
   color: string
+  categoryId?: string
   quadrant: Quadrant
   remark: string
   error: string
@@ -50,11 +60,18 @@ interface FieldState {
   lockDuration: boolean
 }
 
-function initState(form: WeeklyFormState, presets: WeekPreset[] = []): FieldState {
+function initState(
+  form: WeeklyFormState,
+  presets: WeekPreset[] = [],
+  categories: readonly EventCategory[] = []
+): FieldState {
+  const defaultCat = categories[0]
   if (form.kind === 'preset-edit') {
+    const matched = findCategoryForWeekItem(categories, form.preset)
     return {
       title: form.preset.title,
-      color: form.preset.color,
+      color: matched?.color ?? form.preset.color,
+      categoryId: matched?.id ?? form.preset.categoryId,
       quadrant: form.preset.quadrant,
       remark: form.preset.remark,
       error: '',
@@ -67,9 +84,11 @@ function initState(form: WeeklyFormState, presets: WeekPreset[] = []): FieldStat
     }
   }
   if (form.kind === 'event-edit') {
+    const matched = findCategoryForWeekItem(categories, form.event)
     return {
       title: form.event.title,
-      color: form.event.color,
+      color: matched?.color ?? form.event.color,
+      categoryId: matched?.id ?? form.event.categoryId,
       quadrant: form.event.quadrant,
       remark: form.event.remark,
       error: '',
@@ -83,12 +102,14 @@ function initState(form: WeeklyFormState, presets: WeekPreset[] = []): FieldStat
   }
   if (form.kind === 'event-create') {
     const preset = form.presetId ? presets.find((item) => item.id === form.presetId) : undefined
+    const matched = preset ? findCategoryForWeekItem(categories, preset) : defaultCat
     const duration = preset?.durationMin ?? 60
     const startMin = clampStartForDuration(form.startMin, duration)
     const times = clampEventTimes(startMin, startMin + duration)
     return {
       title: preset?.title ?? '',
-      color: preset?.color ?? WEEK_COLORS[0],
+      color: matched?.color ?? preset?.color ?? WEEK_COLORS[0],
+      categoryId: matched?.id ?? preset?.categoryId,
       quadrant: preset?.quadrant ?? 1,
       remark: preset?.remark ?? '',
       error: '',
@@ -102,7 +123,8 @@ function initState(form: WeeklyFormState, presets: WeekPreset[] = []): FieldStat
   }
   return {
     title: '',
-    color: WEEK_COLORS[0],
+    color: defaultCat?.color ?? WEEK_COLORS[0],
+    categoryId: defaultCat?.id,
     quadrant: 1,
     remark: '',
     error: '',
@@ -124,9 +146,11 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
   const updateWeekEvent = useAppStore((s) => s.updateWeekEvent)
   const deleteWeekEvent = useAppStore((s) => s.deleteWeekEvent)
   const weekPresets = useAppStore((s) => s.data.weekPresets)
+  const storedCategories = useAppStore((s) => s.data.categories)
+  const categories = resolveCategories(storedCategories)
   const timetable = useAppStore((s) => s.data.timetable)
 
-  const [fields, setFields] = useState<FieldState>(() => initState(form, weekPresets))
+  const [fields, setFields] = useState<FieldState>(() => initState(form, weekPresets, categories))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [mode, setMode] = useState<'custom' | 'preset'>('custom')
   const [selectedPresetId, setSelectedPresetId] = useState('')
@@ -140,7 +164,7 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
   }, [form, reopen])
 
   useEffect(() => {
-    setFields(initState(form, weekPresets))
+    setFields(initState(form, weekPresets, resolveCategories(useAppStore.getState().data.categories)))
     setMode(form.kind === 'event-create' && form.presetId ? 'preset' : 'custom')
     setSelectedPresetId(form.kind === 'event-create' ? form.presetId ?? '' : '')
   }, [form, weekPresets])
@@ -157,23 +181,22 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
    */
   const sortedPresets = weekPresets
 
-  const startHour = Math.min(23, Math.max(7, Math.floor(fields.startMin / 60)))
-  const startMinute = fields.startMin % 60
-  const endHour = Math.min(24, Math.max(7, Math.floor(fields.endMin / 60)))
-  const endMinute = fields.endMin % 60
-  const customHour = Math.min(10, Math.floor(fields.durationMin / 60))
-  const customMinute = fields.durationMin % 60
+  const startTimeStr = formatMinToTime(Math.min(23 * 60 + 55, Math.max(7 * 60, fields.startMin)))
+  const endTimeStr = formatMinToTime(Math.min(24 * 60, Math.max(7 * 60, fields.endMin)))
+  const customDurationStr = formatMinToTime(Math.min(MAX_DURATION_MIN, Math.max(MIN_DURATION_MIN, fields.durationMin)))
 
   const applyPreset = (presetId: string): void => {
     setSelectedPresetId(presetId)
     const preset = weekPresets.find((p) => p.id === presetId)
     if (!preset) return
+    const matched = findCategoryForWeekItem(categories, preset)
     const duration = preset.durationMin
     const start = clampStartForDuration(fields.startMin, duration)
     setFields((f) => ({
       ...f,
       title: preset.title,
-      color: preset.color,
+      color: matched?.color ?? preset.color,
+      categoryId: matched?.id ?? preset.categoryId,
       quadrant: preset.quadrant,
       remark: preset.remark,
       startMin: start,
@@ -208,7 +231,7 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
     setMode(next)
     if (next === 'custom') {
       const customForm = form.kind === 'event-create' ? { ...form, presetId: undefined } : form
-      setFields(initState(customForm, weekPresets))
+      setFields(initState(customForm, weekPresets, categories))
       setSelectedPresetId('')
     }
   }
@@ -226,11 +249,19 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
         return
       }
       if (form.kind === 'preset-create') {
-        addPreset({ title, color: fields.color, quadrant: fields.quadrant, durationMin: duration, remark: fields.remark })
+        addPreset({
+          title,
+          color: fields.color,
+          categoryId: fields.categoryId,
+          quadrant: fields.quadrant,
+          durationMin: duration,
+          remark: fields.remark
+        })
       } else {
         updatePreset(form.preset.id, {
           title,
           color: fields.color,
+          categoryId: fields.categoryId,
           quadrant: fields.quadrant,
           durationMin: duration,
           remark: fields.remark
@@ -250,6 +281,7 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
         date: form.date,
         title,
         color: fields.color,
+        categoryId: fields.categoryId,
         quadrant: fields.quadrant,
         startMin: times.startMin,
         endMin: times.endMin,
@@ -265,6 +297,7 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
       const result = updateWeekEvent(form.event.id, {
         title,
         color: fields.color,
+        categoryId: fields.categoryId,
         quadrant: fields.quadrant,
         startMin: times.startMin,
         endMin: times.endMin,
@@ -281,8 +314,35 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
   }
 
   const doDelete = (): void => {
-    if (form.kind === 'preset-edit') deletePreset(form.preset.id)
-    if (form.kind === 'event-edit') deleteWeekEvent(form.event.id)
+    const pushUndo = useAppStore.getState().pushUndo
+    if (form.kind === 'preset-edit') {
+      const target = form.preset
+      const prevPresets = useAppStore.getState().data.weekPresets
+      deletePreset(target.id)
+      pushUndo({
+        label: `已删除预设「${target.title}」`,
+        restore: () => {
+          useAppStore.setState((s) => ({ data: { ...s.data, weekPresets: prevPresets } }))
+          useAppStore.getState().updatePreset(target.id, { remark: target.remark })
+        }
+      })
+    }
+    if (form.kind === 'event-edit') {
+      const target = form.event
+      const prevData = useAppStore.getState().data
+      const prevWeekEvents = prevData.weekEvents
+      const prevEvents = prevData.events
+      deleteWeekEvent(target.id)
+      pushUndo({
+        label: `已删除日程「${target.title}」`,
+        restore: () => {
+          useAppStore.setState((s) => ({
+            data: { ...s.data, weekEvents: prevWeekEvents, events: prevEvents }
+          }))
+          useAppStore.getState().updateWeekEvent(target.id, { remark: target.remark })
+        }
+      })
+    }
     close()
   }
 
@@ -320,22 +380,16 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
         <h3>{titleText}</h3>
         {form.kind === 'event-create' && (
           <div className="modal-field">
-            <div className="create-mode-toggle">
-              <button
-                type="button"
-                className={mode === 'custom' ? 'selected' : ''}
-                onClick={() => switchMode('custom')}
-              >
-                自定义
-              </button>
-              <button
-                type="button"
-                className={mode === 'preset' ? 'selected' : ''}
-                onClick={() => switchMode('preset')}
-              >
-                从事件预设
-              </button>
-            </div>
+            <ElasticTabs
+              className="create-mode-tabs"
+              size="sm"
+              fullWidth
+              semantics="pressed"
+              ariaLabel="事件创建方式"
+              value={mode}
+              onChange={switchMode}
+              items={CREATE_MODE_ITEMS}
+            />
             {mode === 'preset' && (
               <select
                 className="preset-select"
@@ -369,19 +423,14 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
           />
         </label>
         <div className="modal-field">
-          颜色
-          <div className="color-row">
-            {WEEK_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                className={`color-dot${fields.color === color ? ' selected' : ''}`}
-                style={{ background: color }}
-                title={color}
-                onClick={() => setFields((f) => ({ ...f, color, error: '' }))}
-              />
-            ))}
-          </div>
+          分类
+          <CategoryPicker
+            value={fields.categoryId}
+            onChange={(cat) => {
+              if (!cat) return
+              setFields((f) => ({ ...f, categoryId: cat.id, color: cat.color, error: '' }))
+            }}
+          />
         </div>
         <div className="modal-field">
           重要紧急程度
@@ -446,40 +495,19 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
             </div>
             {fields.customDuration && (
               <div className="duration-custom">
-                <select
-                  className="duration-select"
-                  value={customHour}
-                  onChange={(e) =>
-                    setFields((f) => ({
-                      ...f,
-                      durationMin: Number(e.target.value) * 60 + customMinute,
-                      error: ''
-                    }))
-                  }
-                >
-                  {Array.from({ length: 11 }, (_, h) => (
-                    <option key={h} value={h}>
-                      {h}小时
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="duration-select"
-                  value={customMinute}
-                  onChange={(e) =>
-                    setFields((f) => ({
-                      ...f,
-                      durationMin: customHour * 60 + Number(e.target.value),
-                      error: ''
-                    }))
-                  }
-                >
-                  {MINUTE_STEPS.map((m) => (
-                    <option key={m} value={m}>
-                      {m}分钟
-                    </option>
-                  ))}
-                </select>
+                <TimeWheelPicker
+                  value={customDurationStr}
+                  minTime="00:05"
+                  maxTime="10:00"
+                  stepMin={5}
+                  ariaLabel="自定义时长（小时:分钟）"
+                  onChange={(nextTime) => {
+                    const mins = parseTimeToMin(nextTime)
+                    if (mins !== null) {
+                      setFields((f) => ({ ...f, durationMin: mins, error: '' }))
+                    }
+                  }}
+                />
               </div>
             )}
           </div>
@@ -500,54 +528,32 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
             </div>
             <div className="time-row">
               <span className="time-label">开始</span>
-              <select
-                value={startHour}
-                onChange={(e) => setStartTime(Number(e.target.value) * 60 + startMinute)}
-              >
-                {Array.from({ length: 17 }, (_, i) => i + 7).map((h) => (
-                  <option key={h} value={h}>
-                    {h}时
-                  </option>
-                ))}
-              </select>
-              <select
-                value={startMinute}
-                onChange={(e) => setStartTime(startHour * 60 + Number(e.target.value))}
-              >
-                {MINUTE_STEPS.map((m) => (
-                  <option key={m} value={m}>
-                    {String(m).padStart(2, '0')}分
-                  </option>
-                ))}
-              </select>
+              <TimeWheelPicker
+                value={startTimeStr}
+                minTime="07:00"
+                maxTime="23:55"
+                stepMin={5}
+                ariaLabel="开始时间"
+                onChange={(nextTime) => {
+                  const mins = parseTimeToMin(nextTime)
+                  if (mins !== null) setStartTime(mins)
+                }}
+              />
             </div>
             <div className="time-row">
               <span className="time-label">截止</span>
-              <select
-                value={endHour}
-                onChange={(e) =>
-                  setEndTime(
-                    Number(e.target.value) * 60 + (Number(e.target.value) === 24 ? 0 : endMinute)
-                  )
-                }
-              >
-                {Array.from({ length: 18 }, (_, i) => i + 7).map((h) => (
-                  <option key={h} value={h}>
-                    {h}时
-                  </option>
-                ))}
-              </select>
-              <select
-                value={endMinute}
-                disabled={endHour === 24}
-                onChange={(e) => setEndTime(endHour * 60 + Number(e.target.value))}
-              >
-                {MINUTE_STEPS.map((m) => (
-                  <option key={m} value={m}>
-                    {String(m).padStart(2, '0')}分
-                  </option>
-                ))}
-              </select>
+              <TimeWheelPicker
+                value={endTimeStr}
+                minTime="07:00"
+                maxTime="24:00"
+                stepMin={5}
+                endHour24
+                ariaLabel="截止时间"
+                onChange={(nextTime) => {
+                  const mins = parseTimeToMin(nextTime)
+                  if (mins !== null) setEndTime(mins)
+                }}
+              />
             </div>
           </div>
         )}
@@ -564,7 +570,13 @@ export default function EventFormDialog({ form, onClose }: Props): JSX.Element {
         {courseConflicts.length > 0 && <p className="planner-error" role="status">与课程重叠：{courseConflicts.map((course) => course.title).join('、')}</p>}
         <div className="modal-actions">
           {isEdit && (
-            <button className="modal-btn danger" onClick={() => setConfirmDelete(true)}>
+            <button
+              className="modal-btn danger"
+              onClick={() => {
+                if (isMobileViewport()) doDelete()
+                else setConfirmDelete(true)
+              }}
+            >
               <Trash2 size={14} />
               删除
             </button>

@@ -222,6 +222,60 @@
   margin-top: 16px;
 }
 
+/*
+ * Pin bottom modal/sheet action controls so they never scroll out of view on short viewports.
+ * Keep the row itself transparent (no edge fade strip, no full-width bar) and apply only a
+ * compact, tight translucent halo strictly around each button.
+ */
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions),
+.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: transparent;
+}
+
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button,
+.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button {
+  pointer-events: auto;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34), 0 0 8px rgba(0, 0, 0, 0.22);
+}
+
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger),
+.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button:not(.primary):not(.now-btn-primary):not(.danger) {
+  background: rgba(24, 29, 38, 0.84);
+}
+
+.gs-dialog-body .notes-snooze-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: transparent;
+}
+
+.gs-dialog-body .notes-snooze-head .notes-snooze-close {
+  pointer-events: auto;
+  background: rgba(24, 29, 38, 0.82);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 6px rgba(0, 0, 0, 0.2);
+}
+
+html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button,
+html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button {
+  box-shadow: 0 2px 10px rgba(20, 28, 42, 0.14), 0 0 6px rgba(20, 28, 42, 0.08);
+}
+
+html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger),
+html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button:not(.primary):not(.now-btn-primary):not(.danger) {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+html[data-theme='light'] .gs-dialog-body .notes-snooze-head .notes-snooze-close {
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(20, 28, 42, 0.14), 0 0 6px rgba(20, 28, 42, 0.08);
+}
+
 .modal-btn {
   border: 1px solid var(--border);
   background: transparent;

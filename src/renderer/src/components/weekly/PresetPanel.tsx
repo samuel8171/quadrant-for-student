@@ -14,7 +14,10 @@ import { createPortal } from 'react-dom'
 import { useAutoAnimate } from '@formkit/auto-animate/react'
 import { AnimatePresence } from 'motion/react'
 import type { Commitment } from '../../../../shared/commitments'
-import type { WeekPreset } from '../../../../shared/types'
+import type { EventCategory, WeekPreset } from '../../../../shared/types'
+import { contrastInkForHex, findCategoryForWeekItem, resolveCategories } from '../../../../shared/categories'
+import { useAppStore } from '../../state/appStore'
+import CategoryIcon from '../CategoryIcon'
 import FullscreenMorph, { fullscreenOrigin, type FullscreenOrigin } from '../glass/FullscreenMorph'
 import { withAlpha } from '../../lib/color'
 import { MOTION_EASE, MOTION_MS, MOTION_SETTLE_MS } from '../../lib/motion'
@@ -76,12 +79,24 @@ function presetCardStyle(color: string, duration: number, mobile: boolean, hasMe
   } as CSSProperties
 }
 
-function PresetCardContent({ title, quadrant, duration, scope }: {
-  title: string; quadrant: WeekPreset['quadrant']; duration?: number; scope?: Commitment['scope']
+function PresetCardContent({ title, quadrant, duration, scope, category }: {
+  title: string; quadrant: WeekPreset['quadrant']; duration?: number; scope?: Commitment['scope']; category?: EventCategory
 }): JSX.Element {
   const meta = QUADRANT_META[quadrant]
   return <>
-    <span className="preset-title">{title}</span>
+    <span className="preset-title-row">
+      {category && (
+        <span
+          className="preset-cat-icon"
+          style={{ backgroundColor: category.color, color: contrastInkForHex(category.color) }}
+          title={category.name}
+          aria-hidden="true"
+        >
+          <CategoryIcon icon={category.icon} size={11} />
+        </span>
+      )}
+      <span className="preset-title">{title}</span>
+    </span>
     {(scope || (duration ?? 0) >= 45) && <span className="preset-meta">
       <span className="quad-dot" style={{ background: meta.color }} />
       <span>{meta.label}{scope && ` · ${scope === 'day' ? '本日' : '本周'}限期`}</span>
@@ -438,8 +453,12 @@ export default function PresetPanel({
    * 两处各有自己的 `.preset-list`，但卡片、拖柄、让位/落位的行为必须完全一致
    * （需求：「随后逻辑与桌面端同」）。
    */
+  const storedCategories = useAppStore((s) => s.data.categories)
+  const categories = resolveCategories(storedCategories)
   const renderCard = (preset: WeekPreset, index: number): JSX.Element => {
     const isSource = drag?.id === preset.id
+    const category = findCategoryForWeekItem(categories, preset)
+    const color = category?.color ?? preset.color
     return (
       <div
         key={preset.id}
@@ -456,9 +475,9 @@ export default function PresetPanel({
          * 不启动原生拖拽），所以不需要再在回调里判一次。
          */
         draggable={!reorder}
-        data-item-color={preset.color}
+        data-item-color={color}
         title={reorder ? '拖动左侧手柄调整顺序' : '拖到左侧时间轴创建事件'}
-        style={presetCardStyle(preset.color, preset.durationMin, isMobile && !sortSheetOpen, preset.durationMin >= 45)}
+        style={presetCardStyle(color, preset.durationMin, isMobile && !sortSheetOpen, preset.durationMin >= 45)}
         onDragStart={(e) => {
           // 时间轴在 dragover 阶段读不到 dataTransfer 内容，靠这个登记簿反查预设。
           beginPresetDrag(preset.id)
@@ -498,7 +517,12 @@ export default function PresetPanel({
             <GripVertical size={16} />
           </span>
         )}
-        <PresetCardContent title={preset.title} quadrant={preset.quadrant} duration={preset.durationMin} />
+        <PresetCardContent
+          title={preset.title}
+          quadrant={preset.quadrant}
+          duration={preset.durationMin}
+          category={category}
+        />
         <div className="preset-actions">
           {reorder ? (
             <>

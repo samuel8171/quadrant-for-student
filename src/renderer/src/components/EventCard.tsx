@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { ChevronRight, Info, X } from 'lucide-react'
 import type { QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
+import { contrastInkForHex, findCategoryById, resolveCategories } from '../../../shared/categories'
 import { UNIT } from '../lib/quadrantMath'
 import { usePhotoUrls } from '../hooks/usePhotoUrls'
+import { useAppStore } from '../state/appStore'
+import CategoryIcon from './CategoryIcon'
 
 /** "确认删除"态的存活时长。 */
 const DELETE_CONFIRM_MS = 3000
@@ -80,7 +83,46 @@ export default function EventCard({
   onDeletePhoto,
   onContextMenu
 }: Props): JSX.Element {
-  const [hover, setHover] = useState(false)
+  const storedCategories = useAppStore((s) => s.data.categories)
+  const category = findCategoryById(resolveCategories(storedCategories), event.categoryId)
+  const tipId = useId()
+  const catWrapRef = useRef<HTMLSpanElement>(null)
+  const [tipHover, setTipHover] = useState(false)
+  const [tipFocus, setTipFocus] = useState(false)
+  const [tipPinned, setTipPinned] = useState(false)
+  const [tipDismissed, setTipDismissed] = useState(false)
+  const tipOpen = Boolean(category) && !tipDismissed && (tipHover || tipFocus || tipPinned)
+
+  useEffect(() => {
+    if (!tipOpen) return
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      setTipPinned(false)
+      setTipDismissed(true)
+    }
+    const onPointerDown = (e: PointerEvent): void => {
+      if (catWrapRef.current?.contains(e.target as Node)) return
+      setTipPinned(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [tipOpen])
+
+  useEffect(() => {
+    if (!tipHover && !tipFocus && !tipPinned) setTipDismissed(false)
+  }, [tipHover, tipFocus, tipPinned])
+
+  useEffect(() => {
+    if (dragging) {
+      setTipHover(false)
+      setTipPinned(false)
+    }
+  }, [dragging])
+
   /**
    * 正在等待"二次确认删除"的照片下标。
    *
@@ -130,14 +172,15 @@ export default function EventCard({
     <div
       data-event-id={event.id}
       data-group-id={event.groupId}
+      data-category-id={category?.id}
       data-tutorial-id={tutorialId}
       tabIndex={overview ? -1 : 0}
-      className={`event-card q${event.quadrant}${armed ? ' armed' : ''}${
+      className={`event-card q${event.quadrant}${category ? ' has-category' : ''}${armed ? ' armed' : ''}${
         dragging ? ' dragging' : ''
       }${overdue ? ' overdue' : ''}${selected ? ' selected' : ''}${
         photosOpen ? ' photos-open' : ''
       }${stacked ? ' stacked' : ''}${expandedMember ? ' is-expanded-member' : ''}${groupDropTarget ? ' group-drop-target' : ''}`}
-      style={{ left: event.x * UNIT, top: -event.y * UNIT, width: event.width * UNIT }}
+      style={{ left: event.x * UNIT, top: -event.y * UNIT }}
       onPointerDown={onSelect}
       onFocus={onSelect}
       onKeyDown={(e) => {
@@ -145,16 +188,64 @@ export default function EventCard({
         e.preventDefault()
         onActivate?.(e.currentTarget)
       }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       onContextMenu={(e) => {
         e.preventDefault()
         e.stopPropagation()
         onContextMenu(e, event)
       }}
     >
-      {(hover || selected) && <span className="event-handle" />}
-      <span className="event-text">{event.text}</span>
+      {category && (
+        <span
+          ref={catWrapRef}
+          className="event-cat-wrap"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseEnter={() => {
+            setTipDismissed(false)
+            setTipHover(true)
+          }}
+          onMouseLeave={() => setTipHover(false)}
+        >
+          <button
+            type="button"
+            className="event-cat-badge"
+            tabIndex={overview ? -1 : 0}
+            aria-label={`分类：${category.name}`}
+            aria-describedby={tipOpen ? tipId : undefined}
+            style={{
+              backgroundColor: category.color,
+              color: contrastInkForHex(category.color)
+            }}
+            onFocus={() => {
+              setTipDismissed(false)
+              setTipFocus(true)
+            }}
+            onBlur={() => setTipFocus(false)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setTipDismissed(false)
+              setTipPinned((open) => !open)
+            }}
+          >
+            <CategoryIcon icon={category.icon} size={12} />
+          </button>
+          {tipOpen && (
+            <span
+              id={tipId}
+              role="tooltip"
+              className="event-cat-tooltip"
+              style={{ '--cat-color': category.color } as CSSProperties}
+            >
+              {category.name}
+            </span>
+          )}
+        </span>
+      )}
+      <span className="event-body">
+        <span className="event-text">{event.text}</span>
+        {event.deadline && (
+          <span className="event-deadline">截止：{formatDeadline(event.deadline)}</span>
+        )}
+      </span>
       {event.groupId && !expandedMember && (
         <div
           className="event-group-badge-wrap"
@@ -196,9 +287,6 @@ export default function EventCard({
             <Info size={12} aria-hidden="true" />
           </button>
         </div>
-      )}
-      {event.deadline && (
-        <span className="event-deadline">截止：{formatDeadline(event.deadline)}</span>
       )}
       {photos.length > 0 && (
         <span className="event-photo-badge" aria-hidden>

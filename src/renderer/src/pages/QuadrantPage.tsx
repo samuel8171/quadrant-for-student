@@ -10,6 +10,7 @@ import {
   type Commitment
 } from '../../../shared/commitments'
 import type { ContextMenuState } from '../components/ContextMenu'
+import { ElasticTabs } from '../components/dawn/ElasticTabs'
 import QuadrantList from '../components/QuadrantList'
 import ResponsiveLabel from '../components/ResponsiveLabel'
 import type { FullscreenOrigin } from '../components/glass/FullscreenMorph'
@@ -19,6 +20,7 @@ import { quadrantEventRect, rectsOverlap } from '../lib/quadrantSync'
 import { forgetPhotoUrl, removePhoto } from '../lib/photoStore'
 import { DOUBLE_TAP_MS } from '../lib/gestures'
 import { MOTION_EASE, MOTION_SETTLE_MS } from '../lib/motion'
+import { isMobileViewport } from '../lib/responsiveLayout'
 import {
   DEFAULT_WORLD_BOUNDS,
   EVENT_HEIGHT_UNITS,
@@ -28,11 +30,12 @@ import {
   UNIT,
   autoEventWidth,
   boundsForEvents,
+  clampCanvasView,
   clampEventToQuadrant,
-  clampOrigin,
   clampZoom,
   fitBounds,
   layoutCanvasGroups,
+  minCanvasZoom,
   quadrantOfWorldPoint,
   screenToWorldX,
   screenToWorldY,
@@ -106,6 +109,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
   const pasteEvent = useAppStore((s) => s.pasteEvent)
   const completeQuadrantEvent = useAppStore((s) => s.completeQuadrantEvent)
   const openPlannerTarget = useAppStore((s) => s.openPlannerTarget)
+  const pushUndo = useAppStore((s) => s.pushUndo)
   const money = useAppStore((s) => s.data.money)
   const moneyEnabled = money?.enabled === true
 
@@ -259,12 +263,12 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
         current.width === nextSize.width && current.height === nextSize.height ? current : nextSize
       )
       const proposed = isOverview
-        ? fitBounds(overviewBounds, nextSize.width, nextSize.height, 26)
+        ? fitBounds(overviewBounds, nextSize.width, nextSize.height, 0)
         : centeredOn(
             firstLayout ? localCameraRef.current! : worldCamera(viewRef.current, oldSize),
             nextSize
           )
-      const next = clampOrigin(proposed, nextSize.width, nextSize.height, bounds)
+      const next = clampCanvasView(proposed, nextSize.width, nextSize.height, bounds)
       if (firstLayout || isOverview) targetZoomRef.current = next.zoom
       applyView(next)
     }
@@ -296,11 +300,12 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     const zoomFrame = (nextZoom: number): void => {
       const current = viewRef.current
       const anchor = zoomAnchorRef.current
-      const next = anchor
-        ? zoomAt(anchor.x, anchor.y, nextZoom, current)
-        : { ...current, zoom: nextZoom }
       const { width, height } = sizeRef.current
-      applyView(clampOrigin(next, width, height, bounds))
+      const minZoom = minCanvasZoom(bounds, width, height)
+      const next = anchor
+        ? zoomAt(anchor.x, anchor.y, nextZoom, current, minZoom)
+        : { ...current, zoom: clampZoom(nextZoom, minZoom) }
+      applyView(clampCanvasView(next, width, height, bounds))
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       zoomFrame(targetZoomRef.current)
@@ -328,7 +333,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       const current = viewRef.current
       if (el && dt > 0) {
         const v = panVelRef.current
-        const next = clampOrigin(
+        const next = clampCanvasView(
           { ...current, panX: current.panX + v.x * dt, panY: current.panY + v.y * dt },
           el.clientWidth,
           el.clientHeight,
@@ -362,18 +367,14 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       const factor = e.deltaY < 0 ? Math.pow(1.12, steps) : Math.pow(1 / 1.12, steps)
       if (panAnimRef.current !== null) stopCameraMotion()
       setIsOverview(false)
-      const minimum = Math.min(
-        MIN_ZOOM,
-        viewRef.current.zoom,
-        fitBounds(overviewBounds, el.clientWidth, el.clientHeight, 26).zoom
-      )
+      const minimum = minCanvasZoom(bounds, el.clientWidth, el.clientHeight)
       targetZoomRef.current = clampZoom(targetZoomRef.current * factor, minimum)
       zoomAnchorRef.current = { x, y }
       startZoomAnim()
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [viewMode, overviewBounds, startZoomAnim, stopCameraMotion])
+  }, [viewMode, bounds, startZoomAnim, stopCameraMotion])
 
   useEffect(() => {
     return () => {
@@ -489,7 +490,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       const pan = panRef.current
       const rect = viewportRef.current?.getBoundingClientRect()
       if (!pan || !rect) return
-      const next = clampOrigin(
+      const next = clampCanvasView(
         {
           ...pan.startView,
           panX: pan.startView.panX + (clientX - pan.startX),
@@ -599,7 +600,9 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       x: next.x,
       y: next.y,
       floatingX: x - drag.grabOffsetX,
-      floatingY: y - drag.grabOffsetY
+      floatingY: y - drag.grabOffsetY,
+      widthPx: drag.widthPx,
+      heightPx: drag.heightPx
     }
     dragPreviewRef.current = preview
     setDragPreview(preview)
@@ -733,10 +736,22 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
         const card = boardCards.find((item) => item.event.id === ctx.hit.id)
         if (!card) return
         const start = clientToViewport(ctx.start.x, ctx.start.y)
-        const drag = {
-          card,
+        const cardEl = canvasCardElement(card.event.id)
+        const widthPx =
+          cardEl && cardEl.offsetWidth > 0
+            ? cardEl.offsetWidth
+            : autoEventWidth(card.display.text, Boolean(card.display.categoryId)) * UNIT
+        const heightPx = cardEl && cardEl.offsetHeight > 0 ? cardEl.offsetHeight : undefined
+        const measuredCard = {
+          ...card,
+          display: { ...card.display, width: widthPx / UNIT }
+        }
+        const drag: DragState = {
+          card: measuredCard,
           grabOffsetX: screenToWorldX(start.x, viewRef.current) - card.display.x,
-          grabOffsetY: screenToWorldY(start.y, viewRef.current) - card.display.y
+          grabOffsetY: screenToWorldY(start.y, viewRef.current) - card.display.y,
+          widthPx,
+          heightPx
         }
         dragRef.current = drag
         dragPointerRef.current = ctx.current
@@ -899,7 +914,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     onCancel: () => {
       if (dragRef.current) {
         const { width, height } = sizeRef.current
-        applyView(clampOrigin(viewRef.current, width, height, bounds))
+        applyView(clampCanvasView(viewRef.current, width, height, bounds))
         lastDragEnd.current = performance.now()
       }
       clearDragState()
@@ -946,10 +961,17 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
         const [a, b] = [...points.values()]
         const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
         const midpoint = clientToViewport((a.x + b.x) / 2, (a.y + b.y) / 2)
-        const zoomed = zoomAt(pinch.x, pinch.y, (pinch.view.zoom * dist) / pinch.distance, pinch.view)
         const { width, height } = sizeRef.current
+        const minZoom = minCanvasZoom(bounds, width, height)
+        const zoomed = zoomAt(
+          pinch.x,
+          pinch.y,
+          (pinch.view.zoom * dist) / pinch.distance,
+          pinch.view,
+          minZoom
+        )
         applyView(
-          clampOrigin(
+          clampCanvasView(
             { ...zoomed, panX: zoomed.panX + midpoint.x - pinch.x, panY: zoomed.panY + midpoint.y - pinch.y },
             width,
             height,
@@ -1102,7 +1124,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
   const setCamera = (camera: Camera): void => {
     stopCameraMotion()
     const rect = sizeRef.current
-    const next = clampOrigin(centeredOn(camera, rect), rect.width, rect.height, bounds)
+    const next = clampCanvasView(centeredOn(camera, rect), rect.width, rect.height, bounds)
     targetZoomRef.current = next.zoom
     applyView(next)
     showView('canvas')
@@ -1147,16 +1169,106 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     }
   }, [quadrantCardToOpen, events, clearQuadrantCardToOpen])
 
-  const removePendingCard = (cancelBinding = false): void => {
-    const target = events.find((event) => event.id === deletePendingId)
+  const removeCardById = (cardId: string, cancelBinding = false): void => {
+    const target = events.find((event) => event.id === cardId)
     if (!target) return
+    const prevData = useAppStore.getState().data
+    const prevSnapshot = {
+      events: prevData.events,
+      eventGroups: prevData.eventGroups,
+      weekEvents: prevData.weekEvents,
+      commitments: prevData.commitments
+    }
     deleteEvent(target.id, cancelBinding)
     if (useAppStore.getState().data.events.some((event) => event.id === target.id)) return
-    for (const id of target.photos ?? []) {
-      forgetPhotoUrl(id)
-      void removePhoto(id)
+    const photoIds = target.photos ?? []
+    if (photoIds.length > 0) {
+      window.setTimeout(() => {
+        if (useAppStore.getState().data.events.some((event) => event.id === target.id)) return
+        for (const id of photoIds) {
+          forgetPhotoUrl(id)
+          void removePhoto(id)
+        }
+      }, 6500)
     }
     if (selectedId === target.id) setSelectedId(null)
+    pushUndo({
+      label: `已删除事项「${target.text}」`,
+      restore: () => {
+        useAppStore.setState((state) => ({
+          data: {
+            ...state.data,
+            events: prevSnapshot.events,
+            eventGroups: prevSnapshot.eventGroups,
+            weekEvents: prevSnapshot.weekEvents,
+            commitments: prevSnapshot.commitments
+          }
+        }))
+        useAppStore.getState().updateEvent(target.id, { remark: target.remark }, viewRef.current)
+      }
+    })
+  }
+
+  const removePendingCard = (cancelBinding = false): void => {
+    if (!deletePendingId) return
+    removeCardById(deletePendingId, cancelBinding)
+  }
+
+  const requestDeleteEvent = (id: string | null): void => {
+    if (!id) {
+      setDeletePendingId(null)
+      return
+    }
+    if (isMobileViewport()) {
+      const storeData = useAppStore.getState().data
+      const commitment = (storeData.commitments ?? []).find(
+        (item) => item.quadrantEventId === id && !item.completion && !item.canceledAt
+      )
+      const needsChoice = Boolean(
+        commitment &&
+          today <= commitment.endDate &&
+          !storeData.weekEvents.some((ev) => ev.commitmentId === commitment.id)
+      )
+      if (!needsChoice) {
+        removeCardById(id, false)
+        return
+      }
+    }
+    setDeletePendingId(id)
+  }
+
+  const requestDeleteGroup = (id: string | null): void => {
+    if (!id) {
+      setDeleteGroupPendingId(null)
+      return
+    }
+    if (isMobileViewport()) {
+      handleDeleteEventGroup(id)
+      return
+    }
+    setDeleteGroupPendingId(id)
+  }
+
+  const handleDeleteEventGroup = (groupId: string): void => {
+    const prevData = useAppStore.getState().data
+    const targetGroup = prevData.eventGroups?.find((group) => group.id === groupId)
+    const prevEvents = prevData.events
+    const prevGroups = prevData.eventGroups
+    deleteEventGroup(groupId)
+    if (!targetGroup) return
+    pushUndo({
+      label: `已删除卡组「${targetGroup.name}」`,
+      restore: () => {
+        useAppStore.setState((state) => ({
+          data: {
+            ...state.data,
+            events: prevEvents,
+            eventGroups: prevGroups
+          }
+        }))
+        useAppStore.getState().renameEventGroup(targetGroup.id, targetGroup.name)
+      }
+    })
   }
 
   const openCreate = (): void => {
@@ -1164,14 +1276,14 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     setCreateDraft({ quadrant: quadrantOfWorldPoint(x, y), x, y, fromToolbar: true })
   }
 
-  const saveCreate = (text: string, quadrant: Quadrant): void => {
+  const saveCreate = (text: string, quadrant: Quadrant, categoryId?: string): void => {
     if (!createDraft) return
     const { x, y } = createDraft
     if (!createDraft.fromToolbar) {
-      addEvent(text, quadrant, x, y, viewRef.current)
+      addEvent(text, quadrant, x, y, viewRef.current, categoryId)
       return
     }
-    const width = autoEventWidth(text)
+    const width = autoEventWidth(text, Boolean(categoryId))
     const proposed = clampEventToQuadrant(
       { id: '', text, quadrant, x: x - width / 2, y, width, createdAt: '', remark: '' },
       viewRef.current
@@ -1187,7 +1299,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     ) {
       proposed.y += dy
     }
-    addEvent(text, quadrant, proposed.x, proposed.y, viewRef.current)
+    addEvent(text, quadrant, proposed.x, proposed.y, viewRef.current, categoryId)
   }
 
   const closeCreate = (): void => {
@@ -1363,11 +1475,19 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       <header className="page-header quadrant-header">
         <h1>四象限</h1>
         <div className="quadrant-toolbar" aria-label="画布工具">
-          <div className="quadrant-view-toggle" role="group" aria-label="视图模式" data-mode={viewMode}>
-            <span className="quadrant-view-indicator" aria-hidden="true" />
-            <button type="button" aria-pressed={viewMode === 'canvas'} onClick={() => switchView('canvas')}>画布</button>
-            <button type="button" data-tutorial-id="quadrant-view-list-btn" aria-pressed={viewMode === 'list'} onClick={() => switchView('list')}>列表</button>
-          </div>
+          {/* ElasticTabs semantics="pressed" emits aria-pressed={viewMode === 'list'} on the list tab */}
+          <ElasticTabs
+            className="quadrant-view-tabs"
+            size="sm"
+            semantics="pressed"
+            ariaLabel="视图模式"
+            value={viewMode}
+            onChange={(next) => switchView(next)}
+            items={[
+              { value: 'canvas', label: '画布' },
+              { value: 'list', label: '列表', dataTutorialId: 'quadrant-view-list-btn' }
+            ]}
+          />
           <div className="quadrant-toolbar-actions" data-view={viewMode}>
             {hasPreviousView && (
               <button
@@ -1527,8 +1647,8 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
             setSelectedId(event.id)
             setDetailId(event.id)
           }}
-          onDelete={(event) => setDeletePendingId(event.id)}
-          onDeleteGroup={(group) => setDeleteGroupPendingId(group.id)}
+          onDelete={(event) => requestDeleteEvent(event.id)}
+          onDeleteGroup={(group) => requestDeleteGroup(group.id)}
           onMove={(event, quadrant) => moveEventToQuadrant(event.id, quadrant)}
           onMoveGroup={(event, quadrant) => moveEventGroup(event.id, quadrant)}
           onOpenGroup={openGroup}
@@ -1575,12 +1695,12 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
         onDuplicateEvent={duplicateEvent}
         onSetSelectedId={setSelectedId}
         onStartAddPhoto={startAddPhoto}
-        onSetDeletePendingId={setDeletePendingId}
+        onSetDeletePendingId={requestDeleteEvent}
         onSetDetailId={setDetailId}
         onCreateEmptyEventGroup={createEmptyEventGroup}
         onOpenGroup={openGroup}
         onSetRenamingGroupId={setRenamingGroupId}
-        onSetDeleteGroupPendingId={setDeleteGroupPendingId}
+        onSetDeleteGroupPendingId={requestDeleteGroup}
         onUpdateEvent={updateEvent}
         onRemoveEventPhoto={(eventId, id) => void removeEventPhoto(eventId, id)}
         onSetBindingId={setBindingId}
@@ -1594,7 +1714,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
         onLocateEvent={locateEvent}
         onAssignEventToGroup={assignEventToGroup}
         onAddToOpenedGroup={addToOpenedGroup}
-        onDeleteEventGroup={deleteEventGroup}
+        onDeleteEventGroup={handleDeleteEventGroup}
         onCloseCrossGroup={closeCrossGroup}
         onFinishCrossGroup={finishCrossGroup}
         onRemovePendingCard={removePendingCard}

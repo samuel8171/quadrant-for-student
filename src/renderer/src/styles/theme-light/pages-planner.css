@@ -147,6 +147,11 @@ html[data-theme='light'] .day-event.armed[data-item-color] {
     0 8px 20px rgba(24, 30, 42, 0.18) !important;
 }
 
+html[data-theme='light'] .day-event-watermark {
+  color: color-mix(in oklab, var(--item-color, #162030) 68%, #162030);
+  opacity: 0.14;
+}
+
 html[data-theme='light'] .weekly-shell .day-event[data-event-id] {
   background-image: linear-gradient(180deg, rgb(255 255 255 / .18), transparent 36%);
 }
@@ -512,6 +517,8 @@ html[data-theme='light'] .settings-frame .settings-reset:hover {
 html[data-theme='light'][data-motion-mode='reduced'][data-page-glass] :is(.login-card, .storage-notice),
 html[data-theme='light'][data-motion-mode='reduced'][data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card

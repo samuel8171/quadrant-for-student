@@ -30,7 +30,7 @@ describe('Phase 4 motion performance mode & cleanup invariants', () => {
   it('keeps eager pre-mount in full mode and skips it in reduced mode', () => {
     const appSrc = read('src/renderer/src/App.tsx')
     expect(appSrc).toContain("if (motionMode !== 'full' || !loaded || !appMountReady || showSplash || recoveryData) return")
-    expect(appSrc).toContain('<ReviewPage active={isActive} />')
+    expect(appSrc).toContain('<NowPage active={isActive} />')
     expect(appSrc).toContain('<MinePage active={isActive} />')
   })
 
@@ -44,9 +44,13 @@ describe('Phase 4 motion performance mode & cleanup invariants', () => {
   it('scopes static backdrop-filter disabling strictly to data-motion-mode=reduced', () => {
     const pageGlassCss = read('src/renderer/src/styles/page-glass.css')
     const lightCss = readCssBundle('src/renderer/src/styles/theme-light.css')
+    const themeCss = readCssBundle('src/renderer/src/styles/theme.css')
     expect(pageGlassCss).toContain("html[data-motion-mode='reduced'][data-page-glass]")
     expect(lightCss).toContain("html[data-theme='light'][data-motion-mode='reduced'][data-page-glass]")
     expect(pageGlassCss).not.toMatch(/\.gs-layer[^{]*\{[^}]*backdrop-filter\s*:\s*none/)
+    // Guard against backdrop-root isolation on .page-switch-up / .page-switch-down (regression: will-change: transform, opacity kills descendant backdrop-filter).
+    expect(themeCss).not.toMatch(/\.page-switch-(?:up|down)\s*\{[^}]*will-change\s*:/)
+    expect(pageGlassCss).toMatch(/will-change:\s*auto/)
   })
 
   it('lazy-loads photoCompress and hardens OCR cleanup', () => {

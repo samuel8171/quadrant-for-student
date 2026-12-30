@@ -147,6 +147,9 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
             recoveryMode: false,
             storageNotice: '',
             pendingPage: null,
+            pendingNotesTab: null,
+            pendingReviewClose: false,
+            undoEntry: null,
             reviewDraft: { completion: 0, quality: 0, stress: 0, text: '' },
             reviewEdit: {
               completion: 72,
@@ -162,7 +165,7 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
           tutorialSnapshot = null
           if (keepFixture) {
             const finalData = get().data
-            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, plannerTarget: null })
+            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
             saveSoon(finalData)
             return
           }
@@ -177,10 +180,13 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
               storageNotice: saved.storageNotice,
               recoveryMode: saved.recoveryMode,
               pendingPage: null,
+              pendingNotesTab: null,
+              pendingReviewClose: false,
+              undoEntry: null,
               plannerTarget: null
             })
           } else {
-            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, plannerTarget: null })
+            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
           }
         },
         importBackupData: async (incoming) => {

@@ -22,6 +22,7 @@ import MoneySettingsPanel from './MoneySettingsPanel'
 import ThemeSettingsPanel from './ThemeSettingsPanel'
 import { NotificationSettings, About, BackupSettings } from './DeviceSettings'
 import TutorialSettings from './tutorial/TutorialSettings'
+import { ElasticTabs } from './dawn/ElasticTabs'
 import GlassModal from './glass/GlassModal'
 import GlassSurface from './glass/GlassSurface'
 import ValueSlider from './ValueSlider'
@@ -122,7 +123,7 @@ function GlobalGlassControls(): JSX.Element {
 }
 
 function GlassControls({ remember, from }: {
-  remember: (button: HTMLButtonElement) => void
+  remember: (controlName: string) => void
   from?: GlassSettings['forceEngine']
 }): JSX.Element {
   const settings = useGlassStore()
@@ -148,11 +149,20 @@ function GlassControls({ remember, from }: {
     </div>
     <div className="settings-fields settings-scroll">
       <h4>折射模式</h4>
-      <div className="settings-segments glass-modes" role="group" aria-label="折射模式">
-        {GLASS_MODES.map(mode => <button type="button" key={mode.value}
-          aria-pressed={settings.mode === mode.value} disabled={fallback}
-          onClick={() => settings.set({ mode: mode.value })}>{mode.label}</button>)}
-      </div>
+      <ElasticTabs
+        className="settings-elastic-tabs glass-modes"
+        size="sm"
+        fullWidth
+        semantics="pressed"
+        ariaLabel="折射模式"
+        value={settings.mode}
+        onChange={(nextMode) => settings.set({ mode: nextMode })}
+        items={GLASS_MODES.map((mode) => ({
+          value: mode.value,
+          label: mode.label,
+          disabled: fallback
+        }))}
+      />
       {GLASS_SLIDERS.map(({ key, label, min, max, step, suffix, chromiumOnly }) => {
         const format = (n: number): string => key === 'blurAmount' ? `${effectiveBlurPx(n).toFixed(1)}px` : `${n}${suffix}`
         return <div className="settings-slider" key={key}>
@@ -164,17 +174,28 @@ function GlassControls({ remember, from }: {
         </div>
       })}
       <h4>渲染引擎</h4>
-      <div className="settings-segments" role="group" aria-label="渲染引擎" data-from={from}>
-        {(['auto', 'chromium', 'fallback'] as const).map((name, i) =>
-          <button type="button" key={name} data-glass-control={name} aria-pressed={settings.forceEngine === name}
-            onClick={event => {
-              if (settings.forceEngine === name) return
-              remember(event.currentTarget)
-              settings.set({ forceEngine: name })
-            }}>{['自动', '全效果', '降级'][i]}</button>)}
+      <div data-from={from}>
+        <ElasticTabs
+          className="settings-elastic-tabs"
+          size="sm"
+          fullWidth
+          semantics="pressed"
+          ariaLabel="渲染引擎"
+          value={settings.forceEngine}
+          onChange={(name) => {
+            if (settings.forceEngine === name) return
+            remember(name)
+            settings.set({ forceEngine: name })
+          }}
+          items={[
+            { value: 'auto' as const, label: '自动', dataGlassControl: 'auto' },
+            { value: 'chromium' as const, label: '全效果', dataGlassControl: 'chromium' },
+            { value: 'fallback' as const, label: '降级', dataGlassControl: 'fallback' }
+          ]}
+        />
       </div>
-      <button type="button" className="settings-reset" data-glass-control="reset" onClick={event => {
-        if (settings.forceEngine !== 'auto') remember(event.currentTarget)
+      <button type="button" className="settings-reset" data-glass-control="reset" onClick={() => {
+        if (settings.forceEngine !== 'auto') remember('reset')
         settings.reset()
       }}>恢复默认</button>
     </div>
@@ -220,9 +241,13 @@ export default function GlassSettingsDialog({
     scroller.scrollTop = saved.scrollTop
     content.current.querySelector<HTMLElement>(`[data-glass-control="${saved.name}"]`)?.focus({ preventScroll: true })
   }, [forceEngine])
-  const remember = (button: HTMLButtonElement): void => {
-    restore.current = { name: button.dataset.glassControl, from: forceEngine,
-      scrollTop: button.closest('.settings-fields')?.scrollTop || content.current?.scrollTop || 0 }
+  const remember = (controlName: string): void => {
+    const fields = content.current?.querySelector<HTMLElement>('.settings-fields')
+    restore.current = {
+      name: controlName,
+      from: forceEngine,
+      scrollTop: fields?.scrollTop || content.current?.scrollTop || 0
+    }
   }
 
   return <GlassModal closing={closing} onExitComplete={finish} onReopen={reopen} onMaskClick={close}
@@ -244,18 +269,36 @@ export default function GlassSettingsDialog({
         {active && <div className={`settings-pane settings-scroll ${direction}`} data-section={active} ref={content} key={active}
           role="region" aria-label={sections.find(item => item.id === active)?.label}>
           {active === 'display' && <>
-            <div className="settings-segments settings-tabs">
-              <button type="button" aria-pressed={tab === 'theme'} onClick={() => setTab('theme')}>主题</button>
-              <button type="button" aria-pressed={tab === 'background'} onClick={() => setTab('background')}>背景</button>
-              <button type="button" aria-pressed={tab === 'glass'} onClick={() => setTab('glass')}>液态玻璃</button>
-            </div>
+            <ElasticTabs
+              className="settings-elastic-tabs settings-tabs"
+              size="md"
+              fullWidth
+              semantics="pressed"
+              ariaLabel="显示设置页签"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: 'theme' as const, label: '主题' },
+                { value: 'background' as const, label: '背景' },
+                { value: 'glass' as const, label: '液态玻璃' }
+              ]}
+            />
             {tab === 'theme' && <ThemeSettingsPanel />}
             {tab === 'background' && <DesktopWallpaperPicker />}
             {tab === 'glass' && <>
-              <div className="settings-segments settings-subtabs" role="group" aria-label="玻璃设置子页">
-                <button type="button" aria-pressed={glassSubTab === 'global'} onClick={() => setGlassSubTab('global')}>全局透明度</button>
-                <button type="button" aria-pressed={glassSubTab === 'liquid'} onClick={() => setGlassSubTab('liquid')}>液态玻璃参数</button>
-              </div>
+              <ElasticTabs
+                className="settings-elastic-tabs settings-subtabs"
+                size="sm"
+                fullWidth
+                semantics="pressed"
+                ariaLabel="玻璃设置子页"
+                value={glassSubTab}
+                onChange={setGlassSubTab}
+                items={[
+                  { value: 'global' as const, label: '全局透明度' },
+                  { value: 'liquid' as const, label: '液态玻璃参数' }
+                ]}
+              />
               {glassSubTab === 'global'
                 ? <GlobalGlassControls />
                 : <GlassControls remember={remember} from={restore.current?.from} />}

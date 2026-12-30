@@ -39,7 +39,7 @@ html[data-theme='light'] .storage-notice button {
   color: inherit;
 }
 
-/* ---------- 7. 长期目标页 ---------- */
+/* ---------- 7. 长期目标与此刻卡片 ---------- */
 
 html[data-theme='light'] .accent-blue .goal-column-title {
   color: #185ab5;
@@ -116,6 +116,13 @@ html[data-theme='light'] .quadrant-label.q1 {
 html[data-theme='light'] .quadrant-label.q2 {
   color: #8f5c02;
   border-color: rgba(184, 125, 10, 0.58);
+}
+
+html[data-theme='light'] .event-cat-tooltip {
+  background: color-mix(in srgb, var(--cat-color, #ffffff) 20%, rgba(255, 255, 255, 0.92));
+  border-color: color-mix(in srgb, var(--cat-color, #1c283c) 58%, rgba(28, 34, 46, 0.22));
+  color: #141c28;
+  box-shadow: 0 4px 14px rgba(24, 30, 42, 0.14);
 }
 
 html[data-theme='light'] .quadrant-label.q3 {

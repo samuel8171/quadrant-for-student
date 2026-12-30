@@ -4,6 +4,7 @@ import {
   type WeekEvent,
   type WeekPreset
 } from '../../../shared/types'
+import { isHexColor, normalizeHexColor } from '../../../shared/categories'
 import { addDays, dateKey, mondayOf, pad2, parseDateKey } from '../../../shared/dateKey'
 
 /**
@@ -115,7 +116,7 @@ export function minuteFromOffsetY(y: number, hourPx: number): number {
 }
 
 function colorOf(value: string): string {
-  return (WEEK_COLORS as readonly string[]).includes(value) ? value : WEEK_COLORS[0]
+  return isHexColor(value) ? normalizeHexColor(value) : WEEK_COLORS[0]
 }
 
 export function createPreset(
@@ -123,12 +124,14 @@ export function createPreset(
   color: string,
   quadrant: Quadrant,
   durationMin: number,
-  remark: string
+  remark: string,
+  categoryId?: string
 ): WeekPreset {
   return {
     id: crypto.randomUUID(),
     title: title.trim(),
     color: colorOf(color),
+    ...(categoryId ? { categoryId } : {}),
     quadrant,
     durationMin: normalizeDuration(durationMin),
     remark,

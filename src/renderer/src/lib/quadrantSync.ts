@@ -79,13 +79,14 @@ export function buildQuadrantEvent(
     text: weekEvent.title,
     remark: weekEvent.remark,
     quadrant: weekEvent.quadrant,
+    ...(weekEvent.categoryId ? { categoryId: weekEvent.categoryId } : {}),
     x,
     y,
-    width: autoEventWidth(weekEvent.title),
+    width: autoEventWidth(weekEvent.title, Boolean(weekEvent.categoryId)),
     createdAt: new Date().toISOString()
   }
 }
 
-export function widthForTitle(title: string): number {
-  return autoEventWidth(title)
+export function widthForTitle(title: string, hasCategory = false): number {
+  return autoEventWidth(title, hasCategory)
 }

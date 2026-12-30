@@ -7,6 +7,7 @@ import { selectAvailableCommitments, type Commitment } from '../../../../shared/
 import { CommitmentCompletionDialog, CommitmentScheduleDialog } from '../../pages/CommitmentsPage'
 import { collectExcludedPlannedIds, estimateWeekEventCostTC, selectDayPlanBudget } from '../../../../shared/money'
 import ConfirmDialog from '../ConfirmDialog'
+import { SnoozePicker, type SnoozeSelection } from '../dawn/SnoozePicker'
 import ResponsiveLabel from '../ResponsiveLabel'
 import AnimatedGlassMenu from '../glass/AnimatedGlassMenu'
 import GlassModal from '../glass/GlassModal'
@@ -40,6 +41,7 @@ import {
   type SnapHint
 } from '../../lib/weekRules'
 import { shouldCreateOnCanvasClick } from '../../lib/weeklyMobileLayout'
+import { isMobileViewport } from '../../lib/responsiveLayout'
 import { carriesPresetDrag, endPresetDrag, getPresetDragTarget, readPresetDragTarget, type PresetDragTarget } from '../../lib/presetDrag'
 import { useCanvasGestures } from '../../hooks/useCanvasGestures'
 import { useEventBlockScroll } from '../../hooks/useEventBlockScroll'
@@ -117,11 +119,13 @@ export default function DayView({
   const timetable = useAppStore((s) => s.data.timetable)
   const commitments = useAppStore((s) => s.data.commitments)
   const addWeekEvent = useAppStore((s) => s.addWeekEvent)
+  const updateWeekEvent = useAppStore((s) => s.updateWeekEvent)
   const deleteWeekEvent = useAppStore((s) => s.deleteWeekEvent)
   const moveWeekEvent = useAppStore((s) => s.moveWeekEvent)
   const deletePreset = useAppStore((s) => s.deletePreset)
   const setPresetOrder = useAppStore((s) => s.setPresetOrder)
   const scheduleCommitment = useAppStore((s) => s.scheduleCommitment)
+  const pushUndo = useAppStore((s) => s.pushUndo)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -134,6 +138,8 @@ export default function DayView({
   const dragRef = useRef<DragState | null>(null)
   const settleRef = useRef<{ id: string; top: number } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
+  const [snoozeTarget, setSnoozeTarget] = useState<WeekEvent | null>(null)
+  const [snoozeError, setSnoozeError] = useState('')
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null)
   const touchPresetDrag = useRef<TouchPresetDrag | null>(null)
   const [tick, setTick] = useState(0)
@@ -439,6 +445,7 @@ export default function DayView({
       date: dayKey,
       title: preset.title,
       color: preset.color,
+      categoryId: preset.categoryId,
       quadrant: preset.quadrant,
       startMin,
       endMin,
@@ -487,6 +494,89 @@ export default function DayView({
     }
   }
 
+  const handleSnoozeEvent = (target: WeekEvent, selection: SnoozeSelection): void => {
+    const duration = Math.max(SNAP_STEP_MIN, target.endMin - target.startMin)
+    const dt = new Date(selection.iso)
+    const rawStart = Math.round((dt.getHours() * 60 + dt.getMinutes()) / SNAP_STEP_MIN) * SNAP_STEP_MIN
+    const clampedStart = clampEventStart(
+      Math.max(DAY_START_MIN, Math.min(DAY_END_MIN - duration, rawStart)),
+      duration
+    )
+    const clampedEnd = Math.min(DAY_END_MIN, clampedStart + duration)
+    const prevSlot = { date: target.date, startMin: target.startMin, endMin: target.endMin }
+    const result = updateWeekEvent(target.id, {
+      date: selection.dateKey,
+      startMin: clampedStart,
+      endMin: clampedEnd
+    })
+    if (!result.ok) {
+      setSnoozeError(
+        result.reason === 'commitment-schedule'
+          ? '该排程超出事项绑定期限，请先在待排事项调整期限。'
+          : '无法推迟到所选时间。'
+      )
+      return
+    }
+    setSnoozeError('')
+    setSnoozeTarget(null)
+    pushUndo({
+      label: `已推迟「${target.title}」`,
+      detail: `${selection.dateKey} ${minutesToLabel(clampedStart)}–${minutesToLabel(clampedEnd)}`,
+      restore: () => {
+        useAppStore.getState().updateWeekEvent(target.id, prevSlot)
+      }
+    })
+  }
+
+  const executeDeleteTarget = (targetInfo: DeleteTarget): void => {
+    if (targetInfo.kind === 'event') {
+      const prevData = useAppStore.getState().data
+      const target = prevData.weekEvents.find((ev) => ev.id === targetInfo.id)
+      const prevWeekEvents = prevData.weekEvents
+      const prevEvents = prevData.events
+      deleteWeekEvent(targetInfo.id)
+      if (target) {
+        pushUndo({
+          label: `已删除日程「${target.title}」`,
+          restore: () => {
+            useAppStore.setState((s) => ({
+              data: { ...s.data, weekEvents: prevWeekEvents, events: prevEvents }
+            }))
+            useAppStore.getState().updateWeekEvent(target.id, { remark: target.remark })
+          }
+        })
+      }
+    } else {
+      const prevPresets = useAppStore.getState().data.weekPresets
+      const target = prevPresets.find((p) => p.id === targetInfo.id)
+      deletePreset(targetInfo.id)
+      if (target) {
+        pushUndo({
+          label: `已删除预设「${target.title}」`,
+          restore: () => {
+            useAppStore.setState((s) => ({
+              data: { ...s.data, weekPresets: prevPresets }
+            }))
+            useAppStore.getState().updatePreset(target.id, { remark: target.remark })
+          }
+        })
+      }
+    }
+  }
+
+  const requestDeleteTarget = (targetInfo: DeleteTarget): void => {
+    if (isMobileViewport()) {
+      executeDeleteTarget(targetInfo)
+    } else {
+      setDeleteTarget(targetInfo)
+    }
+  }
+
+  const handleConfirmDelete = (): void => {
+    if (!deleteTarget) return
+    executeDeleteTarget(deleteTarget)
+  }
+
   const menuEvent = menu ? weekEvents.find((ev) => ev.id === menu.eventId) : undefined
   const dragEvent = drag ? weekEvents.find((ev) => ev.id === drag.id) : undefined
   const menuCommitment = commitments?.find((item) => item.id === menuEvent?.commitmentId && !item.completion && !item.canceledAt)
@@ -496,6 +586,15 @@ export default function DayView({
           key: 'commitment-complete', label: '登记完成', danger: false,
           onSelect: (): void => setCompletion(menuCommitment)
         }] : []),
+        {
+          key: 'snooze',
+          label: '推迟 / 改期',
+          danger: false,
+          onSelect: (): void => {
+            setSnoozeError('')
+            setSnoozeTarget(menuEvent)
+          }
+        },
         {
           key: 'edit',
           label: '修改信息',
@@ -507,7 +606,7 @@ export default function DayView({
           label: '删除',
           danger: true,
           onSelect: (): void =>
-            setDeleteTarget({ kind: 'event', id: menuEvent.id, title: menuEvent.title })
+            requestDeleteTarget({ kind: 'event', id: menuEvent.id, title: menuEvent.title })
         }
       ]
     : []
@@ -709,7 +808,7 @@ export default function DayView({
           onEdit={(preset) => setForm({ kind: 'preset-edit', preset })}
           onUse={(preset) => openCreate(defaultCreateStart(), preset.id)}
           onDelete={(preset) =>
-            setDeleteTarget({ kind: 'preset', id: preset.id, title: preset.title })
+            requestDeleteTarget({ kind: 'preset', id: preset.id, title: preset.title })
           }
           onReorder={setPresetOrder}
         />
@@ -730,14 +829,41 @@ export default function DayView({
           {selectedCourse.remark && <p>{selectedCourse.remark}</p>}
           <div className="modal-actions"><button className="modal-btn" type="button" onClick={() => setSelectedCourse(null)}>关闭</button></div>
         </GlassModal>}
+        {snoozeTarget && (
+          <GlassModal
+            key="day-snooze"
+            contentWidth="min(380px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
+            onMaskClick={() => {
+              setSnoozeTarget(null)
+              setSnoozeError('')
+            }}
+          >
+            <div className="planner-snooze-modal">
+              <SnoozePicker
+                title={`推迟「${snoozeTarget.title}」`}
+                onSnooze={(sel) => handleSnoozeEvent(snoozeTarget, sel)}
+              />
+              {snoozeError && <p className="planner-error" role="alert">{snoozeError}</p>}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="modal-btn"
+                  onClick={() => {
+                    setSnoozeTarget(null)
+                    setSnoozeError('')
+                  }}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+          </GlassModal>
+        )}
         {deleteTarget && (
           <ConfirmDialog
             key="delete-target"
             message={`确定删除「${deleteTarget.title}」？`}
-            onConfirm={() => {
-              if (deleteTarget.kind === 'event') deleteWeekEvent(deleteTarget.id)
-              else deletePreset(deleteTarget.id)
-            }}
+            onConfirm={handleConfirmDelete}
             onCancel={() => setDeleteTarget(null)}
           />
         )}

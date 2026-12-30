@@ -2,7 +2,19 @@ import { defaultData } from './defaults'
 import { DEFAULT_MONEY_CONFIG } from './money'
 import { validTimetable } from './timetable'
 import { commitmentDateMatches, validCommitments, type Commitment } from './commitments'
-import type { AppData, CanvasBounds, EventGroup, LocalSnapshot, MoneyState, WeekEvent } from './types'
+import { isCategoryIconId, isHexColor } from './categories'
+import { validNoteItem, validNotes } from './notes'
+import { normalizeNowDashboard, validNowDashboard } from './nowDashboard'
+import type {
+  AppData,
+  CanvasBounds,
+  EventCategory,
+  EventGroup,
+  LocalSnapshot,
+  MoneyState,
+  NoteItem,
+  WeekEvent
+} from './types'
 
 export const LOCAL_SNAPSHOT_META_KEY = '__quadrantLocalSnapshot'
 
@@ -159,11 +171,21 @@ function optionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
 }
 
+function validEventCategory(value: unknown): value is EventCategory {
+  return isRecord(value) &&
+    typeof value.id === 'string' && value.id.trim().length > 0 &&
+    typeof value.name === 'string' && value.name.trim().length > 0 &&
+    isHexColor(value.color) &&
+    isCategoryIconId(value.icon) &&
+    validOptionalBoolean(value.builtin)
+}
+
 function validEvent(value: unknown): value is AppData['events'][number] {
   return isRecord(value) && hasStringFields(value, ['id', 'text', 'remark', 'createdAt']) &&
     [1, 2, 3, 4].includes(value.quadrant as number) && validPhotos(value.photos) &&
     isFiniteNumber(value.x) && isFiniteNumber(value.y) && isFiniteNumber(value.width) &&
-    optionalString(value.deadline) && optionalString(value.escalateAt) && optionalString(value.groupId)
+    optionalString(value.deadline) && optionalString(value.escalateAt) &&
+    optionalString(value.groupId) && optionalString(value.categoryId)
 }
 
 function validEventGroup(value: unknown): value is EventGroup {
@@ -179,7 +201,8 @@ function validCanvasBounds(value: unknown): value is CanvasBounds {
 
 function validPreset(value: unknown): value is AppData['weekPresets'][number] {
   return isRecord(value) && hasStringFields(value, ['id', 'title', 'color', 'remark', 'createdAt']) &&
-    [1, 2, 3, 4].includes(value.quadrant as number) && isFiniteNumber(value.durationMin)
+    [1, 2, 3, 4].includes(value.quadrant as number) && isFiniteNumber(value.durationMin) &&
+    optionalString(value.categoryId)
 }
 
 function validWeekEvent(value: unknown): value is AppData['weekEvents'][number] {
@@ -187,7 +210,7 @@ function validWeekEvent(value: unknown): value is AppData['weekEvents'][number] 
     isDateKey(value.date) && [1, 2, 3, 4].includes(value.quadrant as number) &&
     isFiniteNumber(value.startMin) && isFiniteNumber(value.endMin) && typeof value.showInQuadrant === 'boolean' &&
     optionalString(value.presetId) && optionalString(value.quadrantEventId) &&
-    optionalCommitmentId(value.commitmentId)
+    optionalString(value.categoryId) && optionalCommitmentId(value.commitmentId)
 }
 
 function optionalCommitmentId(value: unknown): boolean {
@@ -210,6 +233,11 @@ export function validAppData(value: unknown): value is AppData {
   const groups = data.eventGroups
   if (groups !== undefined && !(Array.isArray(groups) && groups.every(validEventGroup))) return false
   const groupIds = new Set(groups?.map((group) => group.id))
+  const categories = data.categories
+  if (categories !== undefined) {
+    if (!Array.isArray(categories) || !categories.every(validEventCategory)) return false
+    if (new Set(categories.map((cat) => cat.id)).size !== categories.length) return false
+  }
   const commitments = data.commitments
   if (commitments !== undefined && (data.version !== 3 || !validCommitments(commitments))) return false
   const byId = new Map(commitments?.map((commitment) => [commitment.id, commitment]))
@@ -225,7 +253,9 @@ export function validAppData(value: unknown): value is AppData {
     Array.isArray(data.weekPresets) && data.weekPresets.every(validPreset) &&
     Array.isArray(data.weekEvents) && data.weekEvents.every((event) =>
       validWeekEvent(event) && validScheduleLink(event, byId, scheduled)) &&
-    (data.money === undefined || validMoney(data.money))
+    (data.money === undefined || validMoney(data.money)) &&
+    (data.notes === undefined || validNotes(data.notes)) &&
+    (data.nowDashboard === undefined || validNowDashboard(data.nowDashboard))
 }
 
 function previewOf(value: Record<string, unknown>): AppData {
@@ -235,13 +265,29 @@ function previewOf(value: Record<string, unknown>): AppData {
       if (validEventGroup(group) && !groups.has(group.id)) groups.set(group.id, group)
     }
   }
+  const categories = new Map<string, EventCategory>()
+  if (Array.isArray(value.categories)) {
+    for (const cat of value.categories) {
+      if (validEventCategory(cat) && !categories.has(cat.id)) categories.set(cat.id, cat)
+    }
+  }
   const commitments = value.version === 3 && validCommitments(value.commitments) ? value.commitments : undefined
   const byId = new Map(commitments?.map((commitment) => [commitment.id, commitment]))
   const scheduled = new Set<string>()
+  const notesMap = new Map<string, NoteItem>()
+  if (Array.isArray(value.notes)) {
+    for (const note of value.notes) {
+      if (validNoteItem(note) && !notesMap.has(note.id)) notesMap.set(note.id, note)
+    }
+  }
+  const nowDashboard = validNowDashboard(value.nowDashboard)
+    ? value.nowDashboard
+    : normalizeNowDashboard(value.nowDashboard)
   const preview: AppData = {
     ...defaultData(),
     ...(value.version === 3 && validTimetable(value.timetable) ? { version: 3, timetable: value.timetable } : {}),
     ...(commitments ? { version: 3, commitments } : {}),
+    ...(categories.size > 0 ? { categories: [...categories.values()] } : {}),
     goals: Array.isArray(value.goals) ? value.goals.filter(validGoal) : [],
     eventGroups: [...groups.values()],
     events: Array.isArray(value.events) ? value.events.map((event: unknown) => {
@@ -258,7 +304,9 @@ function previewOf(value: Record<string, unknown>): AppData {
       return unlinked
     }) : [],
     weekCounterOffset: isFiniteNumber(value.weekCounterOffset) ? value.weekCounterOffset : 0,
-    ...(validMoney(value.money) ? { money: value.money } : {})
+    ...(validMoney(value.money) ? { money: value.money } : {}),
+    ...(notesMap.size > 0 ? { notes: [...notesMap.values()] } : {}),
+    ...(nowDashboard ? { nowDashboard } : {})
   }
   return validAppData(preview) ? preview : defaultData()
 }

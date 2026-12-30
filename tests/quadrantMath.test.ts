@@ -11,6 +11,7 @@ import {
   MIN_EVENT_WIDTH_UNITS,
   autoEventWidth,
   boundsForEvents,
+  clampCanvasView,
   clampEventToQuadrant,
   clampOrigin,
   clampZoom,
@@ -18,6 +19,7 @@ import {
   eventScreenRect,
   fitBounds,
   layoutCanvasGroups,
+  minCanvasZoom,
   quadrantOfEventCenter,
   quadrantOfWorldPoint,
   shouldClearDragOnPointerLeave,
@@ -154,9 +156,43 @@ describe('quadrantMath', () => {
     }
   })
 
-  it('autoEventWidth stays within bounds', () => {
+  it('prevents zooming out so that 3 or 4 canvas edges are exposed (at most left/right or top/bottom)', () => {
+    const countExposed = (v: ViewState, w: number, h: number): number => {
+      const left = worldToScreenX(DEFAULT_WORLD_BOUNDS.minX, v)
+      const right = worldToScreenX(DEFAULT_WORLD_BOUNDS.maxX, v)
+      const top = worldToScreenY(DEFAULT_WORLD_BOUNDS.maxY, v)
+      const bottom = worldToScreenY(DEFAULT_WORLD_BOUNDS.minY, v)
+      return (left > 0.5 ? 1 : 0) + (right < w - 0.5 ? 1 : 0) + (top > 0.5 ? 1 : 0) + (bottom < h - 0.5 ? 1 : 0)
+    }
+
+    // 横屏视口（宽 > 高占比）：缩小到极限只允许露出左右两条边，上下紧贴视口
+    const minLand = minCanvasZoom(DEFAULT_WORLD_BOUNDS, 1280, 700)
+    const clampedLand = clampCanvasView({ zoom: 0.01, panX: 9999, panY: 9999 }, 1280, 700, DEFAULT_WORLD_BOUNDS)
+    expect(clampedLand.zoom).toBeCloseTo(minLand)
+    expect(countExposed(clampedLand, 1280, 700)).toBeLessThanOrEqual(2)
+    expect(worldToScreenY(DEFAULT_WORLD_BOUNDS.maxY, clampedLand)).toBeLessThanOrEqual(0.5)
+    expect(worldToScreenY(DEFAULT_WORLD_BOUNDS.minY, clampedLand)).toBeGreaterThanOrEqual(699.5)
+
+    // 竖屏视口（高 > 宽占比）：缩小到极限只允许露出上下两条边，左右紧贴视口
+    const minPort = minCanvasZoom(DEFAULT_WORLD_BOUNDS, 390, 760)
+    const clampedPort = clampCanvasView({ zoom: 0.01, panX: -9999, panY: -9999 }, 390, 760, DEFAULT_WORLD_BOUNDS)
+    expect(clampedPort.zoom).toBeCloseTo(minPort)
+    expect(countExposed(clampedPort, 390, 760)).toBeLessThanOrEqual(2)
+    expect(worldToScreenX(DEFAULT_WORLD_BOUNDS.minX, clampedPort)).toBeLessThanOrEqual(0.5)
+    expect(worldToScreenX(DEFAULT_WORLD_BOUNDS.maxX, clampedPort)).toBeGreaterThanOrEqual(389.5)
+  })
+
+  it('autoEventWidth stays within bounds and keeps tight constant padding across text lengths', () => {
     expect(autoEventWidth('')).toBeGreaterThanOrEqual(MIN_EVENT_WIDTH_UNITS)
     expect(autoEventWidth('x'.repeat(200))).toBeLessThanOrEqual(MAX_EVENT_WIDTH_UNITS)
+    // 短中文紧凑包裹，不再被旧 6 单位（120px）下限撑宽。
+    expect(autoEventWidth('跑步')).toBeLessThan(3.5)
+    // 字数线性增长时额外留白保持恒定（差值仅等于多出字符的视觉宽度，而非随字数膨胀）。
+    const w4 = autoEventWidth('完成作业')
+    const w8 = autoEventWidth('完成数学作业练习')
+    expect(w8 - w4).toBeCloseTo(4 * 0.65, 1)
+    // 带分类图标小方块时增加固定常数宽度。
+    expect(autoEventWidth('完成作业', true) - w4).toBeCloseTo(1.0, 1)
   })
 
   it('clamps event inside Q1 colored block (top-right)', () => {

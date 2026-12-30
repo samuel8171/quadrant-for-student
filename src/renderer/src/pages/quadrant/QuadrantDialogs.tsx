@@ -1,7 +1,8 @@
-import type { MutableRefObject } from 'react'
+import { useEffect, useState, type MutableRefObject } from 'react'
 import { AnimatePresence } from 'motion/react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../../shared/types'
 import type { Commitment } from '../../../../shared/commitments'
+import CategoryPicker from '../../components/CategoryPicker'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import ContextMenu, { type ContextMenuState } from '../../components/ContextMenu'
 import EventDetailDialog from '../../components/EventDetailDialog'
@@ -70,7 +71,7 @@ interface QuadrantDialogsProps {
   onRemoveEventPhoto: (eventId: string, id: string) => void
   onSetBindingId: (id: string | null) => void
   onCloseCreate: () => void
-  onSaveCreate: (text: string, quadrant: Quadrant) => void
+  onSaveCreate: (text: string, quadrant: Quadrant, categoryId?: string) => void
   onCloseGroupDialog: () => void
   onRenameEventGroup: (id: string, name: string) => void
   onMoveEventGroupById: (id: string, quadrant: Quadrant) => void
@@ -150,6 +151,12 @@ export default function QuadrantDialogs({
   onRemovePendingCard,
   onSetViewer
 }: QuadrantDialogsProps): JSX.Element {
+  const [createCategoryId, setCreateCategoryId] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    if (!createDraft) setCreateCategoryId(undefined)
+  }, [createDraft])
+
   return (
     <>
       <ContextMenu
@@ -234,7 +241,7 @@ export default function QuadrantDialogs({
                 const form = new FormData(e.currentTarget)
                 const text = String(form.get('title') ?? '').trim()
                 if (!text) return
-                onSaveCreate(text, Number(form.get('quadrant')) as Quadrant)
+                onSaveCreate(text, Number(form.get('quadrant')) as Quadrant, createCategoryId)
                 onCloseCreate()
               }}
             >
@@ -248,6 +255,14 @@ export default function QuadrantDialogs({
                   <QuadrantChoices />
                 </select>
               </label>
+              <div className="modal-field">
+                分类
+                <CategoryPicker
+                  value={createCategoryId}
+                  allowNone
+                  onChange={(cat) => setCreateCategoryId(cat?.id)}
+                />
+              </div>
               <div className="modal-actions">
                 <button type="button" className="modal-btn" onClick={onCloseCreate}>
                   取消

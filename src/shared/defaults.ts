@@ -1,3 +1,4 @@
+import { isNowDashboardNonEmpty } from './nowDashboard'
 import type { AppData } from './types'
 
 export function defaultData(): AppData {
@@ -31,6 +32,8 @@ export function isEmptyData(data: AppData): boolean {
     data.weekEvents.length === 0 &&
     data.timetable === undefined &&
     (data.commitments?.length ?? 0) === 0 &&
-    (data.money === undefined || (data.money.days.length === 0 && data.money.weeks.length === 0))
+    (data.money === undefined || (data.money.days.length === 0 && data.money.weeks.length === 0)) &&
+    (data.notes?.length ?? 0) === 0 &&
+    !isNowDashboardNonEmpty(data.nowDashboard)
   )
 }

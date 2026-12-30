@@ -12,8 +12,13 @@ import { isDesktopRuntime } from './lib/platformApi'
 import { startIconStyle } from './lib/iconSettings'
 import { startTheme } from './lib/themeSettings'
 import './styles/theme.css'
+import './components/dawn/dawn.css'
+import './components/dawn/dawn-gestures.css'
+import './components/now/now.css'
+import './components/notes/notes.css'
 import './styles/page-glass.css'
 import './styles/theme-light.css'
+import './components/dawn/dawn-light.css'
 import './styles/responsive-buttons.css'
 
 startTheme()

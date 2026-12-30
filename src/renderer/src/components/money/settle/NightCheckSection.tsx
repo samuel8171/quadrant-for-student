@@ -1,4 +1,7 @@
+import { useMemo } from 'react'
 import type { LedgerDay, MoneyConfig } from '../../../../../shared/types'
+import { ElasticTabs } from '../../dawn/ElasticTabs'
+import { TimeWheelPicker, type WheelColumnOption } from '../../dawn/WheelPicker'
 import MoneyIcon from '../MoneyIcon'
 import {
   DEFAULT_NIGHT_ANSWER,
@@ -7,6 +10,16 @@ import {
   signed,
   type NightAnswer
 } from './settleModel'
+
+const LATE_PHONE_ITEMS = [
+  { value: 'no' as const, label: '没有' },
+  { value: 'yes' as const, label: '有', className: 'is-warn' }
+]
+
+const NIGHT_WORKED_ITEMS = [
+  { value: 'no' as const, label: '没有' },
+  { value: 'yes' as const, label: '有' }
+]
 
 interface NightCheckSectionProps {
   date: string
@@ -31,6 +44,15 @@ export default function NightCheckSection({
   onChangeLatePhone,
   onPatchNightAnswer
 }: NightCheckSectionProps): JSX.Element {
+  const nightEndOptions = useMemo<WheelColumnOption[]>(
+    () =>
+      NIGHT_END_OPTIONS.map((m) => ({
+        value: String(m),
+        label: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+      })),
+    []
+  )
+
   return (
     <div className="settle-section settle-night-card">
       <div className="settle-section-head">
@@ -67,26 +89,15 @@ export default function NightCheckSection({
             <span>昨天 24:00 后刷手机</span>
             <span className="settle-night-tag">定额扣次日</span>
           </div>
-          <div className="settle-segmented" role="radiogroup" aria-label="昨天 24:00 后有没有刷手机">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!latePhone}
-              className={`settle-seg-btn${!latePhone ? ' is-active' : ''}`}
-              onClick={() => onChangeLatePhone(false)}
-            >
-              没有
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={latePhone}
-              className={`settle-seg-btn${latePhone ? ' is-active is-warn' : ''}`}
-              onClick={() => onChangeLatePhone(true)}
-            >
-              有
-            </button>
-          </div>
+          <ElasticTabs
+            className="settle-segmented-tabs"
+            size="sm"
+            semantics="radio"
+            ariaLabel="昨天 24:00 后有没有刷手机"
+            value={latePhone ? 'yes' : 'no'}
+            onChange={(val) => onChangeLatePhone(val === 'yes')}
+            items={LATE_PHONE_ITEMS}
+          />
         </div>
         {latePhone && (
           <div className="settle-night-penalty">
@@ -108,44 +119,28 @@ export default function NightCheckSection({
                 <span>{nightQuestion(date, night.date)}</span>
                 <span className="settle-night-tag">按时长计费</span>
               </div>
-              <div className="settle-segmented" role="radiogroup" aria-label={nightQuestion(date, night.date)}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={!answer.worked}
-                  className={`settle-seg-btn${!answer.worked ? ' is-active' : ''}`}
-                  onClick={() => onPatchNightAnswer(night.date, { worked: false })}
-                >
-                  没有
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={answer.worked}
-                  className={`settle-seg-btn${answer.worked ? ' is-active' : ''}`}
-                  onClick={() => onPatchNightAnswer(night.date, { worked: true })}
-                >
-                  有
-                </button>
-              </div>
+              <ElasticTabs
+                className="settle-segmented-tabs"
+                size="sm"
+                semantics="radio"
+                ariaLabel={nightQuestion(date, night.date)}
+                value={answer.worked ? 'yes' : 'no'}
+                onChange={(val) => onPatchNightAnswer(night.date, { worked: val === 'yes' })}
+                items={NIGHT_WORKED_ITEMS}
+              />
             </div>
             {answer.worked && (
               <div className="settle-night-time">
                 <span className="settle-unit">持续到</span>
-                <select
-                  value={answer.endMin}
-                  aria-label={`${night.date} 深夜做事结束时间`}
-                  onChange={(e) =>
-                    onPatchNightAnswer(night.date, { endMin: Number(e.target.value) })
+                <TimeWheelPicker
+                  value={String(answer.endMin)}
+                  discreteOptions={nightEndOptions}
+                  triggerClassName="settle-night-time-trigger"
+                  ariaLabel={`${night.date} 深夜做事结束时间`}
+                  onChange={(val) =>
+                    onPatchNightAnswer(night.date, { endMin: Number(val) })
                   }
-                >
-                  {NIGHT_END_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {String(Math.floor(m / 60)).padStart(2, '0')}:
-                      {String(m % 60).padStart(2, '0')}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             )}
           </div>

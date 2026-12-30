@@ -14,16 +14,18 @@ export function createEvent(
   quadrant: Quadrant,
   worldX: number,
   worldY: number,
-  view: ViewState
+  view: ViewState,
+  categoryId?: string
 ): QuadrantEvent {
   const e: QuadrantEvent = {
     id: crypto.randomUUID(),
     text: text.trim(),
     remark: '',
     quadrant,
+    ...(categoryId ? { categoryId } : {}),
     x: worldX,
     y: worldY,
-    width: autoEventWidth(text),
+    width: autoEventWidth(text, Boolean(categoryId)),
     createdAt: new Date().toISOString()
   }
   return clampEventToQuadrant(e, view)
@@ -105,7 +107,7 @@ export function pasteEvent(
     id: crypto.randomUUID(),
     x: hasTarget ? (targetX as number) : source.x + 0.8,
     y: hasTarget ? (targetY as number) : source.y + 0.8,
-    width: autoEventWidth(source.text)
+    width: autoEventWidth(source.text, Boolean(source.categoryId))
   }
   const quadrant = hasTarget ? quadrantOfEventCenter(draft) : source.quadrant
   return [...events, clampEventToQuadrant({ ...draft, quadrant }, view)]
@@ -201,7 +203,7 @@ export function duplicateEventInList(
   const source = events.find((e) => e.id === sourceId)
   if (!source) return null
   const text = nextDuplicateTitle(source.text, events)
-  const width = autoEventWidth(text)
+  const width = autoEventWidth(text, Boolean(source.categoryId))
   const occupied: QuadRect[] = [
     ...events.filter((e) => e.quadrant === source.quadrant).map(quadrantEventRect),
     ...extraOccupied

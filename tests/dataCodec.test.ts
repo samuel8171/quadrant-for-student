@@ -133,12 +133,22 @@ describe('dataCodec', () => {
         durationMin: 88,
         remark: '',
         createdAt: 'x'
+      },
+      {
+        id: 'p2',
+        title: '无效色回退',
+        color: 'not-a-color',
+        quadrant: 2,
+        durationMin: 60,
+        remark: '',
+        createdAt: 'x'
       }
     ]
     const parsed = parseData(serializeData(data))
-    expect(parsed.weekPresets[0].color).toBe('#8AB4F8')
+    expect(parsed.weekPresets[0].color).toBe('#123456')
     expect(parsed.weekPresets[0].quadrant).toBe(1)
     expect(parsed.weekPresets[0].durationMin).toBe(90)
+    expect(parsed.weekPresets[1].color).toBe('#8AB4F8')
   })
 
   it('normalizes weekly event times', () => {

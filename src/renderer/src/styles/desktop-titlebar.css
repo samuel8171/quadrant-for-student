@@ -70,3 +70,13 @@ html[data-desktop-titlebar] .gs-viewport {
 html[data-desktop-titlebar] .gs-dialog-body {
   max-height: calc(min(100svh, var(--app-height, 100dvh)) - 96px - var(--desktop-titlebar-height));
 }
+
+html[data-desktop-titlebar] .dawn-fs-overlay {
+  top: var(--desktop-titlebar-height);
+  height: calc(max(100%, var(--app-height, 0px)) - var(--desktop-titlebar-height));
+}
+
+html[data-desktop-titlebar] .dawn-fs-fc1,
+html[data-desktop-titlebar] .dawn-fs-fc2 {
+  top: calc(10px + var(--desktop-titlebar-height) + var(--safe-top, 0px));
+}

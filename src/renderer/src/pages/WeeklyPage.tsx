@@ -7,6 +7,7 @@ import CommitmentsPage from './CommitmentsPage'
 import SettleCard from '../components/money/SettleCard'
 import SettlePanel from '../components/money/SettlePanel'
 import ResponsiveLabel from '../components/ResponsiveLabel'
+import { ElasticTabs } from '../components/dawn/ElasticTabs'
 import { GLASS_MODAL_SPRING } from '../lib/motion'
 import { useMotionSettingsStore } from '../lib/motionSettings'
 import { addDays, dateKey, mondayOf, parseDateKey } from '../lib/weekRules'
@@ -289,8 +290,21 @@ export default function WeeklyPage(): JSX.Element {
       )}
       {!backfill && (view.kind === 'week' || section !== 'week') && <header className="planner-header">
         <nav className="planner-nav" aria-label="计划表页面">
-          {plannerSections.map(([key, label, shortLabel]) => <button key={key} type="button" className="rbtn" aria-pressed={section === key}
-            title={label} aria-label={label} onClick={() => selectSection(key)}><ResponsiveLabel full={label} short={shortLabel} /></button>)}
+          <ElasticTabs
+            className="planner-nav-tabs"
+            size="md"
+            semantics="pressed"
+            ariaLabel="计划表页面"
+            value={section}
+            onChange={(next) => selectSection(next)}
+            items={plannerSections.map(([key, label, shortLabel]) => ({
+              value: key,
+              label: <ResponsiveLabel full={label} short={shortLabel} />,
+              className: 'rbtn',
+              title: label,
+              ariaLabel: label
+            }))}
+          />
         </nav>
         {section === 'week' && view.kind === 'week' && <WeekOverviewControls monday={view.monday} onShift={shiftWeek} />}
       </header>}

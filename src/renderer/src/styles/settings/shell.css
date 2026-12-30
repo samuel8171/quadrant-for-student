@@ -51,9 +51,13 @@
 }
 .settings-scroll { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .settings-nav {
-  padding: 14px 10px;
   border-right: 1px solid var(--line);
+  padding: 14px 10px;
   background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.settings-pane {
+  padding: 18px var(--pad) 26px;
+  scroll-padding-block: 12px;
 }
 .settings-frame:not(.grouped) .settings-nav {
   display: grid;
@@ -72,7 +76,6 @@
 }
 .settings-nav svg { color: var(--accent); }
 .settings-frame .settings-nav button:hover { background-color: var(--line); }
-.settings-pane { padding: 18px var(--pad) 26px; scroll-padding-block: 12px; }
 .settings-pane h4 { margin: 20px 0 10px; font-size: 14px; line-height: 1.4; font-weight: 600; }
 .settings-pane > h4:first-child { margin-top: 0; }
 @media (min-height: 501px) {
@@ -88,7 +91,7 @@
     flex: 1;
     min-height: 0;
     margin-inline: calc(-1 * var(--pad));
-    padding: 0 var(--pad) 24px;
+    padding: 6px var(--pad) 24px;
     scroll-padding-block: 12px;
   }
 }

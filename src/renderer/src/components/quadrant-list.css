@@ -63,8 +63,17 @@
 .quadrant-list-title-row {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+}
+
+.quadrant-list-cat-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
 }
 
 .quadrant-list-title-row > svg {

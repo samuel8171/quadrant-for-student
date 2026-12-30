@@ -66,6 +66,8 @@
 /* 桌面端在 blend / frost / liquid 风格下给主卡片补齐对应玻璃层次（响应全局透明度/磨砂度/高光） */
 html[data-theme='light'][data-light-style='frost']:not([data-page-glass]) .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -81,6 +83,8 @@ html[data-theme='light'][data-light-style='frost']:not([data-page-glass]) .conte
 
 html[data-theme='light'][data-light-style='liquid']:not([data-page-glass]) .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -102,6 +106,8 @@ html[data-theme='light'][data-light-style='liquid'] .content :is(
 
 html[data-theme='light'][data-light-style='blend']:not([data-page-glass]) .content :is(
   .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -116,6 +122,8 @@ html[data-theme='light'][data-light-style='blend']:not([data-page-glass]) .conte
 /* 暖白纸面（paper）在用户主动调节全局透明度/磨砂度时同样响应 */
 html[data-theme='light'][data-light-style='paper'][data-glass-custom-opacity] .content :is(
   .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -128,6 +136,8 @@ html[data-theme='light'][data-light-style='paper'][data-glass-custom-opacity] .c
 html[data-theme='light'][data-page-glass] :is(.login-card, .storage-notice),
 html[data-theme='light'][data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -140,6 +150,8 @@ html[data-theme='light'][data-page-glass] .content :is(
 html[data-theme='light'][data-light-style='paper'][data-page-glass] :is(.login-card, .storage-notice),
 html[data-theme='light'][data-light-style='paper'][data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -295,13 +307,19 @@ html[data-theme='light'] .tagline {
     box-shadow: 0 2px 10px rgba(34, 114, 216, 0.10);
   }
 
-  html[data-theme='light'] .nav-item {
+  html[data-theme='light'] .nav-item,
+  html[data-theme='light'] .sidebar .dawn-prism-dock--embedded .dawn-prism-btn.nav-item {
     color: var(--text-secondary);
   }
 
-  html[data-theme='light'] .nav-item.active {
+  html[data-theme='light'] .nav-item.active,
+  html[data-theme='light'] .sidebar .dawn-prism-dock--embedded .dawn-prism-btn.nav-item.active {
     color: var(--accent);
     font-weight: 600;
+  }
+
+  html[data-theme='light'] .sidebar .dawn-prism-dock--embedded .dawn-prism-mag-slot {
+    color: var(--accent);
   }
 }
 

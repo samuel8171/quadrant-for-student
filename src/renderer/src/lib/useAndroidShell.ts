@@ -82,7 +82,7 @@ export function useAndroidShell(options: AndroidShellOptions): void {
     if (!reminder || !loaded) return
     if (!recoveryMode) {
       if (reminder.kind === 'review') {
-        useAppStore.getState().setPage('review')
+        useAppStore.getState().openReview()
         setReminder(null)
         return
       }

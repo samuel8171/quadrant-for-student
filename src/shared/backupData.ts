@@ -11,6 +11,7 @@ export interface BackupSummary {
   commitments: number
   moneyEnabled: boolean
   moneyDays: number
+  notes: number
 }
 
 function pad2(n: number): string {
@@ -46,12 +47,14 @@ export function summarizeBackupData(data: AppData): BackupSummary {
     courses: data.timetable?.courses.length ?? 0,
     commitments: data.commitments?.length ?? 0,
     moneyEnabled: data.money?.enabled === true,
-    moneyDays: data.money?.days.length ?? 0
+    moneyDays: data.money?.days.length ?? 0,
+    notes: data.notes?.length ?? 0
   }
 }
 
 export function formatBackupSummary(summary: BackupSummary): string {
-  return `目标 ${summary.goals} · 四象限 ${summary.events} · 预设 ${summary.weekPresets} · 周计划 ${summary.weekEvents} · 课表 ${summary.courses} 门 · 待排 ${summary.commitments} · 账本 ${summary.moneyDays} 天`
+  const base = `目标 ${summary.goals} · 四象限 ${summary.events} · 预设 ${summary.weekPresets} · 周计划 ${summary.weekEvents} · 课表 ${summary.courses} 门 · 待排 ${summary.commitments} · 账本 ${summary.moneyDays} 天`
+  return summary.notes > 0 ? `${base} · 随记 ${summary.notes}` : base
 }
 
 export function parseBackupJson(

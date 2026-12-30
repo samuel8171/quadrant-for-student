@@ -1,4 +1,5 @@
 import type { MoneyConfig } from '../../../../../shared/types'
+import { BudgetGauge } from '../../dawn/BudgetGauge'
 import MoneyIcon from '../MoneyIcon'
 import { signed } from './settleModel'
 
@@ -43,41 +44,56 @@ export default function SettleFooter({
   onConfirmNothing,
   onCommit
 }: SettleFooterProps): JSX.Element {
+  const gaugePercent =
+    dayLimit > 0
+      ? (dayCost / dayLimit) * 100
+      : overdraft > 0 || dayCost > 0
+        ? 105
+        : quotaPct
+
   return (
     <footer className="settle-foot">
       <div className="settle-quota">
-        <div className="settle-quota-top">
-          <span className="settle-quota-label">
-            本日消耗 <MoneyIcon kind="tc" size={12} /> <b>{dayCost}</b> / 日上限 {dayLimit} 币
-          </span>
-          <span className="settle-quota-lt">
-            娱币净变化 <MoneyIcon kind="lt" size={12} />{' '}
-            <b className={dayDelta > 0 ? 'is-pos' : dayDelta < 0 ? 'is-neg' : ''}>
-              {signed(dayDelta)}
-            </b>{' '}
-            LT
-          </span>
-        </div>
-        <div className="settle-quota-track" aria-hidden="true">
-          <div
-            className={`settle-quota-fill${overdraft > 0 ? ' is-over' : ''}`}
-            style={{ width: `${quotaPct}%` }}
-          />
-        </div>
-        {(overdraft > 0 || carriedLatePhone) && (
-          <div className="settle-quota-tags">
-            {overdraft > 0 && (
-              <span className="settle-quota-warn">
-                将带入次日透支 {overdraft} 币
+        <div className="settle-quota-gauge-row">
+          <div className="settle-quota-gauge-copy">
+            <div className="settle-quota-top">
+              <span className="settle-quota-label">
+                本日消耗 <MoneyIcon kind="tc" size={12} /> <b>{dayCost}</b> / 日上限 {dayLimit} 币
               </span>
-            )}
-            {carriedLatePhone && (
-              <span className="settle-carry-tag">
-                含昨夜刷手机 +{config.latePhoneTC} 币 / {signed(-config.latePhoneLT)} LT
+              <span className="settle-quota-lt">
+                娱币净变化 <MoneyIcon kind="lt" size={12} />{' '}
+                <b className={dayDelta > 0 ? 'is-pos' : dayDelta < 0 ? 'is-neg' : ''}>
+                  {signed(dayDelta)}
+                </b>{' '}
+                LT
               </span>
+            </div>
+            {(overdraft > 0 || carriedLatePhone) && (
+              <div className="settle-quota-tags">
+                {overdraft > 0 && (
+                  <span className="settle-quota-warn">
+                    将带入次日透支 {overdraft} 币
+                  </span>
+                )}
+                {carriedLatePhone && (
+                  <span className="settle-carry-tag">
+                    含昨夜刷手机 +{config.latePhoneTC} 币 / {signed(-config.latePhoneLT)} LT
+                  </span>
+                )}
+              </div>
             )}
           </div>
-        )}
+          <div className="settle-quota-gauge-dial">
+            <BudgetGauge
+              size="compact"
+              percent={gaugePercent}
+              caption={overdraft > 0 ? '超上限' : '已消耗'}
+              warningThreshold={85}
+              showEndLabels={false}
+              ariaLabel={`本日消耗 ${dayCost}，日上限 ${dayLimit} 币`}
+            />
+          </div>
+        </div>
       </div>
 
       {freeUnplanned && extraCount > 0 && (

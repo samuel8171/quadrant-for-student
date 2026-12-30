@@ -1,8 +1,11 @@
 import type { CSSProperties } from 'react'
 import type { WeekEvent } from '../../../../shared/types'
+import { findCategoryForWeekItem, resolveCategories } from '../../../../shared/categories'
 import { withAlpha } from '../../lib/color'
 import { QUADRANT_META } from '../../lib/quadrantMath'
 import { blockColumnStyle, minutesToLabel } from '../../lib/weekRules'
+import { useAppStore } from '../../state/appStore'
+import CategoryIcon from '../CategoryIcon'
 import MoneyIcon from '../money/MoneyIcon'
 
 interface Props {
@@ -67,6 +70,9 @@ export default function EventBlock({
   onContextMenu,
   onEdit
 }: Props): JSX.Element {
+  const storedCategories = useAppStore((s) => s.data.categories)
+  const category = findCategoryForWeekItem(resolveCategories(storedCategories), event)
+  const effectiveColor = category?.color ?? event.color
   const quadrant = QUADRANT_META[event.quadrant]
   const timeRange = `${minutesToLabel(event.startMin)}-${minutesToLabel(event.endMin)}`
   const remark = event.remark.trim()
@@ -85,12 +91,15 @@ export default function EventBlock({
   // 装不下就不画：矮块里画出来只会被 overflow: hidden 裁成残条（见 COST_MIN_BLOCK_H）。
   const showCost = costTC !== null && costTC !== undefined && height >= COST_MIN_BLOCK_H
   const showInlineTime = inlineMeta && cols < 3
+  const showWatermark = !overview && Boolean(category) && height >= 26
+  const watermarkSize = Math.round(Math.min(68, Math.max(24, height * 0.8)))
   const columnPos = blockColumnStyle(col, cols, 2, overview ? 2 : 12, 2)
 
   return (
     <div
       data-event-id={event.id}
-      data-item-color={event.color}
+      data-item-color={effectiveColor}
+      data-category-id={category?.id}
       className={`day-event${compact ? ' compact' : ''}${inlineMeta ? ' inline-meta' : ''}${
         spacious ? ' spacious' : ''
       }${overviewTight ? ' overview-tight' : ''}${overviewMultiline ? ' overview-multiline' : ''}${
@@ -103,10 +112,10 @@ export default function EventBlock({
         height,
         ...columnPos,
         transform: dragOffset === undefined ? undefined : `translateY(${dragOffset}px)`,
-        backgroundColor: withAlpha(event.color, overview ? 0.3 : 0.18),
-        borderColor: withAlpha(event.color, 0.55),
-        boxShadow: `inset 3px 0 0 0 ${event.color}`,
-        '--item-color': event.color
+        backgroundColor: withAlpha(effectiveColor, overview ? 0.3 : 0.18),
+        borderColor: withAlpha(effectiveColor, 0.55),
+        boxShadow: `inset 3px 0 0 0 ${effectiveColor}`,
+        '--item-color': effectiveColor
       } as CSSProperties}
       title={interactive ? undefined : `${event.title} ${timeRange}${remark ? ` · ${remark}` : ''}`}
       onDoubleClick={(e) => {
@@ -118,6 +127,11 @@ export default function EventBlock({
         interactive && onContextMenu ? (e) => onContextMenu(e, event) : undefined
       }
     >
+      {showWatermark && category && (
+        <span className="day-event-watermark" aria-hidden="true">
+          <CategoryIcon icon={category.icon} size={watermarkSize} />
+        </span>
+      )}
       <div className="day-event-head">
         <div className="day-event-title">{event.title}</div>
         {showInlineTime && (

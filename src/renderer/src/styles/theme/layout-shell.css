@@ -150,6 +150,30 @@
   font-weight: 600;
 }
 
+.nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  line-height: 1;
+}
+
+.nav-pomo-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #4da3ff);
+  box-shadow: 0 0 0 1.5px var(--panel, #171a20);
+}
+
+.nav-pomo-dot--rest {
+  background: var(--success, #38c172);
+}
+
 .tagline {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border);

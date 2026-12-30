@@ -51,7 +51,8 @@ export function createWeeklySlice(
         fields.color,
         fields.quadrant,
         fields.durationMin,
-        fields.remark
+        fields.remark,
+        fields.categoryId
       )
       const data = { ...get().data, weekPresets: [...get().data.weekPresets, preset] }
       saveSoon(data)
@@ -233,6 +234,7 @@ export function createWeeklySlice(
         date: fields.date,
         title: fields.title.trim(),
         color: fields.color,
+        ...(fields.categoryId ? { categoryId: fields.categoryId } : {}),
         quadrant: fields.quadrant,
         startMin: times.startMin,
         endMin: times.endMin,
@@ -246,7 +248,7 @@ export function createWeeklySlice(
         const pos = quadrantSync.findFreePosition(
           events,
           event.quadrant,
-          quadrantSync.widthForTitle(event.title)
+          quadrantSync.widthForTitle(event.title, Boolean(event.categoryId))
         )
         if (!pos) return { ok: false, reason: 'quadrant-full' }
         const synced = quadrantSync.buildQuadrantEvent(event, pos.x, pos.y)
@@ -290,7 +292,7 @@ export function createWeeklySlice(
         const pos = quadrantSync.findFreePosition(
           events,
           nextEvent.quadrant,
-          quadrantSync.widthForTitle(nextEvent.title)
+          quadrantSync.widthForTitle(nextEvent.title, Boolean(nextEvent.categoryId))
         )
         if (!pos) return { ok: false, reason: 'quadrant-full' }
         const synced = quadrantSync.buildQuadrantEvent(nextEvent, pos.x, pos.y)
@@ -301,7 +303,7 @@ export function createWeeklySlice(
         nextEvent.quadrantEventId = undefined
       } else if (show && current.quadrantEventId) {
         const existing = events.find((e) => e.id === current.quadrantEventId)
-        const width = quadrantSync.widthForTitle(nextEvent.title)
+        const width = quadrantSync.widthForTitle(nextEvent.title, Boolean(nextEvent.categoryId))
         if (existing) {
           const quadrant =
             patch.quadrant !== undefined && patch.quadrant !== current.quadrant
@@ -310,6 +312,11 @@ export function createWeeklySlice(
           const updated = { ...existing }
           if (nextEvent.title !== current.title) {
             updated.text = nextEvent.title
+            updated.width = width
+          }
+          if (nextEvent.categoryId !== current.categoryId) {
+            if (nextEvent.categoryId) updated.categoryId = nextEvent.categoryId
+            else delete updated.categoryId
             updated.width = width
           }
           if (nextEvent.remark !== current.remark) updated.remark = nextEvent.remark

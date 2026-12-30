@@ -1,8 +1,23 @@
 import type { Timetable } from './timetable'
 import type { Commitment } from './commitments'
 import type { UpdateCheckResult, UpdateDownloadProgress, UpdateDownloadResult } from './appUpdate'
+import { WEEK_COLORS, type CategoryIconId, type EventCategory } from './categories'
+import type { NoteItem, NoteRepeatFreq, NoteRepeatRule } from './notes'
+import type { CustomCountdown, NowDashboardData } from './nowDashboard'
 
-export type { UpdateCheckResult, UpdateDownloadProgress, UpdateDownloadResult }
+export { WEEK_COLORS }
+export type {
+  CategoryIconId,
+  CustomCountdown,
+  EventCategory,
+  NoteItem,
+  NoteRepeatFreq,
+  NoteRepeatRule,
+  NowDashboardData,
+  UpdateCheckResult,
+  UpdateDownloadProgress,
+  UpdateDownloadResult
+}
 
 export type Quadrant = 1 | 2 | 3 | 4
 
@@ -54,6 +69,8 @@ export interface QuadrantEvent {
   photos?: string[]
   /** 可选稳定卡组引用；单卡移动象限时保留。 */
   groupId?: string
+  /** 可选全局事件分类 id；缺失时表示无分类。 */
+  categoryId?: string
 }
 
 export interface Subtask {
@@ -77,21 +94,11 @@ export interface Goal {
   createdAt: string
 }
 
-export const WEEK_COLORS = [
-  '#8AB4F8',
-  '#8CD9C1',
-  '#F8B18C',
-  '#B4A7E6',
-  '#E8A0A0',
-  '#DBC8A8',
-  '#A9C49C',
-  '#C2C8D0'
-] as const
-
 export interface WeekPreset {
   id: string
   title: string
   color: string
+  categoryId?: string
   quadrant: Quadrant
   durationMin: number
   remark: string
@@ -103,6 +110,7 @@ export interface WeekEvent {
   date: string
   title: string
   color: string
+  categoryId?: string
   quadrant: Quadrant
   startMin: number
   endMin: number
@@ -118,6 +126,8 @@ export interface AppData {
   version: 2 | 3
   goals: Goal[]
   events: QuadrantEvent[]
+  /** 全局事件分类（四象限与周计划共用）；缺失时使用 DEFAULT_CATEGORIES。 */
+  categories?: EventCategory[]
   /** 缺失时按旧版散卡数据读取。 */
   eventGroups?: EventGroup[]
   /** 扩展后的工作区边界；历史快照缺失时由视图使用默认边界。 */
@@ -133,6 +143,10 @@ export interface AppData {
    * 关闭时字段必须保留、不得清除（否则「关一下开关」= 账本全删，不可逆）。
    */
   money?: MoneyState
+  /** 随记与备忘条目列表；缺席时视为空列表，完全向后兼容。 */
+  notes?: NoteItem[]
+  /** 「此刻」仪表盘同步数据（座右铭、自定义倒计时、已保存复盘周、专注记录）。 */
+  nowDashboard?: NowDashboardData
 }
 
 /**

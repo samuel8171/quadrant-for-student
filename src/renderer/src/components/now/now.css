@@ -1,0 +1,2399 @@
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 */
+/*
+ * Quadrant "此刻" (NowPage) dashboard, dual-mode Pomodoro, smart reminders,
+ * and embedded Goals layout styles.
+ * Supports dark theme, light theme (blend / paper / frost / liquid),
+ * html[data-page-glass], reduced motion, and mobile <= 767px.
+ */
+
+/* ---------- NowPage Shell ---------- */
+
+.page.now-page {
+  padding: 12px 28px 36px;
+}
+
+.now-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 36px;
+}
+
+.now-corner-strip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 34px;
+  margin-bottom: -4px;
+}
+
+.now-fs-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: transform 180ms var(--dawn-pop, cubic-bezier(0.23, 1.42, 0.35, 1)),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.now-fs-dot-core {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 78%, #ffffff);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: transform 180ms var(--dawn-pop, cubic-bezier(0.23, 1.42, 0.35, 1)),
+    background-color 160ms ease;
+}
+
+.now-fs-dot-btn:hover {
+  transform: scale(1.1);
+  border-color: color-mix(in srgb, var(--accent) 56%, rgba(255, 255, 255, 0.24));
+  background: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.08));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.now-fs-dot-btn:hover .now-fs-dot-core,
+.now-fs-dot-btn.is-active .now-fs-dot-core {
+  transform: scale(1.18);
+  background: var(--accent);
+}
+
+.now-fs-dot-btn:active {
+  transform: scale(0.92);
+}
+
+.now-fs-dot-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Bento Grid (Desktop: 3 strictly flush columns + full-width motto/countdown row, uniform 14px gap) ---------- */
+
+.now-core-section {
+  width: 100%;
+  min-width: 0;
+}
+
+.now-bento-grid {
+  display: grid;
+  grid-template-columns: minmax(276px, 1.04fr) minmax(292px, 1.12fr) minmax(276px, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.now-bento-slot {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.now-bento-slot > .now-card {
+  width: 100%;
+  height: 100%;
+}
+
+.now-bento-slot--calendar {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.now-bento-slot--clock {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.now-bento-slot--pomo {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.now-bento-slot--tide {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.now-bento-slot--metrics {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.now-bento-slot--motto {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+@media (max-width: 1120px) {
+  .now-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+
+  .now-bento-slot--calendar {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .now-bento-slot--clock {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .now-bento-slot--pomo {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .now-bento-slot--tide {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .now-bento-slot--metrics {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .now-bento-slot--motto {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+}
+
+/* ---------- Shared Card Chrome ---------- */
+
+.now-card {
+  padding: 0;
+  min-width: 0;
+}
+
+.now-card > .dawn-gm-content {
+  height: 100%;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.now-card--compact {
+  padding: 0;
+  min-height: 124px;
+}
+
+.now-card--compact > .dawn-gm-content {
+  padding: 11px 12px;
+  gap: 8px;
+}
+
+.now-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.now-card-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-card-eyebrow svg {
+  flex-shrink: 0;
+}
+
+.now-card-chip {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.now-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  align-self: flex-start;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.now-inline-link:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
+}
+
+.now-mini-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.now-mini-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+
+.now-mini-icon-btn.is-accent {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.now-mini-icon-btn.is-danger:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
+/* ---------- Date & Calendar Card ---------- */
+
+.now-date-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.now-date-top .dawn-fd {
+  gap: 5px;
+  flex: none;
+}
+
+.now-date-top .dawn-fd.dawn-fd--lg .dawn-fd-card,
+.now-date-top .dawn-fd-card {
+  --fd-size: 88px;
+  --fd-font: 50px;
+}
+
+.now-date-top .dawn-fd-mon,
+.now-date-top .dawn-fd-week {
+  font-size: 12px;
+}
+
+.now-date-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.now-date-top .now-card-eyebrow {
+  font-size: 13px;
+}
+
+.now-date-selected-label {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.now-date-selected-sub {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.now-date-top .now-inline-link {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.now-date-calendar {
+  width: 100%;
+  min-width: 0;
+}
+
+.now-date-calendar .dawn-sd {
+  width: 100%;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.now-date-compact-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.now-date-compact-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.now-date-compact-meta strong {
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.now-date-compact-meta span {
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* ---------- Clock Card & Fixed-Width Digital Clock ---------- */
+
+.now-font-cycle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.now-font-cycle-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.18));
+  color: var(--text);
+}
+
+.now-font-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+}
+
+.now-font-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.32;
+  transition: opacity 140ms ease, transform 140ms ease, background-color 140ms ease;
+}
+
+.now-font-dots i.is-active {
+  background: var(--accent);
+  opacity: 1;
+  transform: scale(1.2);
+}
+
+.now-clock-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.now-clock-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.now-digital-clock {
+  display: inline-flex;
+  align-items: center;
+  font-size: clamp(36px, 3.25vw, 48px);
+  line-height: 1;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.now-digital-clock.is-compact {
+  font-size: 16px;
+}
+
+.now-digital-clock.is-compact .now-digit {
+  width: 0.62em;
+  height: 1.05em;
+}
+
+.now-digital-clock.is-compact .now-clock-colon {
+  width: 0.28em;
+  height: 1.05em;
+}
+
+.now-clock-pair {
+  display: inline-flex;
+  align-items: center;
+}
+
+.now-clock-pair--sec {
+  color: var(--accent);
+}
+
+/* Strictly identical per-digit slot box prevents any horizontal or vertical jump across all 4 fonts */
+.now-digit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.66em;
+  height: 1.08em;
+  flex: none;
+  text-align: center;
+}
+
+.now-clock-colon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.3em;
+  height: 1.08em;
+  flex: none;
+  opacity: 0.58;
+  transform: translateY(-0.04em);
+}
+
+.now-digit-svg {
+  display: block;
+  width: 0.6em;
+  height: 0.92em;
+  overflow: visible;
+}
+
+.now-colon-svg {
+  display: block;
+  width: 0.22em;
+  height: 0.92em;
+}
+
+.now-digit-svg--pixel .is-on,
+.now-colon-svg--pixel circle {
+  fill: currentColor;
+}
+
+.now-digit-svg--pixel .is-off {
+  fill: rgba(255, 255, 255, 0.11);
+}
+
+.now-clock-pair--sec .now-digit-svg--pixel .is-off {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.now-digital-clock--mono {
+  font-family: 'Cascadia Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 600;
+}
+
+.now-digital-clock--editorial {
+  font-family: Georgia, 'Times New Roman', 'Noto Serif SC', 'STSong', 'SimSun', serif;
+  font-weight: 400;
+  font-style: normal;
+  font-size: clamp(38px, 3.45vw, 51px);
+}
+
+.now-digital-clock--editorial.is-compact {
+  font-size: 17px;
+}
+
+.now-digital-clock--rounded {
+  font-family: 'YouYuan', 'Quicksand', 'SF Pro Rounded', 'Nunito', 'Microsoft YaHei UI', sans-serif;
+  font-weight: 500;
+}
+
+.now-digital-clock--pixel {
+  font-family: 'Courier New', 'Cascadia Mono', monospace;
+  font-weight: 700;
+}
+
+.now-digital-clock--pixel .now-digit-svg--pixel .is-on {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 35%, transparent));
+}
+
+.now-clock-compact-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---------- Tide Progress Card (07:00-24:00) ---------- */
+
+.now-tide-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.now-tide-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.now-tide-copy strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.now-tide-copy > span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.now-tide-ruler {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.now-tide-ruler-track {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.now-tide-ruler-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, #2563eb), var(--accent));
+}
+
+.now-tide-ruler-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 9px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+}
+
+.now-tide-ruler-tick.is-start { left: 0; }
+.now-tide-ruler-tick.is-mid { left: 50%; }
+.now-tide-ruler-tick.is-end { right: 0; }
+
+.now-tide-ruler-pip {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
+  transform: translate(-50%, -50%);
+}
+
+.now-tide-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.now-tide-compact-body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* ---------- Metrics Carousel (MatrixDigits) ---------- */
+
+.now-metrics-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.now-metrics-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.now-metrics-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.now-metrics-step:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text);
+}
+
+.now-metrics-jump {
+  color: var(--text-secondary);
+  margin-left: 2px;
+}
+
+.now-metrics-led-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 10px;
+  border-radius: 12px;
+  background: rgba(148, 184, 232, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.now-card--compact .now-metrics-led-wrap {
+  padding: 8px 6px;
+}
+
+.now-metrics-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.now-metrics-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-metrics-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.now-metrics-dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+.now-metrics-dot.is-active {
+  width: 18px;
+  background: var(--accent);
+}
+
+.now-metrics-quick-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.now-metrics-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.now-metrics-chip-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-metrics-chip b {
+  flex: none;
+  font-size: 12px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.now-metrics-chip.is-active,
+.now-metrics-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+}
+
+/* ---------- Pomodoro Live Card (Restrained Cool Liquid-Glass Theme) ---------- */
+
+.now-pomo-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.now-pomo-expand-btn:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+
+.now-pomo-card-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.now-pomo-mini-dial {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.now-pomo-mini-svg {
+  width: 92px;
+  height: 92px;
+  overflow: visible;
+}
+
+.now-pomo-card--work .now-pomo-ring-track {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.now-pomo-card--work .now-pomo-ring-progress {
+  stroke: var(--accent);
+}
+
+.now-pomo-card--work .now-pomo-ring-dot {
+  fill: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+
+.now-pomo-card--work .now-pomo-cycles {
+  color: var(--accent);
+}
+
+.now-pomo-card--rest .now-pomo-ring-track {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.now-pomo-card--rest .now-pomo-ring-progress {
+  stroke: var(--mine-leisure, #68d1de);
+}
+
+.now-pomo-card--rest .now-pomo-ring-dot {
+  fill: var(--mine-leisure, #68d1de);
+}
+
+.now-pomo-card--rest .now-pomo-cycles {
+  color: var(--mine-leisure, #68d1de);
+}
+
+.now-pomo-mini-time {
+  position: absolute;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.now-pomo-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.now-pomo-cycle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.now-pomo-cycle-count {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.now-pomo-card-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-pomo-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.now-pomo-card-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, rgba(255, 255, 255, 0.16));
+  background: color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+  cursor: pointer;
+  flex: none;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 140ms ease, color 150ms ease;
+}
+
+.now-pomo-card-cta:hover {
+  background: color-mix(in srgb, var(--accent) 32%, rgba(255, 255, 255, 0.08));
+  border-color: var(--accent);
+}
+
+.now-pomo-card-cta.is-running {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.now-pomo-card--rest .now-pomo-card-cta {
+  border-color: color-mix(in srgb, var(--mine-leisure, #68d1de) 52%, rgba(255, 255, 255, 0.16));
+  background: color-mix(in srgb, var(--mine-leisure, #68d1de) 18%, rgba(255, 255, 255, 0.06));
+}
+
+.now-pomo-card--rest .now-pomo-card-cta.is-running {
+  background: var(--mine-leisure, #68d1de);
+  border-color: var(--mine-leisure, #68d1de);
+  color: #0e141c;
+}
+
+.now-pomo-card-cta:active {
+  transform: scale(0.94);
+}
+
+.now-pomo-card-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.now-pomo-card-secondary:hover {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text);
+}
+
+.now-pomo-card-state {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.now-pomo-compact-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.now-pomo-compact-time {
+  font-size: 26px;
+  line-height: 1.05;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.now-pomo-cycles {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.now-pomo-node {
+  display: block;
+}
+
+/* ---------- Pomodoro Dual-Mode Fullscreen View (Zero Red · Dual-Theme Ambient) ---------- */
+
+.now-pomo-fs {
+  padding: 0;
+}
+
+.now-pomo-view {
+  --pomo-glow-x: 50%;
+  --pomo-glow-y: 50%;
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(22px, env(safe-area-inset-top, 0px) + 14px) 24px
+    max(28px, env(safe-area-inset-bottom, 0px) + 18px);
+  box-sizing: border-box;
+  transition: background 420ms ease, color 320ms ease;
+}
+
+/* Dark Theme: Obsidian black canvas with generous interactive blue glow */
+.now-pomo-view--work {
+  background: radial-gradient(circle at 50% 42%, #0a101d 0%, #050810 64%, #020408 100%);
+  color: #f4f8ff;
+}
+
+.now-pomo-view--rest {
+  background: radial-gradient(circle at 50% 42%, #08121b 0%, #04080e 66%, #020408 100%);
+  color: #eef8fc;
+}
+
+.now-pomo-dark-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Idle/Paused: generous movable blue radial glow tracking mouse cursor */
+.now-pomo-glow-orb {
+  position: absolute;
+  left: var(--pomo-glow-x, 50%);
+  top: var(--pomo-glow-y, 50%);
+  width: min(680px, 92vw);
+  height: min(680px, 92vw);
+  transform: translate(-50%, -50%) scale(1);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(56, 152, 255, 0.44) 0%,
+    rgba(30, 102, 238, 0.24) 36%,
+    rgba(18, 62, 178, 0.09) 62%,
+    rgba(8, 22, 68, 0) 76%
+  );
+  filter: blur(26px);
+  opacity: 0.96;
+  transition: opacity 700ms ease, transform 700ms ease;
+}
+
+.now-pomo-view--rest .now-pomo-glow-orb {
+  background: radial-gradient(
+    circle,
+    rgba(42, 186, 232, 0.36) 0%,
+    rgba(22, 114, 186, 0.2) 38%,
+    rgba(14, 58, 122, 0.08) 64%,
+    rgba(6, 20, 44, 0) 78%
+  );
+}
+
+.now-pomo-dark-glow.is-jellyfish .now-pomo-glow-orb {
+  opacity: 0.38;
+  transform: translate(-50%, -50%) scale(0.92);
+}
+
+/* Running: jellyfish-like breathing blue aurora orbiting behind the dial */
+.now-pomo-jelly-bell,
+.now-pomo-jelly-plume {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 820ms ease;
+}
+
+.now-pomo-jelly-bell {
+  width: min(560px, 86vw);
+  height: min(520px, 82vw);
+  transform: translate(-50%, -50%) scale(0.84);
+  border-radius: 47% 53% 45% 55% / 44% 48% 52% 56%;
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(64, 168, 255, 0.5) 0%,
+    rgba(30, 108, 244, 0.3) 38%,
+    rgba(16, 56, 172, 0.1) 66%,
+    rgba(8, 20, 62, 0) 80%
+  );
+  filter: blur(32px);
+}
+
+.now-pomo-jelly-plume {
+  width: min(460px, 74vw);
+  height: min(560px, 88vw);
+  transform: translate(-50%, -44%) scale(0.86);
+  border-radius: 52% 48% 58% 42% / 42% 46% 54% 58%;
+  background: radial-gradient(
+    ellipse at 50% 56%,
+    rgba(34, 198, 255, 0.34) 0%,
+    rgba(28, 118, 240, 0.22) 42%,
+    rgba(14, 48, 152, 0.08) 68%,
+    rgba(6, 18, 56, 0) 82%
+  );
+  filter: blur(38px);
+}
+
+.now-pomo-view--rest .now-pomo-jelly-bell {
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(52, 206, 238, 0.42) 0%,
+    rgba(20, 126, 192, 0.24) 40%,
+    rgba(12, 62, 126, 0.09) 68%,
+    rgba(6, 20, 44, 0) 80%
+  );
+}
+
+.now-pomo-view--rest .now-pomo-jelly-plume {
+  background: radial-gradient(
+    ellipse at 50% 56%,
+    rgba(96, 226, 240, 0.28) 0%,
+    rgba(26, 134, 206, 0.18) 44%,
+    rgba(12, 54, 118, 0.07) 70%,
+    rgba(6, 20, 44, 0) 82%
+  );
+}
+
+.now-pomo-dark-glow.is-jellyfish .now-pomo-jelly-bell {
+  opacity: 0.96;
+  animation: now-pomo-jelly-bell 5.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.now-pomo-dark-glow.is-jellyfish .now-pomo-jelly-plume {
+  opacity: 0.88;
+  animation: now-pomo-jelly-plume 7.2s cubic-bezier(0.42, 0.08, 0.58, 0.92) infinite;
+}
+
+@keyframes now-pomo-jelly-bell {
+  0%, 100% {
+    transform: translate(-50%, -52%) scale(0.92, 1.07) rotate(-2deg);
+    opacity: 0.82;
+  }
+  38% {
+    transform: translate(-50%, -48%) scale(1.13, 0.91) rotate(3deg);
+    opacity: 1;
+  }
+  68% {
+    transform: translate(-50%, -54%) scale(0.97, 1.09) rotate(1deg);
+    opacity: 0.9;
+  }
+}
+
+@keyframes now-pomo-jelly-plume {
+  0%, 100% {
+    transform: translate(-50%, -44%) scale(1.06, 0.94) rotate(2deg);
+    opacity: 0.72;
+  }
+  45% {
+    transform: translate(-50%, -50%) scale(0.92, 1.12) rotate(-3deg);
+    opacity: 0.94;
+  }
+  75% {
+    transform: translate(-50%, -42%) scale(1.1, 0.96) rotate(1deg);
+    opacity: 0.8;
+  }
+}
+
+.now-pomo-topbar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.now-pomo-topbar-left {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+}
+
+.now-pomo-topbar .now-pomo-cycles {
+  justify-self: center;
+}
+
+.now-pomo-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+}
+
+.now-pomo-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(206, 232, 255, 0.22);
+  background: rgba(186, 224, 255, 0.08);
+  color: #edf6ff;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms ease, border-color 160ms ease;
+}
+
+.now-pomo-icon-btn:hover {
+  background: rgba(186, 224, 255, 0.18);
+  border-color: rgba(206, 232, 255, 0.4);
+}
+
+.now-pomo-fs-btn {
+  border-color: rgba(206, 232, 255, 0.22) !important;
+  background: rgba(186, 224, 255, 0.08) !important;
+  color: #edf6ff !important;
+}
+
+.now-pomo-hero {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px 0;
+}
+
+.now-pomo-ring-wrap {
+  position: relative;
+  width: min(320px, 76vw);
+  height: min(320px, 76vw);
+  display: grid;
+  place-items: center;
+}
+
+.now-pomo-signal-backdrop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Light theme: semi-transparent frosted glass disc veiling the center portion of Dawn Signal behind the dial */
+.now-pomo-light-frost-disc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 86.7%;
+  height: 86.7%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 253, 248, 0.8) 0%,
+    rgba(251, 248, 241, 0.68) 70%,
+    rgba(245, 241, 232, 0.54) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  backdrop-filter: blur(14px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    0 10px 28px rgba(24, 30, 42, 0.08);
+}
+
+.now-pomo-view--rest .now-pomo-light-frost-disc {
+  background: radial-gradient(
+    circle,
+    rgba(248, 252, 254, 0.82) 0%,
+    rgba(238, 246, 250, 0.68) 70%,
+    rgba(228, 239, 245, 0.54) 100%
+  );
+}
+
+.dawn-signal-canvas {
+  display: block;
+  pointer-events: none;
+}
+
+.now-pomo-ring-svg {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Dark theme dial ring: high-contrast crystalline icy-white / platinum clearly separated from blue glow */
+.now-pomo-view--work .now-pomo-ring-track {
+  stroke: rgba(214, 236, 255, 0.2);
+}
+
+.now-pomo-view--work .now-pomo-ring-progress {
+  stroke: #f0f8ff;
+  filter: drop-shadow(0 0 8px rgba(226, 244, 255, 0.52));
+}
+
+.now-pomo-view--work .now-pomo-ring-dot {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.92));
+}
+
+.now-pomo-view--rest .now-pomo-ring-track {
+  stroke: rgba(186, 244, 250, 0.18);
+}
+
+.now-pomo-view--rest .now-pomo-ring-progress {
+  stroke: #d6faf6;
+  filter: drop-shadow(0 0 8px rgba(176, 248, 242, 0.45));
+}
+
+.now-pomo-view--rest .now-pomo-ring-dot {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 12px rgba(214, 250, 246, 0.88));
+}
+
+.now-pomo-ring-center {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  text-align: center;
+}
+
+.now-pomo-countdown {
+  font-size: clamp(46px, 11vw, 66px);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 18px rgba(2, 8, 24, 0.45);
+}
+
+.now-pomo-mode-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.92;
+  color: #e6f2ff;
+}
+
+.now-pomo-task-pill {
+  max-width: 210px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(206, 232, 255, 0.12);
+  border: 1px solid rgba(206, 232, 255, 0.18);
+  font-size: 12px;
+  color: rgba(240, 248, 255, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-pomo-controls {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.now-pomo-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  background: #f2f8ff;
+  color: #0b162c;
+  cursor: pointer;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.44),
+    0 0 24px rgba(84, 174, 255, 0.28);
+  transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.now-pomo-view--rest .now-pomo-primary-btn {
+  background: #e6fbf9;
+  color: #081c22;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.44),
+    0 0 22px rgba(56, 206, 232, 0.26);
+}
+
+.now-pomo-primary-btn:hover {
+  transform: scale(1.05);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.48),
+    0 0 30px rgba(96, 186, 255, 0.42);
+}
+
+.now-pomo-primary-btn:active {
+  transform: scale(0.95);
+}
+
+.now-pomo-play-offset {
+  transform: translateX(2px);
+}
+
+.now-pomo-status-text {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: rgba(226, 240, 255, 0.88);
+}
+
+.now-pomo-secondary-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.now-pomo-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(206, 232, 255, 0.22);
+  background: rgba(186, 224, 255, 0.08);
+  color: rgba(236, 246, 255, 0.92);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.now-pomo-ghost-btn:hover {
+  background: rgba(186, 224, 255, 0.18);
+  border-color: rgba(206, 232, 255, 0.38);
+}
+
+.now-pomo-desktop-popover {
+  position: absolute;
+  top: 72px;
+  right: 28px;
+  z-index: 6;
+  width: 312px;
+  max-height: calc(100% - 96px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: rgba(12, 18, 30, 0.94);
+  border: 1px solid rgba(186, 224, 255, 0.18);
+  color: #f4f6fb;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  overflow: hidden;
+}
+
+.now-pomo-desktop-popover-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.now-pomo-desktop-popover-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+}
+
+.now-pomo-desktop-popover-head button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.now-pomo-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.now-pomo-settings-head {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.now-pomo-wheel-wrap {
+  position: relative;
+}
+
+.now-pomo-wheel-wrap.is-locked .dawn-wp {
+  opacity: 0.42;
+  filter: grayscale(0.25);
+}
+
+.now-pomo-wheel-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.now-pomo-lock-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  color: #fcd34d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.now-pomo-lock-notice.is-pulsing {
+  animation: now-pomo-lock-shake 320ms ease;
+}
+
+@keyframes now-pomo-lock-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+.now-pomo-lock-reset-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.22);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.now-pomo-lock-reset-btn:hover {
+  background: rgba(245, 158, 11, 0.34);
+}
+
+.now-pomo-task-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.now-pomo-task-field input {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+/* ---------- Motto & Countdown Card (2-zone horizontal strip on desktop) ---------- */
+
+.now-motto-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.now-motto-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.now-motto-quote {
+  margin: 0;
+  padding: 9px 12px;
+  border-left: 2.5px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  cursor: text;
+}
+
+.now-motto-editor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.now-motto-editor input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--accent);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.now-countdown-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.now-add-cd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.now-add-cd-btn:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.now-cd-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.now-cd-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 920px) {
+  .now-motto-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .now-countdown-section {
+    padding-left: 0;
+    padding-top: 10px;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+.now-cd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.now-cd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-cd-main strong {
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-cd-main small {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.now-cd-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.now-cd-badge.is-future {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.now-cd-badge.is-today {
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--success);
+}
+
+.now-cd-badge.is-past {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-secondary);
+}
+
+.now-cd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.now-cd-modal .now-cd-form {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.now-cd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.now-cd-field input {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.now-cd-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.now-btn-ghost {
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.now-btn-primary {
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: none;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.now-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.now-motto-compact-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.now-motto-compact-cd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Smart Reminders Stack ---------- */
+
+.now-reminders-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.now-reminders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.now-reminder-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.now-reminder-card.is-warning {
+  border-color: color-mix(in srgb, #f59e0b 40%, var(--border));
+}
+
+.now-reminder-card.is-danger {
+  border-color: color-mix(in srgb, var(--danger) 44%, var(--border));
+}
+
+.now-reminder-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px;
+  border: none;
+  border-radius: calc(var(--radius-lg) - 4px);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-reminder-main:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.now-reminder-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.now-reminder-card.is-warning .now-reminder-icon {
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+}
+
+.now-reminder-card.is-danger .now-reminder-icon {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+}
+
+.now-reminder-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.now-reminder-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.now-reminder-copy small {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.now-reminder-meta {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.now-reminder-arrow {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.now-reminder-snooze-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.now-reminder-snooze-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+}
+
+/* ---------- Embedded Goals Section ---------- */
+
+.now-goals-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.now-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.now-section-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* ---------- Fullscreen Dashboard Shell ---------- */
+
+.now-fs-shell {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 28px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.now-fs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.now-fs-bar h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- Page Glass Mode ---------- */
+
+html[data-page-glass] .now-reminder-card,
+html[data-page-glass] .goals-compact-card {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+/* ---------- Light Theme (blend / paper / frost / liquid) ---------- */
+
+html[data-theme='light'] .now-card-chip,
+html[data-theme='light'] .now-font-cycle-btn,
+html[data-theme='light'] .now-clock-font-pill,
+html[data-theme='light'] .now-metrics-step,
+html[data-theme='light'] .now-pomo-expand-btn,
+html[data-theme='light'] .now-add-cd-btn,
+html[data-theme='light'] .now-reminder-meta,
+html[data-theme='light'] .now-reminder-snooze-btn,
+html[data-theme='light'] .now-mini-icon-btn {
+  background: rgba(28, 34, 46, 0.05);
+  border-color: rgba(28, 34, 46, 0.11);
+  color: var(--text-secondary);
+}
+
+html[data-theme='light'] .now-card-chip:hover,
+html[data-theme='light'] .now-font-cycle-btn:hover,
+html[data-theme='light'] .now-pomo-expand-btn:hover,
+html[data-theme='light'] .now-reminder-snooze-btn:hover,
+html[data-theme='light'] .now-mini-icon-btn:hover {
+  background: rgba(28, 34, 46, 0.1);
+  color: var(--text);
+}
+
+html[data-theme='light'] .now-metrics-led-wrap {
+  background: rgba(28, 34, 46, 0.05);
+  border-color: rgba(28, 34, 46, 0.09);
+}
+
+html[data-theme='light'] .now-metrics-dot {
+  background: rgba(28, 34, 46, 0.2);
+}
+
+html[data-theme='light'] .now-metrics-chip {
+  background: rgba(28, 34, 46, 0.04);
+  border-color: rgba(28, 34, 46, 0.09);
+}
+
+html[data-theme='light'] .now-motto-quote,
+html[data-theme='light'] .now-cd-row,
+html[data-theme='light'] .now-cd-form {
+  background: rgba(28, 34, 46, 0.04);
+  border-color: rgba(28, 34, 46, 0.09);
+}
+
+html[data-theme='light'] .now-countdown-section {
+  border-left-color: rgba(28, 34, 46, 0.1);
+  border-top-color: rgba(28, 34, 46, 0.1);
+}
+
+html[data-theme='light'] .now-digit-svg--pixel .is-off {
+  fill: rgba(28, 34, 46, 0.11);
+}
+
+html[data-theme='light'] .now-tide-ruler-track {
+  background: rgba(28, 34, 46, 0.12);
+}
+
+html[data-theme='light'] .now-tide-ruler-tick {
+  background: rgba(28, 34, 46, 0.3);
+}
+
+html[data-theme='light'] .now-pomo-card--work .now-pomo-ring-track {
+  stroke: rgba(28, 34, 46, 0.14);
+}
+
+html[data-theme='light'] .now-pomo-card-cta {
+  background: color-mix(in srgb, var(--accent) 12%, #ffffff);
+  border-color: color-mix(in srgb, var(--accent) 38%, rgba(28, 34, 46, 0.14));
+  color: var(--accent);
+}
+
+html[data-theme='light'] .now-pomo-card-cta.is-running {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+html[data-theme='light'] .now-pomo-card-secondary {
+  background: rgba(28, 34, 46, 0.05);
+  border-color: rgba(28, 34, 46, 0.12);
+}
+
+html[data-theme='light'] .now-date-calendar .dawn-sd {
+  background: rgba(28, 34, 46, 0.025);
+}
+
+html[data-theme='light'] .now-pomo-card--rest .now-pomo-ring-track {
+  stroke: rgba(28, 34, 46, 0.16);
+}
+
+html[data-theme='light'] .now-pomo-card--rest .now-pomo-ring-progress {
+  stroke: #1c6b78;
+}
+
+html[data-theme='light'] .now-pomo-card--rest .now-pomo-ring-dot {
+  fill: #1c6b78;
+}
+
+html[data-theme='light'] .now-reminder-card {
+  background: var(--card);
+  box-shadow: var(--light-card-shadow);
+}
+
+html[data-theme='light'] .now-reminder-main:hover {
+  background: rgba(28, 34, 46, 0.035);
+}
+
+html[data-theme='light'][data-light-style='paper'] .now-reminder-card,
+html[data-theme='light'][data-light-style='paper'] .goals-compact-card {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme='light'][data-light-style='frost'] .now-reminder-card,
+html[data-theme='light'][data-light-style='liquid'] .now-reminder-card,
+html[data-theme='light'][data-light-style='frost'] .goals-compact-card,
+html[data-theme='light'][data-light-style='liquid'] .goals-compact-card {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-theme='light'] .now-pomo-desktop-popover {
+  background: rgba(255, 254, 251, 0.96);
+  border-color: rgba(28, 34, 46, 0.14);
+  color: #1c1f24;
+  box-shadow: var(--light-float-shadow);
+}
+
+html[data-theme='light'] .now-pomo-desktop-popover-head {
+  border-bottom-color: rgba(28, 34, 46, 0.1);
+}
+
+html[data-theme='light'] .now-pomo-lock-notice {
+  background: rgba(217, 119, 6, 0.11);
+  border-color: rgba(217, 119, 6, 0.36);
+  color: #92400e;
+}
+
+html[data-theme='light'] .now-pomo-lock-reset-btn {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(217, 119, 6, 0.16);
+}
+
+html[data-theme='light'] .now-pomo-task-field input {
+  background: rgba(28, 34, 46, 0.05);
+  border-color: rgba(28, 34, 46, 0.14);
+}
+
+/* Light Theme Corner Dot Button & Immersive Pomodoro (Alabaster/Mist Canvas + Deep Cobalt/Teal Dial + Dawn Signal) */
+html[data-theme='light'] .now-fs-dot-btn {
+  background: rgba(28, 34, 46, 0.05);
+  border-color: rgba(28, 34, 46, 0.14);
+}
+
+html[data-theme='light'] .now-fs-dot-btn:hover {
+  background: color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, 0.8));
+  border-color: color-mix(in srgb, var(--accent) 44%, rgba(28, 34, 46, 0.14));
+}
+
+html[data-theme='light'] .now-pomo-view--work {
+  background: radial-gradient(circle at 50% 44%, #ffffff 0%, #f5f1e8 60%, #e9e2d4 100%);
+  color: #161b24;
+}
+
+html[data-theme='light'] .now-pomo-view--rest {
+  background: radial-gradient(circle at 50% 44%, #f9fcfd 0%, #eaf2f6 62%, #dce7ee 100%);
+  color: #132229;
+}
+
+html[data-theme='light'] .now-pomo-icon-btn {
+  border-color: rgba(28, 34, 46, 0.14);
+  background: rgba(255, 255, 255, 0.68);
+  color: #1d2432;
+}
+
+html[data-theme='light'] .now-pomo-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(28, 34, 46, 0.24);
+}
+
+html[data-theme='light'] .now-pomo-fs-btn {
+  border-color: rgba(28, 34, 46, 0.14) !important;
+  background: rgba(255, 255, 255, 0.68) !important;
+  color: #1d2432 !important;
+}
+
+html[data-theme='light'] .now-pomo-view--work .now-pomo-cycles {
+  color: #1d4ed8;
+}
+
+html[data-theme='light'] .now-pomo-view--rest .now-pomo-cycles {
+  color: #0f766e;
+}
+
+html[data-theme='light'] .now-pomo-view--work .now-pomo-ring-track {
+  stroke: rgba(29, 78, 216, 0.15);
+}
+
+html[data-theme='light'] .now-pomo-view--work .now-pomo-ring-progress {
+  stroke: #1d4ed8;
+  filter: drop-shadow(0 0 6px rgba(29, 78, 216, 0.24));
+}
+
+html[data-theme='light'] .now-pomo-view--work .now-pomo-ring-dot {
+  fill: #1d4ed8;
+  filter: drop-shadow(0 0 8px rgba(29, 78, 216, 0.45));
+}
+
+html[data-theme='light'] .now-pomo-view--rest .now-pomo-ring-track {
+  stroke: rgba(15, 118, 110, 0.16);
+}
+
+html[data-theme='light'] .now-pomo-view--rest .now-pomo-ring-progress {
+  stroke: #0f766e;
+  filter: drop-shadow(0 0 6px rgba(15, 118, 110, 0.24));
+}
+
+html[data-theme='light'] .now-pomo-view--rest .now-pomo-ring-dot {
+  fill: #0f766e;
+  filter: drop-shadow(0 0 8px rgba(15, 118, 110, 0.42));
+}
+
+html[data-theme='light'] .now-pomo-countdown {
+  color: #141923;
+  text-shadow: none;
+}
+
+html[data-theme='light'] .now-pomo-mode-row {
+  color: #364152;
+}
+
+html[data-theme='light'] .now-pomo-task-pill {
+  background: rgba(28, 34, 46, 0.06);
+  border-color: rgba(28, 34, 46, 0.12);
+  color: #293241;
+}
+
+html[data-theme='light'] .now-pomo-view--work .now-pomo-primary-btn {
+  border-color: rgba(29, 78, 216, 0.25);
+  background: #1d4ed8;
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(29, 78, 216, 0.28);
+}
+
+html[data-theme='light'] .now-pomo-view--rest .now-pomo-primary-btn {
+  border-color: rgba(15, 118, 110, 0.25);
+  background: #0f766e;
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(15, 118, 110, 0.26);
+}
+
+html[data-theme='light'] .now-pomo-status-text {
+  color: #4b5563;
+}
+
+html[data-theme='light'] .now-pomo-ghost-btn {
+  border-color: rgba(28, 34, 46, 0.14);
+  background: rgba(255, 255, 255, 0.7);
+  color: #273142;
+}
+
+html[data-theme='light'] .now-pomo-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(28, 34, 46, 0.24);
+}
+
+/* ---------- Mobile Responsive (<= 767px) ---------- */
+
+@media (max-width: 767px) {
+  .page.now-page {
+    padding: calc(24px + var(--safe-top)) 14px 24px;
+  }
+
+  .now-page {
+    gap: 14px;
+    padding-bottom: 24px;
+  }
+
+  .now-page-header-copy h1 {
+    font-size: 21px;
+  }
+
+  .now-bento-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .now-bento-slot--calendar,
+  .now-bento-slot--clock,
+  .now-bento-slot--pomo,
+  .now-bento-slot--tide,
+  .now-bento-slot--metrics,
+  .now-bento-slot--motto {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .now-clock-main {
+    gap: 12px;
+  }
+
+  .now-digital-clock {
+    font-size: 25px;
+  }
+
+  .now-digital-clock--editorial {
+    font-size: 27px;
+  }
+
+  .now-pomo-view {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .now-fs-shell {
+    padding: 16px 14px 28px;
+  }
+}
+
+/* ---------- Reduced Motion ---------- */
+
+html[data-motion-mode='reduced'] .now-pomo-view,
+html[data-motion-mode='reduced'] .now-pomo-primary-btn,
+html[data-motion-mode='reduced'] .now-metrics-dot,
+html[data-motion-mode='reduced'] .now-reminder-card,
+html[data-motion-mode='reduced'] .now-pomo-glow-orb,
+html[data-motion-mode='reduced'] .now-pomo-jelly-bell,
+html[data-motion-mode='reduced'] .now-pomo-jelly-plume {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-pomo-view,
+  .now-pomo-primary-btn,
+  .now-metrics-dot,
+  .now-reminder-card,
+  .now-pomo-glow-orb,
+  .now-pomo-jelly-bell,
+  .now-pomo-jelly-plume {
+    transition: none !important;
+    animation: none !important;
+  }
+}

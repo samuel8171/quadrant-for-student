@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence } from 'motion/react'
 import {
   Calendar, CalendarDays, CalendarRange, ChevronLeft, ChevronRight,
@@ -7,6 +8,8 @@ import {
 import { addDays, dateKey, mondayOf, parseDateKey } from '../../../shared/dateKey'
 import { courseMinutes, courseOccurrences, courseWeeks, teachingWeekAt, type CourseOccurrence, type CourseOverride, type CourseRepeat, type Timetable, type TimetableCourse, type TimetableTerm } from '../../../shared/timetable'
 import { WEEK_COLORS } from '../../../shared/types'
+import { ShootDays, ShootDaysPicker } from '../components/dawn/ShootDays'
+import { TimeWheelPicker } from '../components/dawn/WheelPicker'
 import GlassModal from '../components/glass/GlassModal'
 import ResponsiveLabel from '../components/ResponsiveLabel'
 import { minutesToLabel } from '../lib/weekRules'
@@ -64,8 +67,54 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   const [importedIds, setImportedIds] = useState<string[]>([])
   const [importNotice, setImportNotice] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const [navCalOpen, setNavCalOpen] = useState(false)
+  const navPillRef = useRef<HTMLButtonElement>(null)
+  const navCalRef = useRef<HTMLDivElement>(null)
+  const [navCalPos, setNavCalPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 280 })
   const ocrAbortRef = useRef<AbortController | null>(null)
   useEffect(() => () => { ocrAbortRef.current?.abort() }, [])
+
+  const updateNavCalPos = useCallback(() => {
+    const el = navPillRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const popW = Math.min(296, window.innerWidth - 16)
+    const popH = 312
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - popW / 2, window.innerWidth - popW - 8))
+    const spaceBelow = window.innerHeight - rect.bottom - 10
+    const top = spaceBelow >= popH || spaceBelow >= rect.top
+      ? Math.min(rect.bottom + 6, window.innerHeight - popH - 8)
+      : Math.max(8, rect.top - popH - 6)
+    setNavCalPos({ top, left, width: popW })
+  }, [])
+
+  useEffect(() => {
+    if (!navCalOpen) return
+    updateNavCalPos()
+    const onOutside = (e: PointerEvent): void => {
+      const t = e.target as Node | null
+      if (!t) return
+      if (navPillRef.current?.contains(t) || navCalRef.current?.contains(t)) return
+      setNavCalOpen(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setNavCalOpen(false)
+        navPillRef.current?.focus()
+      }
+    }
+    window.addEventListener('pointerdown', onOutside, true)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('resize', updateNavCalPos)
+    window.addEventListener('scroll', updateNavCalPos, true)
+    return () => {
+      window.removeEventListener('pointerdown', onOutside, true)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', updateNavCalPos)
+      window.removeEventListener('scroll', updateNavCalPos, true)
+    }
+  }, [navCalOpen, updateNavCalPos])
   const today = dateKey(new Date())
   const term = timetable?.terms.find((item) => item.id === timetable.activeTermId)
   const importPeriods = term?.periods.length ? term.periods : periodRows(defaultPeriodTimes)
@@ -365,16 +414,37 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
             >
               <ChevronLeft size={18} aria-hidden="true" />
             </button>
-            <label className="timetable-date-pill" title="选择日期">
+            <button
+              ref={navPillRef}
+              type="button"
+              className={`timetable-date-pill${navCalOpen ? ' is-open' : ''}`}
+              title="选择日期"
+              aria-label="课表日期"
+              aria-haspopup="dialog"
+              aria-expanded={navCalOpen}
+              onClick={() => setNavCalOpen((openState) => !openState)}
+            >
               <Calendar size={14} aria-hidden="true" />
               <span>{shortMonthDay(days[0].date)} – {shortMonthDay(days[6].date)}</span>
-              <input
-                aria-label="课表日期"
-                type="date"
-                value={date}
-                onChange={(event) => event.target.value && setDate(event.target.value)}
-              />
-            </label>
+            </button>
+            {navCalOpen && typeof document !== 'undefined' && createPortal(
+              <div
+                ref={navCalRef}
+                className="dawn-sd-popover"
+                style={{ top: navCalPos.top, left: navCalPos.left, width: navCalPos.width }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <ShootDays
+                  value={date}
+                  ariaLabel="课表日期"
+                  onChange={(nextDate) => {
+                    setDate(nextDate)
+                    setNavCalOpen(false)
+                  }}
+                />
+              </div>,
+              document.body
+            )}
             <button
               className="timetable-icon-btn"
               type="button"
@@ -475,7 +545,12 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
                 )}
               </div>
               <label>学期名称<input name="name" required maxLength={80} defaultValue={editor.term?.name} placeholder="2026–2027 学年第 1 学期" /></label>
-              <div className="planner-fields"><label>第一教学周周一<input name="firstMonday" type="date" required defaultValue={editor.term?.firstMonday ?? dateKey(monday)} /></label>
+              <div className="planner-fields">
+                <FormDateField
+                  label="第一教学周周一"
+                  name="firstMonday"
+                  defaultValue={editor.term?.firstMonday ?? dateKey(monday)}
+                />
                 <label>总周数<input name="weekCount" type="number" min="1" max="60" required defaultValue={editor.term?.weekCount ?? 20} /></label></div>
               <label>校园时区<input name="timeZone" required defaultValue={editor.term?.timeZone ?? 'Asia/Shanghai'} /></label>
               <label>节次（每行一节，起止时间）<textarea name="periods" rows={4} defaultValue={editor.term?.periods.length
@@ -486,7 +561,11 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
             {editor.kind === 'occurrence' && <>
               <h3>{editor.occurrence.title}</h3>
               <p>{editor.occurrence.remark}</p>
-              <label>本次上课日期<input name="date" type="date" required defaultValue={editor.occurrence.date} /></label>
+              <FormDateField
+                label="本次上课日期"
+                name="date"
+                defaultValue={editor.occurrence.date}
+              />
               <TimeFields start={editor.occurrence.startMin} end={editor.occurrence.endMin} />
               <label>地点<input name="location" defaultValue={editor.occurrence.location} /></label>
               <div className="planner-actions"><button className="modal-btn" type="button" onClick={() => {
@@ -516,9 +595,63 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   )
 }
 
+function FormDateField({ label, name, defaultValue }: { label: string; name: string; defaultValue: string }): JSX.Element {
+  const [value, setValue] = useState(defaultValue)
+  useEffect(() => {
+    setValue(defaultValue)
+  }, [defaultValue])
+  return (
+    <div className="planner-field">
+      <span>{label}</span>
+      <ShootDaysPicker
+        name={name}
+        required
+        value={value}
+        ariaLabel={label}
+        onChange={(nextDate) => setValue(nextDate)}
+      />
+    </div>
+  )
+}
+
 function TimeFields({ start, end }: { start: number; end: number }): JSX.Element {
-  return <div className="planner-fields"><label>开始时间<input name="start" required defaultValue={minutesToLabel(start)} placeholder="08:00" /></label>
-    <label>结束时间<input name="end" required defaultValue={minutesToLabel(end)} placeholder="09:35" /></label></div>
+  const initialStart = minutesToLabel(start).padStart(5, '0')
+  const initialEnd = minutesToLabel(end).padStart(5, '0')
+  const [startVal, setStartVal] = useState(initialStart)
+  const [endVal, setEndVal] = useState(initialEnd)
+  useEffect(() => {
+    setStartVal(minutesToLabel(start).padStart(5, '0'))
+    setEndVal(minutesToLabel(end).padStart(5, '0'))
+  }, [start, end])
+  return (
+    <div className="planner-fields">
+      <div className="planner-field">
+        <span>开始时间</span>
+        <TimeWheelPicker
+          name="start"
+          value={startVal}
+          minTime="00:00"
+          maxTime="23:55"
+          stepMin={5}
+          ariaLabel="开始时间"
+          onChange={setStartVal}
+        />
+      </div>
+      <div className="planner-field">
+        <span>结束时间</span>
+        <TimeWheelPicker
+          name="end"
+          value={endVal}
+          minTime="00:00"
+          maxTime="24:00"
+          stepMin={5}
+          endHour24
+          ariaLabel="结束时间"
+          onChange={setEndVal}
+        />
+      </div>
+    </div>
+  )
 }
 
 function CourseFields({ course, term, selectedDate }: { course?: TimetableCourse; term: TimetableTerm; selectedDate: string }): JSX.Element {

@@ -24,6 +24,9 @@ export interface DragState {
   /** 指针世界坐标 - 卡片左上角世界坐标：拖动时卡片不再跳位。 */
   grabOffsetX: number
   grabOffsetY: number
+  /** 拖动起点实测卡片未缩放宽高（世界像素），用于让虚线落点框与卡片逐像素一致。 */
+  widthPx?: number
+  heightPx?: number
 }
 
 export interface PreviewState {
@@ -33,6 +36,8 @@ export interface PreviewState {
   quadrant: Quadrant
   floatingX: number
   floatingY: number
+  widthPx?: number
+  heightPx?: number
 }
 
 export interface ViewportSize {

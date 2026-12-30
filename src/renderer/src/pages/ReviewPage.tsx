@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookMarked, FileDown, FolderOpen } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, BookMarked, FileDown, FolderOpen, StickyNote } from 'lucide-react'
 import AlertDialog from '../components/AlertDialog'
 import ResponsiveLabel from '../components/ResponsiveLabel'
 import ReviewRecords from '../components/review/ReviewRecords'
 import SegmentedSlider from '../components/review/SegmentedSlider'
 import WeekLedger from '../components/money/WeekLedger'
+import WeekNotesDrawer, { getCurrentWeekRange } from '../components/notes/WeekNotesDrawer'
 import {
   REVIEW_GREEN_RED,
   REVIEW_GREEN_RED_LIGHT,
@@ -14,17 +15,28 @@ import {
 import { useThemeStore } from '../lib/themeSettings'
 import { getPlatformApi, isDesktopRuntime } from '../lib/platformApi'
 import './review-editor.css'
+import { dateKey, mondayOf } from '../../../shared/dateKey'
 import { composeReviewText, latestSettledWeek } from '../../../shared/money'
+import { selectWeekNotes } from '../../../shared/notes'
 import { useAppStore } from '../state/appStore'
 
 type ReviewView = 'compose' | 'records'
 
-export default function ReviewPage({ active = true }: { active?: boolean } = {}): JSX.Element {
+export default function ReviewPage({
+  active = true,
+  embedded = false,
+  onBack
+}: {
+  active?: boolean
+  embedded?: boolean
+  onBack?: () => void
+} = {}): JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
   const data = useAppStore((s) => s.data)
   const reviewEdit = useAppStore((s) => s.reviewEdit)
   const setReviewEdit = useAppStore((s) => s.setReviewEdit)
   const saveReviewDraft = useAppStore((s) => s.saveReviewDraft)
+  const markReviewSavedForWeek = useAppStore((s) => s.markReviewSavedForWeek)
 
   // 复盘汇入的唯一入参（spec §8）：仅当功能启用、且已有周结算时才有值。
   // 「从未启用」（money 缺席）与「已关闭」（enabled !== true）都在这里归为 undefined，
@@ -36,11 +48,17 @@ export default function ReviewPage({ active = true }: { active?: boolean } = {})
   const taRef = useRef<HTMLTextAreaElement>(null)
   const [view, setView] = useState<ReviewView>('compose')
   const [navDir, setNavDir] = useState<'none' | 'forward' | 'back'>('none')
+  const [weekNotesOpen, setWeekNotesOpen] = useState(false)
   const readingPosition = useRef({
     page: 0, editor: 0, start: 0, end: 0, direction: 'none' as HTMLTextAreaElement['selectionDirection']
   })
   const [toast, setToast] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const weekNotesCount = useMemo(() => {
+    const { weekStart, weekEnd } = getCurrentWeekRange()
+    return selectWeekNotes(data.notes, weekStart, weekEnd).length
+  }, [data.notes])
 
   const showToast = (msg: string): void => {
     setToast(msg)
@@ -91,6 +109,7 @@ export default function ReviewPage({ active = true }: { active?: boolean } = {})
         ...reviewEdit,
         text: composeReviewText(reviewEdit.text, latestWeek)
       })
+      markReviewSavedForWeek(dateKey(mondayOf(new Date())))
       saveReviewDraft()
       showToast(`已保存：${record.fileName}`)
     } catch (err) {
@@ -113,9 +132,29 @@ export default function ReviewPage({ active = true }: { active?: boolean } = {})
     setView('compose')
   }
 
+  useEffect(() => {
+    if (!active || !onBack || view !== 'compose' || error) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onBack()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [active, onBack, view, error])
+
+  const insertNoteQuote = (quote: string): void => {
+    const trimmed = quote.trim()
+    if (!trimmed) return
+    const current = reviewEdit.text
+    const nextText = current.trim().length > 0 ? `${current.replace(/\s+$/, '')}\n${trimmed}` : trimmed
+    setReviewEdit({ text: nextText })
+    showToast('已引用到复盘正文')
+  }
+
   if (view === 'records') {
     return (
-      <div ref={pageRef} className="review-page">
+      <div ref={pageRef} className={`review-page${embedded ? ' is-embedded' : ''}`}>
         <div key="records" className={`review-view ${navDir === 'forward' ? 'page-enter-right' : ''}`}>
           <header className="page-header review-header">
             <button className="back-btn review-back rbtn" title="返回复盘" aria-label="返回" onClick={backCompose}>
@@ -131,11 +170,41 @@ export default function ReviewPage({ active = true }: { active?: boolean } = {})
   }
 
   return (
-    <div ref={pageRef} className="review-page">
+    <div ref={pageRef} className={`review-page${embedded ? ' is-embedded' : ''}`}>
       <div key="compose" className={`review-view review-compose ${navDir === 'back' ? 'page-enter-left' : ''}`}>
-        <header className="page-header review-header">
-          <h1>周日复盘</h1>
+        <header className={embedded ? 'review-header review-header--embedded' : 'page-header review-header'}>
+          {!embedded && onBack && (
+            <button
+              type="button"
+              className="back-btn review-back rbtn"
+              title="返回目标"
+              aria-label="返回目标"
+              onClick={onBack}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              <ResponsiveLabel full="返回" />
+            </button>
+          )}
+          {!embedded ? (
+            <h1>周日复盘</h1>
+          ) : (
+            <span className="review-embedded-caption">本周评分与复盘记录</span>
+          )}
           <div className="review-header-actions">
+            <button
+              type="button"
+              className={`review-btn ghost rbtn${weekNotesOpen ? ' is-active' : ''}`}
+              title="查看本周随记"
+              aria-label="查看本周随记"
+              aria-expanded={weekNotesOpen}
+              onClick={() => setWeekNotesOpen((open) => !open)}
+            >
+              <StickyNote size={15} aria-hidden="true" />
+              <ResponsiveLabel
+                full={weekNotesCount > 0 ? `本周随记 (${weekNotesCount})` : '本周随记'}
+                short={weekNotesCount > 0 ? `随记 ${weekNotesCount}` : '随记'}
+              />
+            </button>
             <button
               className="review-btn ghost rbtn"
               title="保存草稿"
@@ -165,6 +234,13 @@ export default function ReviewPage({ active = true }: { active?: boolean } = {})
             </button>
           </div>
         </header>
+
+        <WeekNotesDrawer
+          open={weekNotesOpen}
+          onClose={() => setWeekNotesOpen(false)}
+          notes={data.notes}
+          onInsertQuote={insertNoteQuote}
+        />
 
         {latestWeek && <WeekLedger week={latestWeek} />}
 

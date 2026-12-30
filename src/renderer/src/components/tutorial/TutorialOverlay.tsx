@@ -15,6 +15,7 @@ import {
 import { useAppStore } from '../../state/appStore'
 import { getActiveTutorialStep, useTutorialStore } from '../../state/tutorialStore'
 import GlassModal from '../glass/GlassModal'
+import { SpotlightHint } from '../dawn/SpotlightHint'
 import tutorialCardPhotoUrl from '../../assets/tutorial-card-photo.svg'
 import sampleTimetableUrl from '../../assets/tutorial-timetable-sample.jpg'
 import './tutorial.css'
@@ -190,13 +191,12 @@ export default function TutorialOverlay(): JSX.Element | null {
     } else if (step.moduleId === 'commitments') {
       app.openPlannerTarget({ kind: 'commitments', date: tomorrow, scope: 'week' })
     } else if (step.id === 'goal-enter') {
-      app.setPage('goals')
+      app.openGoalsView()
       app.closeGoal()
     } else if (step.id === 'goal-lock-check' || step.id === 'goal-add-group') {
-      app.setPage('goals')
-      if (app.activeGoalId !== TUTORIAL_GOAL_ID) app.openGoal(TUTORIAL_GOAL_ID)
+      app.openGoalsView(TUTORIAL_GOAL_ID)
     } else if (step.id === 'rev-slider') {
-      app.setPage('review')
+      app.openReview()
     } else if (step.id === 'app-appearance') {
       app.setPage('mine')
     }
@@ -550,34 +550,41 @@ export default function TutorialOverlay(): JSX.Element | null {
         </GlassModal>
       )}
 
+      <SpotlightHint
+        active={Boolean(active && activeMeta && cutout)}
+        targetRect={
+          cutout
+            ? {
+                x: cutout.left,
+                y: cutout.top,
+                w: cutout.width,
+                h: cutout.height,
+                r: (union?.radius ?? 10) + 4
+              }
+            : null
+        }
+        padding={0}
+        zIndex={48}
+        interactiveCutout
+        className={`tutorial-spotlight${stepSuccess ? ' is-success' : ''}`}
+      />
+
       {active && activeMeta && createPortal(
         <>
-          <div className="tutorial-root" aria-hidden="true">
-            {cutout && (
-              <>
-                <div className="tutorial-backdrop" style={{ top: 0, left: 0, right: 0, height: cutout.top }} />
-                <div className="tutorial-backdrop" style={{ top: cutout.top + cutout.height, left: 0, right: 0, bottom: 0 }} />
-                <div className="tutorial-backdrop" style={{ top: cutout.top, left: 0, width: cutout.left, height: cutout.height }} />
-                <div
-                  className="tutorial-backdrop"
-                  style={{ top: cutout.top, left: cutout.left + cutout.width, right: 0, height: cutout.height }}
-                />
-              </>
-            )}
-          </div>
-          {targetRects.map((rect, idx) => (
-            <div
-              key={`${activeMeta.step.id}-${idx}`}
-              className={`tutorial-ring${effectiveInsideModal ? ' is-modal' : ''}${stepSuccess ? ' is-success' : ''}`}
-              style={{
-                left: rect.left - 4,
-                top: rect.top - 4,
-                width: rect.width + 8,
-                height: rect.height + 8,
-                borderRadius: (rect.radius ?? 10) + 4
-              }}
-            />
-          ))}
+          {(effectiveInsideModal || targetRects.length > 1 || stepSuccess) &&
+            targetRects.map((rect, idx) => (
+              <div
+                key={`${activeMeta.step.id}-${idx}`}
+                className={`tutorial-ring${effectiveInsideModal ? ' is-modal' : ''}${stepSuccess ? ' is-success' : ''}`}
+                style={{
+                  left: rect.left - 4,
+                  top: rect.top - 4,
+                  width: rect.width + 8,
+                  height: rect.height + 8,
+                  borderRadius: (rect.radius ?? 10) + 4
+                }}
+              />
+            ))}
 
           <div
             ref={popoverRef}

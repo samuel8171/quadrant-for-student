@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { AnimatePresence } from 'motion/react'
 import {
-  AlertCircle, ArrowLeftRight, Calendar, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Link2
+  AlertCircle, Calendar, CalendarCheck, CalendarPlus, CheckCircle2, Clock, Coins, Link2
 } from 'lucide-react'
 import {
   commitmentDateMatches, commitmentGraceEndDate, commitmentRange, commitmentToday, getCommitmentStatus,
@@ -17,8 +17,19 @@ import { useAppStore } from '../state/appStore'
 import { useTutorialStore } from '../state/tutorialStore'
 import { TUTORIAL_COMMITMENT_ID, TUTORIAL_CONFLICT_START_MIN } from '../lib/tutorialFixtures'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { ElasticTabs } from '../components/dawn/ElasticTabs'
+import { ShootDaysPicker } from '../components/dawn/ShootDays'
+import { SnoozePicker, type SnoozeSelection } from '../components/dawn/SnoozePicker'
+import { SwipeActions, type SwipeActionItem } from '../components/dawn/SwipeActions'
+import { TimeWheelPicker } from '../components/dawn/WheelPicker'
 import GlassModal from '../components/glass/GlassModal'
 import ResponsiveLabel from '../components/ResponsiveLabel'
+import { isMobileViewport } from '../lib/responsiveLayout'
+
+const SCOPE_TABS = [
+  { value: 'day' as const, label: '按日' },
+  { value: 'week' as const, label: '按周' }
+]
 
 const statusLabels: Record<CommitmentStatus, string> = {
   pending: '待安排', scheduled: '已安排', grace: '待补录', expired: '已逾期',
@@ -105,9 +116,15 @@ export function CommitmentBindingDialog({
             <option value="day">按日</option><option value="week">按周</option>
           </select>
         </label>
-        <label>{scope === 'day' ? '目标日期' : '该周中的任一天'}
-          <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-        </label>
+        <div className="planner-field">
+          <span>{scope === 'day' ? '目标日期' : '该周中的任一天'}</span>
+          <ShootDaysPicker
+            required
+            value={date}
+            ariaLabel={scope === 'day' ? '目标日期' : '该周中的任一天'}
+            onChange={(nextDate) => setDate(nextDate)}
+          />
+        </div>
         <label>预计时长（分钟，可留空）
           <input type="number" min="5" max="600" value={duration} onChange={(event) => setDuration(event.target.value)} />
         </label>
@@ -165,10 +182,28 @@ export function CommitmentScheduleDialog({
     }}>
       <h3>{existing ? '调整日程' : '排入日程'} · {commitment.title}</h3>
       <div className="planner-fields">
-        <label>日期<input type="date" required min={earliest} max={commitment.endDate} value={date}
-          onChange={(event) => setDate(event.target.value)} /></label>
-        <label>开始<input type="time" required min="07:00" value={start}
-          onChange={(event) => setStart(event.target.value)} /></label>
+        <div className="planner-field">
+          <span>日期</span>
+          <ShootDaysPicker
+            required
+            minDate={earliest}
+            maxDate={commitment.endDate}
+            value={date}
+            ariaLabel="排程日期"
+            onChange={(nextDate) => setDate(nextDate)}
+          />
+        </div>
+        <div className="planner-field">
+          <span>开始</span>
+          <TimeWheelPicker
+            value={start}
+            minTime="07:00"
+            maxTime="23:55"
+            stepMin={5}
+            ariaLabel="开始时间"
+            onChange={(nextTime) => setStart(nextTime)}
+          />
+        </div>
         <label>时长（分钟）<input type="number" required min="5" max="600" value={duration}
           onChange={(event) => setDuration(event.target.value)} /></label>
       </div>
@@ -210,6 +245,10 @@ export function CommitmentCompletionDialog({
   return <GlassModal closing={closing} onExitComplete={finishClose} onReopen={reopen} onMaskClick={close}>
     <form className="planner-form" data-tutorial-id="commitment-schedule-modal" onSubmit={(event) => {
       event.preventDefault()
+      if (canBill && duration && !end) {
+        setError('请选择实际结束时间。')
+        return
+      }
       const [hours, minutes] = end.split(':').map(Number)
       const billing = canBill && duration ? { actualMin: Number(duration), nowMin: hours * 60 + minutes } : undefined
       if (!complete(commitment.id, date, source, billing)) {
@@ -220,14 +259,38 @@ export function CommitmentCompletionDialog({
       close()
     }}>
       <h3>{status === 'grace' ? '补录完成' : status === 'expired' ? '记录补做' : '标记完成'} · {commitment.title}</h3>
-      <label>实际完成日期
-        <input type="date" required min={commitment.startDate} max={latest} value={date} onChange={(event) => setDate(event.target.value)} />
-      </label>
+      <div className="planner-field">
+        <span>实际完成日期</span>
+        <ShootDaysPicker
+          required
+          minDate={commitment.startDate}
+          maxDate={latest}
+          value={date}
+          ariaLabel="实际完成日期"
+          onChange={(nextDate) => setDate(nextDate)}
+        />
+      </div>
       {canBill && <div className="planner-fields">
         <label>实际时长（分钟，可留空）
           <input type="number" min="1" max="1440" value={duration} onChange={(event) => setDuration(event.target.value)} />
         </label>
-        {duration && <label>实际结束时间<input type="time" required value={end} onChange={(event) => setEnd(event.target.value)} /></label>}
+        {duration && (
+          <div className="planner-field">
+            <span>实际结束时间</span>
+            <TimeWheelPicker
+              value={end}
+              minTime="00:00"
+              maxTime="23:55"
+              stepMin={5}
+              placeholder="选择结束时间"
+              ariaLabel="实际结束时间"
+              onChange={(nextTime) => {
+                setEnd(nextTime)
+                setError('')
+              }}
+            />
+          </div>
+        )}
       </div>}
       {cardExists && <p className="planner-muted">确认完成后，原四象限卡片会移出画布。</p>}
       {status === 'expired' && <p className="planner-muted">补录期已结束，这次记录为逾期补做。</p>}
@@ -240,7 +303,7 @@ export function CommitmentCompletionDialog({
   </GlassModal>
 }
 
-type Dialog = { kind: 'bind' } | { kind: 'window' | 'schedule' | 'complete' | 'cancel' | 'unschedule'; item: Commitment }
+type Dialog = { kind: 'bind' } | { kind: 'window' | 'schedule' | 'complete' | 'cancel' | 'unschedule' | 'snooze'; item: Commitment }
 
 export default function CommitmentsPage({ selectedDate, initialScope = 'day', onOpenDay }: {
   selectedDate: string
@@ -249,8 +312,10 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
 }): JSX.Element {
   const data = useAppStore((s) => s.data)
   const cancel = useAppStore((s) => s.cancelCommitment)
+  const changeWindow = useAppStore((s) => s.changeCommitmentWindow)
   const unschedule = useAppStore((s) => s.deleteWeekEvent)
   const locate = useAppStore((s) => s.openQuadrantCard)
+  const pushUndo = useAppStore((s) => s.pushUndo)
   const recovery = useAppStore((s) => s.recoveryMode)
   const [scope, setScope] = useState<CommitmentScope>(initialScope)
   const [date, setDate] = useState(selectedDate)
@@ -268,22 +333,69 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
     (item.scope === scope && range && item.startDate <= range.endDate && item.endDate >= range.startDate))
   const close = (): void => setDialog(null)
 
+  const executeCancel = (item: Commitment): void => {
+    const prevCommitments = useAppStore.getState().data.commitments
+    if (!cancel(item.id)) {
+      setError('该事项的修改期限已结束。')
+      return
+    }
+    setError('')
+    pushUndo({
+      label: `已取消绑定「${item.title}」`,
+      restore: () => {
+        useAppStore.setState((s) => ({ data: { ...s.data, commitments: prevCommitments } }))
+        void useAppStore.getState().saveNow()
+      }
+    })
+  }
+
+  const executeUnschedule = (item: Commitment): void => {
+    const scheduled = scheduledById.get(item.id)
+    if (!scheduled) return
+    const prevData = useAppStore.getState().data
+    const prevWeekEvents = prevData.weekEvents
+    const prevEvents = prevData.events
+    unschedule(scheduled.id)
+    pushUndo({
+      label: `已移出日程「${item.title}」`,
+      restore: () => {
+        useAppStore.setState((s) => ({
+          data: { ...s.data, weekEvents: prevWeekEvents, events: prevEvents }
+        }))
+        useAppStore.getState().updateWeekEvent(scheduled.id, { remark: scheduled.remark })
+      }
+    })
+  }
+
+  const requestCancel = (item: Commitment): void => {
+    if (isMobileViewport()) executeCancel(item)
+    else setDialog({ kind: 'cancel', item })
+  }
+
+  const requestUnschedule = (item: Commitment): void => {
+    if (isMobileViewport()) executeUnschedule(item)
+    else setDialog({ kind: 'unschedule', item })
+  }
+
   return <section className="weekly-page planner-page" aria-label="待排事项">
     <div className="planner-controls planner-card">
-      <button
-        type="button"
-        className="modal-btn planner-scope-toggle"
-        aria-pressed={scope === 'week'}
-        aria-label={scope === 'day' ? '当前按日，点击切换按周' : '当前按周，点击切换按日'}
-        onClick={() => setScope((prev) => (prev === 'day' ? 'week' : 'day'))}
-      >
-        <ArrowLeftRight size={14} aria-hidden="true" />
-        <span>{scope === 'day' ? '按日' : '按周'}</span>
-      </button>
-      <label className="planner-date-field">
-        <Calendar size={14} aria-hidden="true" />
-        <input type="date" aria-label={scope === 'day' ? '日期' : '选择周'} value={date} onChange={(event) => setDate(event.target.value)} />
-      </label>
+      <ElasticTabs
+        className="planner-scope-tabs"
+        size="sm"
+        semantics="pressed"
+        ariaLabel="切换按日或按周"
+        value={scope}
+        onChange={setScope}
+        items={SCOPE_TABS}
+      />
+      <div className="planner-date-field">
+        <ShootDaysPicker
+          value={date}
+          triggerClassName="planner-date-picker-trigger"
+          ariaLabel={scope === 'day' ? '日期' : '选择周'}
+          onChange={(nextDate) => setDate(nextDate)}
+        />
+      </div>
       <label className="planner-history-toggle">
         <input type="checkbox" checked={history} onChange={(event) => setHistory(event.target.checked)} />
         <span>全部</span>
@@ -308,59 +420,106 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
         const completable = today >= item.startDate && (open || status === 'grace' || status === 'expired')
         const penalty = previewCommitmentPenalty(item, today)
         const hasCard = data.events.some((card) => card.id === item.quadrantEventId)
-        return <article className="planner-course planner-card planner-commitment" key={item.id}
-          style={{ '--planner-item-color': QUADRANT_META[item.quadrant].color } as CSSProperties}>
-          <div className="planner-commitment-head">
-            <strong>{item.title}</strong>
-            <span className="planner-status-badge" data-status={status}>{statusLabels[status]}</span>
-          </div>
-          <div className="planner-commitment-meta">
-            <span className="planner-meta-chip">
-              <Calendar size={12} aria-hidden="true" />
-              {shortDateRange(item, today)}
-            </span>
-            {item.durationMin !== undefined && <span className="planner-meta-chip">
-              <Clock size={12} aria-hidden="true" />
-              {formatDuration(item.durationMin)}
-            </span>}
-            {scheduled && <span className="planner-meta-chip is-accent">
-              <CalendarCheck size={12} aria-hidden="true" />
-              {shortDate(scheduled.date, today)} {minutesToLabel(scheduled.startMin)}–{minutesToLabel(scheduled.endMin)}
-            </span>}
-            {status === 'grace' && <span className="planner-meta-chip is-warn">
-              <AlertCircle size={12} aria-hidden="true" />
-              补录至 {shortDate(commitmentGraceEndDate(item), today)}
-            </span>}
-            {item.completion && <span className="planner-meta-chip">
-              <CheckCircle2 size={12} aria-hidden="true" />
-              {shortDate(item.completion.actualDate, today)} 完成
-            </span>}
-            {penalty && <span className="planner-meta-chip is-warn">
-              <Coins size={12} aria-hidden="true" />
-              {penalty.deltaLT}
-            </span>}
-          </div>
-          <div className="planner-actions">
-            {open && !recovery && <>
-              <button
-                type="button"
-                className="modal-btn primary"
-                data-tutorial-id={item.id === TUTORIAL_COMMITMENT_ID ? 'commitment-schedule-btn' : undefined}
-                onClick={() => setDialog({ kind: 'schedule', item })}
-              >
-                <CalendarPlus size={14} aria-hidden="true" /> {scheduled ? '改排' : '安排'}
-              </button>
-              <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'window', item })}>调整期限</button>
-              {scheduled && <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'unschedule', item })}>移出日程</button>}
-              <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'cancel', item })}>取消绑定</button>
-            </>}
-            {completable && !recovery && <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'complete', item })}>
-              {status === 'grace' ? '补录完成' : status === 'expired' ? '记录补做' : '标记完成'}
-            </button>}
-            {scheduled && <button type="button" className="modal-btn" onClick={() => onOpenDay(scheduled.date)}>查看日程</button>}
-            {hasCard && <button type="button" className="modal-btn" onClick={() => locate(item.quadrantEventId)}>查看原卡</button>}
-          </div>
-        </article>
+        const leftActions: SwipeActionItem[] = []
+        if (open && !recovery) {
+          leftActions.push({
+            id: 'schedule',
+            label: scheduled ? '改排' : '安排',
+            icon: <CalendarPlus size={15} aria-hidden="true" />,
+            tone: 'accent',
+            onAction: () => setDialog({ kind: 'schedule', item })
+          })
+        }
+        if (completable && !recovery) {
+          leftActions.push({
+            id: 'complete',
+            label: '完成',
+            icon: <CheckCircle2 size={15} aria-hidden="true" />,
+            tone: 'accent',
+            onAction: () => setDialog({ kind: 'complete', item })
+          })
+        }
+        const rightActions: SwipeActionItem[] = []
+        if (open && !recovery) {
+          rightActions.push({
+            id: 'snooze',
+            label: '推迟',
+            icon: <Clock size={15} aria-hidden="true" />,
+            tone: 'warning',
+            onAction: () => setDialog({ kind: 'snooze', item })
+          })
+          rightActions.push({
+            id: 'cancel',
+            label: '取消',
+            icon: <AlertCircle size={15} aria-hidden="true" />,
+            tone: 'danger',
+            onAction: () => requestCancel(item)
+          })
+        }
+        return (
+          <SwipeActions
+            key={item.id}
+            className="planner-commitment-swipe"
+            leftActions={leftActions}
+            rightActions={rightActions}
+            disabled={recovery || (leftActions.length === 0 && rightActions.length === 0)}
+          >
+            <article className="planner-course planner-card planner-commitment"
+              style={{ '--planner-item-color': QUADRANT_META[item.quadrant].color } as CSSProperties}>
+              <div className="planner-commitment-head">
+                <strong>{item.title}</strong>
+                <span className="planner-status-badge" data-status={status}>{statusLabels[status]}</span>
+              </div>
+              <div className="planner-commitment-meta">
+                <span className="planner-meta-chip">
+                  <Calendar size={12} aria-hidden="true" />
+                  {shortDateRange(item, today)}
+                </span>
+                {item.durationMin !== undefined && <span className="planner-meta-chip">
+                  <Clock size={12} aria-hidden="true" />
+                  {formatDuration(item.durationMin)}
+                </span>}
+                {scheduled && <span className="planner-meta-chip is-accent">
+                  <CalendarCheck size={12} aria-hidden="true" />
+                  {shortDate(scheduled.date, today)} {minutesToLabel(scheduled.startMin)}–{minutesToLabel(scheduled.endMin)}
+                </span>}
+                {status === 'grace' && <span className="planner-meta-chip is-warn">
+                  <AlertCircle size={12} aria-hidden="true" />
+                  补录至 {shortDate(commitmentGraceEndDate(item), today)}
+                </span>}
+                {item.completion && <span className="planner-meta-chip">
+                  <CheckCircle2 size={12} aria-hidden="true" />
+                  {shortDate(item.completion.actualDate, today)} 完成
+                </span>}
+                {penalty && <span className="planner-meta-chip is-warn">
+                  <Coins size={12} aria-hidden="true" />
+                  {penalty.deltaLT}
+                </span>}
+              </div>
+              <div className="planner-actions" data-no-swipe>
+                {open && !recovery && <>
+                  <button
+                    type="button"
+                    className="modal-btn primary"
+                    data-tutorial-id={item.id === TUTORIAL_COMMITMENT_ID ? 'commitment-schedule-btn' : undefined}
+                    onClick={() => setDialog({ kind: 'schedule', item })}
+                  >
+                    <CalendarPlus size={14} aria-hidden="true" /> {scheduled ? '改排' : '安排'}
+                  </button>
+                  <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'snooze', item })}>推迟</button>
+                  <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'window', item })}>调整期限</button>
+                  {scheduled && <button type="button" className="modal-btn" onClick={() => requestUnschedule(item)}>移出日程</button>}
+                  <button type="button" className="modal-btn" onClick={() => requestCancel(item)}>取消绑定</button>
+                </>}
+                {completable && !recovery && <button type="button" className="modal-btn" onClick={() => setDialog({ kind: 'complete', item })}>
+                  {status === 'grace' ? '补录完成' : status === 'expired' ? '记录补做' : '标记完成'}
+                </button>}
+                {scheduled && <button type="button" className="modal-btn" onClick={() => onOpenDay(scheduled.date)}>查看日程</button>}
+                {hasCard && <button type="button" className="modal-btn" onClick={() => locate(item.quadrantEventId)}>查看原卡</button>}
+              </div>
+            </article>
+          </SwipeActions>
+        )
       })}
     </div>
     {error && <p className="planner-error" role="alert">{error}</p>}
@@ -381,15 +540,54 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
         onSaved={() => setError('')} />}
       {dialog?.kind === 'complete' && <CommitmentCompletionDialog key="commitment-completion"
         commitment={dialog.item} source="commitments" onClose={close} />}
+      {dialog?.kind === 'snooze' && (
+        <GlassModal
+          key="commitment-snooze"
+          contentWidth="min(380px, calc(100vw - 2 * var(--modal-edge-x, 24px)))"
+          onMaskClick={close}
+        >
+          <div className="planner-snooze-modal">
+            <SnoozePicker
+              title={`推迟「${dialog.item.title}」`}
+              onSnooze={(sel: SnoozeSelection) => {
+                const target = dialog.item
+                const prevFields = {
+                  scope: target.scope,
+                  date: target.startDate,
+                  durationMin: target.durationMin
+                }
+                const ok = changeWindow(target.id, {
+                  scope: target.scope,
+                  date: sel.dateKey,
+                  durationMin: target.durationMin
+                })
+                if (!ok) {
+                  setError('无法推迟到所选日期，请检查该事项的修改期限。')
+                  close()
+                  return
+                }
+                setError('')
+                setDate(sel.dateKey)
+                close()
+                pushUndo({
+                  label: `已推迟「${target.title}」`,
+                  detail: sel.dateKey,
+                  restore: () => {
+                    useAppStore.getState().changeCommitmentWindow(target.id, prevFields)
+                  }
+                })
+              }}
+            />
+            <div className="modal-actions">
+              <button type="button" className="modal-btn" onClick={close}>关闭</button>
+            </div>
+          </div>
+        </GlassModal>
+      )}
       {dialog?.kind === 'cancel' && <ConfirmDialog key="commitment-cancel" message={`取消「${dialog.item.title}」的绑定？`}
-        onCancel={close} onConfirm={() => {
-          if (!cancel(dialog.item.id)) setError('该事项的修改期限已结束。')
-        }} />}
+        onCancel={close} onConfirm={() => executeCancel(dialog.item)} />}
       {dialog?.kind === 'unschedule' && <ConfirmDialog key="commitment-unschedule" message={`把「${dialog.item.title}」移出日程？`}
-        onCancel={close} onConfirm={() => {
-          const scheduled = scheduledById.get(dialog.item.id)
-          if (scheduled) unschedule(scheduled.id)
-        }} />}
+        onCancel={close} onConfirm={() => executeUnschedule(dialog.item)} />}
     </AnimatePresence>
   </section>
 }

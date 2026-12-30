@@ -1,0 +1,1758 @@
+/*
+ * Adapted from DawnUI (https://github.com/csuyincs-creator/dawnui)
+ * Required Notice: Copyright 2026 清晨方白晓 (Fang Baixiao in the morning)
+ * License: PolyForm Noncommercial License 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0)
+ */
+
+:root {
+  --dawn-pop: cubic-bezier(0.23, 1.42, 0.35, 1);
+  --dawn-over: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dawn-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dawn-io: cubic-bezier(0.6, 0, 0.2, 1);
+  --dawn-star-gold: #f5b82e;
+  --dawn-surface: var(--card, #1f242c);
+  --dawn-surface-elevated: rgba(28, 33, 42, 0.92);
+  --dawn-border-soft: rgba(255, 255, 255, 0.1);
+  --dawn-backdrop: rgba(6, 9, 14, 0.56);
+}
+
+/* ==========================================================================
+ * 1. PrismDock (prism-dock)
+ * Renders cleanly inside Quadrant's <aside class="sidebar"> without touching
+ * sibling <DockGlass /> (.gs-plate).
+ * ========================================================================== */
+
+.dawn-prism-dock {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--dawn-prism-count, 5), minmax(0, 1fr));
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 55px;
+  touch-action: pan-y;
+  user-select: none;
+  width: 100%;
+  isolation: isolate;
+}
+
+.dawn-prism-dock--embedded {
+  background: transparent;
+}
+
+.dawn-prism-dock--standalone {
+  background: rgba(37, 31, 32, 0.36);
+  -webkit-backdrop-filter: blur(15px) saturate(150%);
+  backdrop-filter: blur(15px) saturate(150%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 7px 28px rgba(0, 0, 0, 0.24);
+}
+
+.dawn-prism-lens {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  height: calc(100% - 8px);
+  border-radius: 50px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08) 65%, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
+    inset 1px -2px 4px rgba(255, 255, 255, 0.22),
+    0 2px 10px rgba(0, 0, 0, 0.22);
+  transform-origin: center center;
+  transition:
+    translate 0.48s var(--dawn-pop),
+    scale 0.35s var(--dawn-pop);
+}
+
+.dawn-prism-dock.is-held .dawn-prism-lens {
+  scale: 1.14 1.18;
+  z-index: 3;
+  transition:
+    translate 0.065s linear,
+    scale 0.36s var(--dawn-pop);
+}
+
+.dawn-prism-mag {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.2s var(--dawn-out);
+  will-change: transform;
+}
+
+.dawn-prism-dock.is-held .dawn-prism-mag {
+  opacity: 1;
+}
+
+.dawn-prism-mag-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  height: 100%;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+  transform: scale(1.12);
+}
+
+.dawn-prism-mag-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dawn-prism-mag-label {
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.dawn-prism-btn {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 44px;
+  background: transparent;
+  color: var(--text, #ffffff);
+  opacity: 0.74;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.22s var(--dawn-out), color 0.22s var(--dawn-out);
+}
+
+.dawn-prism-btn.active {
+  opacity: 1;
+  color: var(--text, #ffffff);
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.22));
+}
+
+.dawn-prism-dock.is-held .dawn-prism-btn {
+  opacity: 0.56;
+}
+
+.dawn-prism-dock.is-held .dawn-prism-btn.active {
+  opacity: 0.16;
+}
+
+.dawn-prism-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s var(--dawn-out);
+}
+
+.dawn-prism-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.dawn-prism-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger, #e5484d);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+ * 2. NoticeStack (notice-stack)
+ * ========================================================================== */
+
+.dawn-notice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dawn-notice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.dawn-notice-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #b0b5c0);
+}
+
+.dawn-notice-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent, #4da3ff) 22%, transparent);
+  color: var(--accent, #4da3ff);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dawn-notice-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--accent, #4da3ff);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 8px;
+  min-height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dawn-notice-stage {
+  position: relative;
+  width: 100%;
+  transition: height 0.34s var(--dawn-out);
+}
+
+.dawn-notice-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 64px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 14px;
+  background: var(--dawn-surface);
+  border: 1px solid var(--dawn-border-soft);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  transform-origin: 50% 0%;
+  touch-action: pan-y;
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.28s var(--dawn-out), border-color 0.2s ease;
+}
+
+.dawn-notice-card[data-stack-depth='1'] {
+  filter: brightness(0.84);
+}
+
+.dawn-notice-card[data-stack-depth='2'] {
+  filter: brightness(0.68);
+}
+
+/* Hide buried stack card contents so text never bleeds through the frosted top card when collapsed */
+.dawn-notice-card[data-stack-depth='1'] > *,
+.dawn-notice-card[data-stack-depth='2'] > * {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dawn-notice-card > * {
+  transition: opacity 0.2s ease;
+}
+
+.dawn-notice-card--accent {
+  border-color: color-mix(in srgb, var(--accent, #4da3ff) 38%, transparent);
+}
+
+.dawn-notice-card--warning {
+  border-color: rgba(245, 184, 46, 0.42);
+}
+
+.dawn-notice-card--danger {
+  border-color: color-mix(in srgb, var(--danger, #e5484d) 45%, transparent);
+}
+
+.dawn-notice-icon {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent, #4da3ff) 16%, transparent);
+  color: var(--accent, #4da3ff);
+}
+
+.dawn-notice-card--warning .dawn-notice-icon {
+  background: rgba(245, 184, 46, 0.16);
+  color: #f5b82e;
+}
+
+.dawn-notice-card--danger .dawn-notice-icon {
+  background: color-mix(in srgb, var(--danger, #e5484d) 16%, transparent);
+  color: var(--danger, #e5484d);
+}
+
+.dawn-notice-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dawn-notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dawn-notice-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dawn-notice-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-secondary, #b0b5c0);
+  font-variant-numeric: tabular-nums;
+}
+
+.dawn-notice-sub {
+  font-size: 12px;
+  color: var(--text-secondary, #b0b5c0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dawn-notice-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+ * 3. MorphPill (morph-pill) — z-index 95 on mobile above dock
+ * ========================================================================== */
+
+.dawn-morph-pill-host {
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dawn-morph-pill-host--bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--mobile-nav-height, 78px) + var(--safe-bottom, 0px) + 10px);
+  z-index: 95;
+}
+
+.dawn-morph-pill-host--top {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(var(--safe-top, 0px) + 12px);
+  z-index: 95;
+}
+
+.dawn-morph-pill-host--inline {
+  position: relative;
+  z-index: 10;
+}
+
+.dawn-morph-pill {
+  position: relative;
+  pointer-events: auto;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  background: rgba(20, 24, 32, 0.88);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.dawn-morph-pill--work {
+  background: linear-gradient(145deg, rgba(43, 127, 255, 0.94), rgba(24, 86, 198, 0.94));
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.dawn-morph-pill--rest {
+  background: linear-gradient(155deg, rgba(22, 26, 34, 0.94), rgba(14, 17, 23, 0.96));
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dawn-morph-pill-mini,
+.dawn-morph-pill-full {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dawn-morph-pill-mini {
+  padding: 0 14px;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dawn-morph-pill-full {
+  padding: 14px 16px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+}
+
+/* ==========================================================================
+ * 4. PageStack (page-stack)
+ * Transforms ONLY `.dawn-page-stack-under` (never `.app` or `body`).
+ * ========================================================================== */
+
+.dawn-page-stack {
+  position: relative;
+  width: 100%;
+}
+
+.dawn-page-stack-under {
+  position: relative;
+  transform-origin: 50% 0%;
+  overflow: visible;
+}
+
+.dawn-page-stack-under.is-receded {
+  transform: scale(0.95) translate3d(0, 8px, 0);
+  filter: brightness(0.88);
+  border-radius: 16px;
+}
+
+.dawn-page-stack-under-scrim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.36);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.dawn-page-stack-portal {
+  position: fixed;
+  inset: 0;
+  height: max(100%, var(--app-height, 0px));
+  z-index: 115;
+  pointer-events: none;
+}
+
+.dawn-page-stack-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--dawn-backdrop);
+  pointer-events: auto;
+}
+
+.dawn-page-stack-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px 20px 0 0;
+  background: var(--bg, #0f1115);
+  border-top: 1px solid var(--dawn-border-soft);
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.38);
+  pointer-events: auto;
+  transform-origin: 50% 0%;
+  overflow: hidden;
+}
+
+.dawn-page-stack-header {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 12px 16px 8px;
+  touch-action: none;
+  border-bottom: 1px solid var(--dawn-border-soft);
+}
+
+.dawn-page-stack-grab {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.dawn-page-stack-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+}
+
+.dawn-page-stack-close {
+  border: 0;
+  background: transparent;
+  color: var(--accent, #4da3ff);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 10px;
+  min-height: 36px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.dawn-page-stack-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px calc(20px + var(--safe-bottom, 0px));
+}
+
+/* ==========================================================================
+ * 5. BottomSheet10 (bottom-sheet-10) — backdrop 122, panel 125
+ * Uses var(--app-height) as single viewport-height source of truth.
+ * ========================================================================== */
+
+.dawn-sheet-portal {
+  position: fixed;
+  inset: 0;
+  height: max(100%, var(--app-height, 0px));
+  z-index: 122;
+  pointer-events: none;
+}
+
+.dawn-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 122;
+  background: var(--dawn-backdrop);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dawn-sheet-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: -28px;
+  z-index: 125;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px 22px 0 0;
+  background: var(--gs-tint-strong, rgba(24, 28, 36, 0.94));
+  -webkit-backdrop-filter: var(--page-glass-filter, blur(18px) saturate(140%));
+  backdrop-filter: var(--page-glass-filter, blur(18px) saturate(140%));
+  border-top: 1px solid var(--dawn-border-soft);
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.dawn-sheet-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 6px 16px 8px;
+  touch-action: none;
+  user-select: none;
+}
+
+.dawn-sheet-grab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  padding: 0;
+}
+
+.dawn-sheet-grab {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.dawn-sheet-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.dawn-sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+}
+
+.dawn-sheet-head-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dawn-sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 16px calc(44px + var(--safe-bottom, 0px));
+}
+
+/* ==========================================================================
+ * 6. ZoomInto (zoom-into) — z-index 115
+ * ========================================================================== */
+
+.dawn-zoom-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--dawn-zoom-cols, 2), minmax(0, 1fr));
+  gap: 10px;
+  transform-origin: 50% 30%;
+}
+
+.dawn-zoom-slot {
+  position: relative;
+  border-radius: 16px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dawn-zoom-slot.is-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.dawn-zoom-slot.is-ghost .dawn-zoom-slot-inner {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dawn-zoom-portal {
+  position: fixed;
+  inset: 0;
+  height: max(100%, var(--app-height, 0px));
+  z-index: 115;
+  pointer-events: none;
+}
+
+.dawn-zoom-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--dawn-backdrop);
+  opacity: 0;
+  pointer-events: auto;
+}
+
+.dawn-zoom-surface {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+  background: var(--bg, #0f1115);
+  border: 1px solid var(--dawn-border-soft);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.45);
+  will-change: transform, width, height;
+}
+
+.dawn-zoom-topbar {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: calc(12px + var(--safe-top, 0px)) 16px 10px;
+  touch-action: none;
+  border-bottom: 1px solid var(--dawn-border-soft);
+}
+
+.dawn-zoom-grab {
+  position: absolute;
+  top: calc(6px + var(--safe-top, 0px));
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.dawn-zoom-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+}
+
+.dawn-zoom-close {
+  border: 0;
+  background: color-mix(in srgb, var(--accent, #4da3ff) 16%, transparent);
+  color: var(--accent, #4da3ff);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  min-height: 36px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.dawn-zoom-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 16px calc(24px + var(--safe-bottom, 0px));
+}
+
+/* ==========================================================================
+ * 7. PlainWordsDate (plain-words-date)
+ * ========================================================================== */
+
+.dawn-pwd {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dawn-pwd-field {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border, #2c3036);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dawn-pwd-field:focus-within {
+  border-color: var(--accent, #4da3ff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4da3ff) 24%, transparent);
+}
+
+.dawn-pwd-mirror,
+.dawn-pwd-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.dawn-pwd-mirror::-webkit-scrollbar,
+.dawn-pwd-input::-webkit-scrollbar {
+  display: none;
+}
+
+.dawn-pwd-mirror {
+  pointer-events: none;
+  color: var(--text, #ffffff);
+  user-select: none;
+}
+
+.dawn-pwd-placeholder {
+  color: var(--text-secondary, #b0b5c0);
+  opacity: 0.72;
+}
+
+.dawn-pwd-input {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--accent, #4da3ff);
+}
+
+.dawn-pwd-input::selection {
+  background: color-mix(in srgb, var(--accent, #4da3ff) 32%, transparent);
+}
+
+.dawn-pwd-u {
+  text-decoration: none;
+  color: var(--accent, #4da3ff);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent, #4da3ff) 78%, transparent);
+  border-radius: 2px;
+  padding-bottom: 1px;
+  transition: box-shadow 0.28s var(--dawn-out), color 0.2s ease;
+}
+
+.dawn-pwd-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dawn-pwd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent, #4da3ff) 34%, transparent);
+  background: color-mix(in srgb, var(--accent, #4da3ff) 14%, transparent);
+  color: var(--accent, #4da3ff);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.dawn-pwd-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.dawn-pwd-cal {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--dawn-surface);
+  border: 1px solid var(--dawn-border-soft);
+}
+
+.dawn-pwd-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.dawn-pwd-cal-month {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #ffffff);
+}
+
+.dawn-pwd-cal-summary {
+  font-size: 12px;
+  color: var(--accent, #4da3ff);
+  font-variant-numeric: tabular-nums;
+}
+
+.dawn-pwd-cal-dow,
+.dawn-pwd-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  text-align: center;
+}
+
+.dawn-pwd-cal-dow {
+  font-size: 11px;
+  color: var(--text-secondary, #b0b5c0);
+  margin-bottom: 4px;
+}
+
+.dawn-pwd-cal-grid.slide-next {
+  animation: dawn-pwd-slide-up 0.28s var(--dawn-out);
+}
+
+.dawn-pwd-cal-grid.slide-prev {
+  animation: dawn-pwd-slide-down 0.28s var(--dawn-out);
+}
+
+@keyframes dawn-pwd-slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dawn-pwd-slide-down {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.dawn-pwd-cal-day {
+  position: relative;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text, #ffffff);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.22s var(--dawn-out), transform 0.22s var(--dawn-over);
+}
+
+.dawn-pwd-cal-day.is-past {
+  color: var(--text-secondary, #b0b5c0);
+  opacity: 0.55;
+}
+
+.dawn-pwd-cal-day.is-today::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: var(--accent, #4da3ff);
+}
+
+.dawn-pwd-cal-day.is-selected {
+  background: var(--accent, #4da3ff);
+  color: #ffffff;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.dawn-pwd-cal-day.is-selected.is-today::after {
+  background: #ffffff;
+}
+
+/* ==========================================================================
+ * 8. RepeatRule (repeat-rule)
+ * ========================================================================== */
+
+.dawn-rr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dawn-rr-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.dawn-rr-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 36px 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #2c3036);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text, #ffffff);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dawn-rr-input:focus {
+  border-color: var(--accent, #4da3ff);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #4da3ff) 24%, transparent);
+}
+
+.dawn-rr-clear {
+  position: absolute;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary, #b0b5c0);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dawn-rr-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dawn-rr-chip {
+  border: 1px solid var(--border, #2c3036);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary, #b0b5c0);
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.dawn-rr-chip.is-active {
+  background: color-mix(in srgb, var(--accent, #4da3ff) 18%, transparent);
+  border-color: var(--accent, #4da3ff);
+  color: var(--accent, #4da3ff);
+  font-weight: 600;
+}
+
+.dawn-rr-pill {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent, #4da3ff) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #4da3ff) 28%, transparent);
+  animation: dawn-rr-pill-in 0.28s var(--dawn-out);
+}
+
+.dawn-rr-pill.is-unparsed {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border, #2c3036);
+}
+
+@keyframes dawn-rr-pill-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.dawn-rr-pill-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent, #4da3ff);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dawn-rr-pill-desc {
+  font-size: 12px;
+  color: var(--text, #ffffff);
+}
+
+.dawn-rr-pill.is-unparsed .dawn-rr-pill-desc {
+  color: var(--text-secondary, #b0b5c0);
+}
+
+.dawn-rr-cal {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--dawn-surface);
+  border: 1px solid var(--dawn-border-soft);
+}
+
+.dawn-rr-dow,
+.dawn-rr-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.dawn-rr-dow {
+  font-size: 11px;
+  color: var(--text-secondary, #b0b5c0);
+  margin-bottom: 6px;
+}
+
+.dawn-rr-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #b0b5c0);
+}
+
+.dawn-rr-cell.is-past {
+  opacity: 0.42;
+}
+
+.dawn-rr-cell.is-today {
+  box-shadow: inset 0 0 0 1px var(--accent, #4da3ff);
+  color: var(--text, #ffffff);
+  font-weight: 600;
+}
+
+.dawn-rr-cell.is-on {
+  background: var(--accent, #4da3ff);
+  color: #ffffff;
+  font-weight: 600;
+  opacity: 1;
+  animation: dawn-rr-pop 0.34s var(--dawn-over) backwards;
+}
+
+@keyframes dawn-rr-pop {
+  from { opacity: 0; transform: scale(0.45); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.dawn-rr-next {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary, #b0b5c0);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+ * 9. PinToTop (pin-to-top)
+ * ========================================================================== */
+
+.dawn-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary, #b0b5c0);
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.dawn-pin-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text, #ffffff);
+}
+
+.dawn-pin-btn.is-pinned {
+  color: var(--accent, #4da3ff);
+}
+
+.dawn-pin-btn.is-pinned .dawn-pin-head {
+  fill: currentColor;
+}
+
+.dawn-pin-btn.is-striking .dawn-pin-svg {
+  animation: dawn-pin-strike 440ms cubic-bezier(0.5, 0, 0.7, 0.4);
+}
+
+@keyframes dawn-pin-strike {
+  0% {
+    transform: translate(12px, -18px) rotate(40deg);
+    opacity: 0;
+  }
+  75% {
+    transform: translate(1px, -3px) rotate(-8deg);
+    opacity: 1;
+  }
+  88% {
+    transform: translateY(1px) scale(1.1, 0.85);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.dawn-pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dawn-pin-row {
+  position: relative;
+}
+
+/* ==========================================================================
+ * 10. StarSpark (star-spark)
+ * ========================================================================== */
+
+.dawn-star-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary, #b0b5c0);
+  cursor: pointer;
+  overflow: visible;
+  transition: background 0.2s ease;
+}
+
+.dawn-star-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dawn-star-stack {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--dawn-star-size, 20px);
+  height: var(--dawn-star-size, 20px);
+}
+
+.dawn-star-outline,
+.dawn-star-fill {
+  grid-area: 1 / 1;
+}
+
+.dawn-star-outline {
+  transition: transform 0.5s var(--dawn-over), opacity 0.25s ease;
+}
+
+.dawn-star-btn.is-starred .dawn-star-outline {
+  transform: rotate(72deg) scale(0.9);
+  opacity: 0;
+}
+
+.dawn-star-fill {
+  color: var(--dawn-star-gold);
+  transform: scale(0) rotate(-72deg);
+  transition: transform 0.55s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.dawn-star-btn.is-starred .dawn-star-fill {
+  transform: none;
+}
+
+.dawn-star-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 7px;
+  margin: -3.5px -1px;
+  border-radius: 1px;
+  background: var(--dawn-star-gold);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+ * 11. SwipeCheck (swipe-check)
+ * Dedicated 44px touch-action: none rail; body preserves touch-action: pan-y.
+ * ========================================================================== */
+
+.dawn-sc {
+  position: relative;
+  width: 100%;
+}
+
+.dawn-sc-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dawn-sc-brush {
+  position: absolute;
+  left: 2px;
+  width: 40px;
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 3;
+  transition: top 0.1s var(--dawn-out), height 0.1s var(--dawn-out);
+}
+
+.dawn-sc-brush.is-selecting {
+  background: color-mix(in srgb, var(--accent, #4da3ff) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #4da3ff) 64%, transparent);
+}
+
+.dawn-sc-brush.is-deselecting {
+  background: transparent;
+  border: 1px dashed var(--text-secondary, #b0b5c0);
+}
+
+.dawn-sc-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-radius: 12px;
+  transition: background 0.2s ease;
+}
+
+.dawn-sc-row.is-selected {
+  background: color-mix(in srgb, var(--accent, #4da3ff) 10%, transparent);
+}
+
+.dawn-sc-rail {
+  flex: 0 0 44px;
+  width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.dawn-sc-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--text-secondary, #b0b5c0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.2s var(--dawn-over);
+}
+
+.dawn-sc-box.is-on {
+  background: var(--accent, #4da3ff);
+  border-color: var(--accent, #4da3ff);
+  transform: scale(1.06);
+}
+
+.dawn-sc-check {
+  stroke-dasharray: 14;
+  stroke-dashoffset: 14;
+  transition: stroke-dashoffset 0.2s var(--dawn-out);
+}
+
+.dawn-sc-box.is-on .dawn-sc-check {
+  stroke-dashoffset: 0;
+}
+
+.dawn-sc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  touch-action: pan-y;
+}
+
+.dawn-sc-batch-wrap {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  margin-top: 10px;
+  animation: dawn-sc-bar-in 0.28s var(--dawn-over);
+}
+
+@keyframes dawn-sc-bar-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ==========================================================================
+ * 12. SwipeActions (swipe-actions)
+ * ========================================================================== */
+
+.dawn-sa {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.dawn-sa-tray {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  z-index: 1;
+}
+
+.dawn-sa-tray--left {
+  left: 0;
+}
+
+.dawn-sa-tray--right {
+  right: 0;
+  justify-content: flex-end;
+}
+
+.dawn-sa-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 64px;
+  min-height: 44px;
+  height: calc(100% - 10px);
+  max-height: 64px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text, #ffffff);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transform-origin: center center;
+}
+
+.dawn-sa-btn--accent {
+  background: var(--accent, #4da3ff);
+  color: #ffffff;
+}
+
+.dawn-sa-btn--warning {
+  background: #e59a18;
+  color: #ffffff;
+}
+
+.dawn-sa-btn--danger {
+  background: var(--danger, #e5484d);
+  color: #ffffff;
+}
+
+.dawn-sa-btn.is-full-armed {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--danger, #e5484d) 48%, transparent);
+}
+
+.dawn-sa-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.dawn-sa-fore {
+  position: relative;
+  z-index: 2;
+  touch-action: pan-y;
+}
+
+/* ==========================================================================
+ * Mobile Touch Target & iOS Input Zoom Guards (<= 767px)
+ * ========================================================================== */
+
+@media (max-width: 767px) {
+  .dawn-pwd-mirror,
+  .dawn-pwd-input,
+  .dawn-rr-input {
+    font-size: 16px;
+  }
+
+  .dawn-pin-btn,
+  .dawn-star-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+ * Page-Glass Mode (html[data-page-glass])
+ * ========================================================================== */
+
+html[data-page-glass] .dawn-notice-card,
+html[data-page-glass] .dawn-pwd-cal,
+html[data-page-glass] .dawn-rr-cal {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border, 1px solid rgba(255, 255, 255, 0.08));
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-page-glass] .dawn-page-stack-sheet,
+html[data-page-glass] .dawn-zoom-surface {
+  background: var(--gs-tint-strong, var(--bg));
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+/* ==========================================================================
+ * Light Theme (blend default + paper / frost / liquid)
+ * ========================================================================== */
+
+html[data-theme='light'] {
+  --dawn-star-gold: #d98a00;
+  --dawn-surface: var(--card, #fcfbf8);
+  --dawn-surface-elevated: rgba(252, 250, 246, 0.94);
+  --dawn-border-soft: rgba(28, 34, 46, 0.1);
+  --dawn-backdrop: rgba(20, 28, 42, 0.34);
+}
+
+html[data-theme='light'] .dawn-prism-dock--standalone {
+  background: rgba(255, 253, 249, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(24, 30, 42, 0.12);
+}
+
+html[data-theme='light'] .dawn-prism-lens {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.48) 65%, rgba(255, 255, 255, 0.74));
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(28, 34, 46, 0.08),
+    0 2px 10px rgba(24, 30, 42, 0.12);
+}
+
+html[data-theme='light'] .dawn-prism-btn,
+html[data-theme='light'] .dawn-prism-mag-slot {
+  color: var(--text, #1c1f24);
+}
+
+html[data-theme='light'] .dawn-prism-btn.active {
+  color: var(--accent, #2272d8);
+  filter: none;
+}
+
+html[data-theme='light'] .dawn-notice-card {
+  box-shadow: var(--light-card-shadow, 0 2px 10px rgba(24, 30, 42, 0.06));
+}
+
+/* Avoid muddy brightness() darkening on light themes */
+html[data-theme='light'] .dawn-notice-card[data-stack-depth='1'] {
+  filter: none;
+  opacity: 0.9;
+}
+
+html[data-theme='light'] .dawn-notice-card[data-stack-depth='2'] {
+  filter: none;
+  opacity: 0.78;
+}
+
+html[data-theme='light'] .dawn-morph-pill {
+  background: rgba(255, 253, 249, 0.92);
+  color: var(--text, #1c1f24);
+  border-color: rgba(28, 34, 46, 0.12);
+  box-shadow: var(--light-float-shadow, 0 12px 32px rgba(24, 30, 42, 0.14));
+}
+
+html[data-theme='light'] .dawn-morph-pill--work {
+  background: linear-gradient(155deg, #3b8bff 0%, #2272d8 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+html[data-theme='light'] .dawn-morph-pill--rest {
+  background: linear-gradient(160deg, #181d26 0%, #10141c 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html[data-theme='light'] .dawn-page-stack-grab,
+html[data-theme='light'] .dawn-sheet-grab,
+html[data-theme='light'] .dawn-zoom-grab {
+  background: rgba(28, 34, 46, 0.22);
+}
+
+html[data-theme='light'] .dawn-page-stack-under-scrim {
+  background: rgba(24, 30, 42, 0.18);
+}
+
+html[data-theme='light'] .dawn-pwd-field,
+html[data-theme='light'] .dawn-rr-input {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: var(--border, #ddd8ce);
+}
+
+html[data-theme='light'] .dawn-rr-chip {
+  background: rgba(28, 34, 46, 0.04);
+}
+
+html[data-theme='light'] .dawn-rr-clear {
+  background: rgba(28, 34, 46, 0.08);
+}
+
+html[data-theme='light'] .dawn-pin-btn:hover,
+html[data-theme='light'] .dawn-star-btn:hover {
+  background: rgba(28, 34, 46, 0.06);
+}
+
+html[data-theme='light'] .dawn-sa-btn {
+  background: #64748b;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .dawn-sa-btn--accent {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .dawn-sa-btn--warning {
+  background: #d97706;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .dawn-sa-btn--danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+html[data-theme='light'] .dawn-zoom-slot.is-ghost {
+  background: rgba(28, 34, 46, 0.04);
+  border-color: rgba(28, 34, 46, 0.12);
+}
+
+/* Light Style: paper (solid crisp paper, no backdrop blur) */
+html[data-theme='light'][data-light-style='paper'] .dawn-notice-card,
+html[data-theme='light'][data-light-style='paper'] .dawn-sheet-panel,
+html[data-theme='light'][data-light-style='paper'] .dawn-page-stack-sheet,
+html[data-theme='light'][data-light-style='paper'] .dawn-zoom-surface,
+html[data-theme='light'][data-light-style='paper'] .dawn-pwd-cal,
+html[data-theme='light'][data-light-style='paper'] .dawn-rr-cal {
+  background: #ffffff;
+  border-color: var(--border, #dad4c9);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme='light'][data-light-style='paper'] .dawn-morph-pill:not(.dawn-morph-pill--work):not(.dawn-morph-pill--rest) {
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Light Style: frost (pastel frosted surfaces) */
+html[data-theme='light'][data-light-style='frost'] .dawn-notice-card,
+html[data-theme='light'][data-light-style='frost'] .dawn-pwd-cal,
+html[data-theme='light'][data-light-style='frost'] .dawn-rr-cal {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  -webkit-backdrop-filter: var(--page-glass-filter, blur(18px) saturate(145%));
+  backdrop-filter: var(--page-glass-filter, blur(18px) saturate(145%));
+}
+
+/* Light Style: liquid (crystal specular edges & low-haze high-saturation glass) */
+html[data-theme='light'][data-light-style='liquid'] .dawn-notice-card,
+html[data-theme='light'][data-light-style='liquid'] .dawn-pwd-cal,
+html[data-theme='light'][data-light-style='liquid'] .dawn-rr-cal,
+html[data-theme='light'][data-light-style='liquid'] .dawn-sheet-panel {
+  background: var(--page-glass-background);
+  border: var(--page-glass-border);
+  box-shadow: var(--light-card-shadow);
+  -webkit-backdrop-filter: var(--page-glass-filter);
+  backdrop-filter: var(--page-glass-filter);
+}
+
+html[data-theme='light'][data-light-style='liquid'] .dawn-prism-lens {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.78), rgba(240, 248, 255, 0.32) 60%, rgba(255, 255, 255, 0.65));
+  box-shadow:
+    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(98, 136, 196, 0.24),
+    0 4px 14px rgba(22, 42, 78, 0.1);
+}
+
+/* ==========================================================================
+ * Reduced Motion: html[data-motion-mode='reduced'] & prefers-reduced-motion
+ * ========================================================================== */
+
+html[data-motion-mode='reduced'] .dawn-prism-lens,
+html[data-motion-mode='reduced'] .dawn-prism-mag,
+html[data-motion-mode='reduced'] .dawn-prism-icon,
+html[data-motion-mode='reduced'] .dawn-notice-stage,
+html[data-motion-mode='reduced'] .dawn-notice-card,
+html[data-motion-mode='reduced'] .dawn-pwd-u,
+html[data-motion-mode='reduced'] .dawn-pwd-cal-day,
+html[data-motion-mode='reduced'] .dawn-star-outline,
+html[data-motion-mode='reduced'] .dawn-star-fill,
+html[data-motion-mode='reduced'] .dawn-sc-brush,
+html[data-motion-mode='reduced'] .dawn-sc-box,
+html[data-motion-mode='reduced'] .dawn-sc-check {
+  transition-duration: 0.01ms !important;
+}
+
+html[data-motion-mode='reduced'] .dawn-prism-dock.is-held .dawn-prism-lens {
+  scale: 1 1;
+}
+
+html[data-motion-mode='reduced'] .dawn-pwd-cal-grid,
+html[data-motion-mode='reduced'] .dawn-rr-pill,
+html[data-motion-mode='reduced'] .dawn-rr-cell.is-on,
+html[data-motion-mode='reduced'] .dawn-pin-btn.is-striking .dawn-pin-svg,
+html[data-motion-mode='reduced'] .dawn-sc-batch-wrap {
+  animation: none !important;
+}
+
+html[data-motion-mode='reduced'] .dawn-sheet-panel,
+html[data-motion-mode='reduced'] .dawn-notice-card,
+html[data-motion-mode='reduced'] .dawn-page-stack-sheet,
+html[data-motion-mode='reduced'] .dawn-zoom-surface {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dawn-prism-lens,
+  .dawn-prism-mag,
+  .dawn-prism-icon,
+  .dawn-notice-stage,
+  .dawn-notice-card,
+  .dawn-pwd-u,
+  .dawn-pwd-cal-day,
+  .dawn-star-outline,
+  .dawn-star-fill,
+  .dawn-sc-brush,
+  .dawn-sc-box,
+  .dawn-sc-check {
+    transition-duration: 0.01ms !important;
+  }
+
+  .dawn-prism-dock.is-held .dawn-prism-lens {
+    scale: 1 1;
+  }
+
+  .dawn-pwd-cal-grid,
+  .dawn-rr-pill,
+  .dawn-rr-cell.is-on,
+  .dawn-pin-btn.is-striking .dawn-pin-svg,
+  .dawn-sc-batch-wrap {
+    animation: none !important;
+  }
+}

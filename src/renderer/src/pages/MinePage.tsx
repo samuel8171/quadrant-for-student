@@ -3,6 +3,7 @@ import { Coins, Settings } from 'lucide-react'
 import { dateKey } from '../../../shared/dateKey'
 import { selectMoneyStats } from '../../../shared/money'
 import GlassSettingsDialog, { type SettingsSection } from '../components/GlassSettingsDialog'
+import ActivityHeatmapWidget from '../components/mine/ActivityHeatmapWidget'
 import BalanceWidget from '../components/mine/BalanceWidget'
 import DashboardGlass from '../components/mine/DashboardGlass'
 import MoneyTrendWidget from '../components/mine/MoneyTrendWidget'
@@ -89,6 +90,9 @@ export default function MinePage({ active = true }: { active?: boolean } = {}): 
             </div>
           </section>
         )}
+        <section className="mine-heatmap-section" aria-label="活动热力图">
+          <ActivityHeatmapWidget today={today} />
+        </section>
       </div>
 
       {settingsOpen && (

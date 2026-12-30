@@ -1,26 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
+import { Maximize2, Pause, Play, RotateCcw, X } from 'lucide-react'
 import Sidebar from './components/Sidebar'
 import DockGlass from './components/glass/DockGlass'
 import LeaveConfirmDialog from './components/LeaveConfirmDialog'
 import SplashScreen from './components/SplashScreen'
 import TutorialOverlay from './components/tutorial/TutorialOverlay'
+import { MorphPill } from './components/dawn/MorphPill'
+import { RewindUndo } from './components/dawn/RewindUndo'
+import {
+  PomodoroFocusView,
+  RestSproutIcon,
+  WorkMonitorIcon,
+  formatPomodoroTime
+} from './components/now/PomodoroFocusView'
 import { isEmptyData } from '../../shared/defaults'
+import { useIsMobileViewport } from './hooks/useIsMobileViewport'
 import { useThemeStore } from './lib/themeSettings'
 import { useIconStore } from './lib/iconSettings'
 import { useSplashSettingsStore } from './lib/splashSettings'
 import { useMotionSettingsStore } from './lib/motionSettings'
 import { useTutorialStore } from './state/tutorialStore'
-import GoalsPage from './pages/GoalsPage'
+import NowPage from './pages/NowPage'
 import QuadrantPage from './pages/QuadrantPage'
 import WeeklyPage from './pages/WeeklyPage'
-import ReviewPage from './pages/ReviewPage'
+import NotesPage from './pages/NotesPage'
 import MinePage from './pages/MinePage'
 import { installInertialScroll } from './lib/inertialScroll'
 import { useAppStore, type Page } from './state/appStore'
 import { useAndroidShell } from './lib/useAndroidShell'
 
-const PAGE_ORDER: Page[] = ['goals', 'quadrant', 'weekly', 'review', 'mine']
+const PAGE_ORDER: Page[] = ['now', 'quadrant', 'weekly', 'notes', 'mine']
 
 export default function App(): JSX.Element {
   const page = useAppStore((s) => s.page)
@@ -31,8 +41,41 @@ export default function App(): JSX.Element {
   const init = useAppStore((s) => s.init)
   const applyEscalations = useAppStore((s) => s.applyEscalations)
   const pendingPage = useAppStore((s) => s.pendingPage)
+  const pendingNotesTab = useAppStore((s) => s.pendingNotesTab)
+  const pendingReviewClose = useAppStore((s) => s.pendingReviewClose)
   const resolveLeave = useAppStore((s) => s.resolveLeave)
+  const undoEntry = useAppStore((s) => s.undoEntry)
+  const executeUndo = useAppStore((s) => s.executeUndo)
+  const dismissUndo = useAppStore((s) => s.dismissUndo)
+  const pomodoroMode = useAppStore((s) => s.pomodoroMode)
+  const pomodoroStatus = useAppStore((s) => s.pomodoroStatus)
+  const pomodoroRemainingMs = useAppStore((s) => s.pomodoroRemainingMs)
+  const pomodoroFullscreen = useAppStore((s) => s.pomodoroFullscreen)
+  const pomodoroTaskLabel = useAppStore((s) => s.pomodoroTaskLabel)
+  const togglePomodoro = useAppStore((s) => s.togglePomodoro)
+  const resetPomodoro = useAppStore((s) => s.resetPomodoro)
+  const setPomodoroFullscreen = useAppStore((s) => s.setPomodoroFullscreen)
+  const isMobile = useIsMobileViewport()
+  const [morphOpen, setMorphOpen] = useState(false)
   useAndroidShell({ loaded, saveNow })
+
+  // 全局番茄钟计时器：仅在 running 时挂载，idle/paused 时零后台开销，切换任意标签持续存活。
+  useEffect(() => {
+    if (pomodoroStatus !== 'running') return
+    const id = window.setInterval(() => useAppStore.getState().tickPomodoro(Date.now()), 250)
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') useAppStore.getState().tickPomodoro(Date.now())
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [pomodoroStatus])
+
+  useEffect(() => {
+    if (pomodoroStatus === 'idle' || pomodoroFullscreen) setMorphOpen(false)
+  }, [pomodoroStatus, pomodoroFullscreen])
 
   const prevIndexRef = useRef(0)
   const firstRef = useRef(true)
@@ -173,20 +216,110 @@ export default function App(): JSX.Element {
                   style={isActive ? undefined : { display: 'none' }}
                   aria-hidden={isActive ? undefined : true}
                 >
-                  {p === 'goals' && <GoalsPage />}
+                  {p === 'now' && <NowPage active={isActive} />}
                   {p === 'quadrant' && <QuadrantPage active={isActive} />}
                   {p === 'weekly' && <WeeklyPage />}
-                  {p === 'review' && <ReviewPage active={isActive} />}
+                  {p === 'notes' && <NotesPage active={isActive} />}
                   {p === 'mine' && <MinePage active={isActive} />}
                 </div>
               )
             })
           )}
         </main>
-        {pendingPage && (
+        {(pendingPage || pendingNotesTab || pendingReviewClose) && (
           <LeaveConfirmDialog
             onResolve={(action) => resolveLeave(action)}
             onCancel={() => resolveLeave('cancel')}
+          />
+        )}
+        {isMobile && !recoveryData && pomodoroStatus !== 'idle' && !pomodoroFullscreen && (
+          <MorphPill
+            open={morphOpen}
+            onOpenChange={setMorphOpen}
+            placement="bottom"
+            tone={pomodoroMode}
+            compactWidth={148}
+            compactHeight={40}
+            expandedWidth={332}
+            expandedHeight={176}
+            ariaLabel={pomodoroMode === 'work' ? '番茄专注胶囊' : '番茄休息胶囊'}
+            compactContent={
+              <div className="app-pomo-pill-mini">
+                <span className={`app-pomo-pill-dot app-pomo-pill-dot--${pomodoroMode}${pomodoroStatus === 'running' ? ' is-running' : ''}`} />
+                {pomodoroMode === 'work' ? <WorkMonitorIcon size={14} /> : <RestSproutIcon size={14} />}
+                <strong className="app-pomo-pill-time">{formatPomodoroTime(pomodoroRemainingMs)}</strong>
+              </div>
+            }
+            expandedContent={
+              <div className="app-pomo-pill-full">
+                <div className="app-pomo-pill-head">
+                  <div className="app-pomo-pill-meta">
+                    {pomodoroMode === 'work' ? <WorkMonitorIcon size={16} /> : <RestSproutIcon size={16} />}
+                    <span>
+                      {pomodoroMode === 'work'
+                        ? pomodoroStatus === 'paused' ? '专注已暂停' : '专注中'
+                        : pomodoroStatus === 'paused' ? '休息已暂停' : '休息中'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="app-pomo-pill-close"
+                    aria-label="收起番茄钟胶囊"
+                    onClick={() => setMorphOpen(false)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+                <div className="app-pomo-pill-center">
+                  <strong className="app-pomo-pill-big-time">{formatPomodoroTime(pomodoroRemainingMs)}</strong>
+                  {pomodoroTaskLabel.trim() && (
+                    <span className="app-pomo-pill-task">{pomodoroTaskLabel}</span>
+                  )}
+                </div>
+                <div className="app-pomo-pill-actions">
+                  <button
+                    type="button"
+                    className="app-pomo-pill-btn primary"
+                    onClick={() => togglePomodoro()}
+                  >
+                    {pomodoroStatus === 'running' ? <Pause size={14} /> : <Play size={14} />}
+                    <span>{pomodoroStatus === 'running' ? '暂停' : '继续'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="app-pomo-pill-btn"
+                    onClick={resetPomodoro}
+                  >
+                    <RotateCcw size={14} />
+                    <span>重置</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="app-pomo-pill-btn"
+                    onClick={() => {
+                      setMorphOpen(false)
+                      setPomodoroFullscreen(true)
+                    }}
+                  >
+                    <Maximize2 size={14} />
+                    <span>沉浸</span>
+                  </button>
+                </div>
+              </div>
+            }
+          />
+        )}
+        {!mountedPages.includes('now') && pomodoroFullscreen && (
+          <PomodoroFocusView isMobile={isMobile} />
+        )}
+        {isMobile && undoEntry && (
+          <RewindUndo
+            entryId={undoEntry.id}
+            label={undoEntry.label}
+            detail={undoEntry.detail}
+            durationMs={undoEntry.durationMs}
+            onRestore={executeUndo}
+            onDismiss={dismissUndo}
           />
         )}
         <TutorialOverlay />

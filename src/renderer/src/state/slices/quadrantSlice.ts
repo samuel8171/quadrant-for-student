@@ -45,8 +45,8 @@ export function createQuadrantSlice(
   | 'applyEscalations'
 > {
   return {
-    addEvent: (text, quadrant, worldX, worldY, view) => {
-      const event = eventRules.createEvent(text, quadrant, worldX, worldY, view)
+    addEvent: (text, quadrant, worldX, worldY, view, categoryId) => {
+      const event = eventRules.createEvent(text, quadrant, worldX, worldY, view, categoryId)
       const current = get().data
       const data = withQuadrantLayout(current, [...current.events, event])
       saveSoon(data)

@@ -213,7 +213,8 @@ export default function QuadrantCanvasStage({
                   style={{
                     left: preview.x * UNIT,
                     top: -preview.y * UNIT,
-                    width: display.width * UNIT
+                    width: preview.widthPx ?? autoEventWidth(display.text, Boolean(display.categoryId)) * UNIT,
+                    ...(preview.heightPx ? { height: preview.heightPx } : {})
                   }}
                 />
               )}

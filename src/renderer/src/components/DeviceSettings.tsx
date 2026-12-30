@@ -3,6 +3,7 @@ import {
   Check, Copy, Download, ExternalLink, FolderOpen, Play, RefreshCw, Upload, X
 } from 'lucide-react'
 import AppIcon from './AppIcon'
+import { TimeWheelPicker } from './dawn/WheelPicker'
 import { version } from '../../../../package.json'
 import {
   STUDENT_LATEST_RELEASE_API,
@@ -612,9 +613,23 @@ export function NotificationSettings(): JSX.Element {
       {option('course', '上课提醒')}
       {option('settlement', '日结提醒')}
       {option('review', '周日复盘提醒')}
-      <div>提醒时间<input aria-label="周日复盘提醒时间" type="time" value={options.reviewTime}
-        disabled={busy || !enabled || !options.review}
-        onChange={event => { if (event.target.value) update({ reviewTime: event.target.value }) }} /></div>
+      <div>
+        提醒时间
+        <span className="settings-time-wrap">
+          <TimeWheelPicker
+            value={options.reviewTime}
+            minTime="00:00"
+            maxTime="23:55"
+            stepMin={5}
+            disabled={busy || !enabled || !options.review}
+            triggerClassName="settings-time-trigger"
+            ariaLabel="周日复盘提醒时间"
+            onChange={(nextTime) => {
+              if (nextTime) update({ reviewTime: nextTime })
+            }}
+          />
+        </span>
+      </div>
     </div>
   </>
 }

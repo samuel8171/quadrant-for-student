@@ -6,7 +6,24 @@
 }
 
 html[data-desktop-wallpaper] {
-  --wallpaper-shade: linear-gradient(rgb(10 12 17 / .36), rgb(10 12 17 / .53));
+  --wallpaper-shade: linear-gradient(rgb(10 12 17 / .44), rgb(10 12 17 / .60));
+}
+
+/* Under high-contrast dark custom wallpapers, lift frosted card backing & secondary text legibility */
+html[data-desktop-wallpaper]:not([data-theme='light']) {
+  --text-secondary: #cbd5e4;
+  --page-glass-background:
+    linear-gradient(140deg, rgb(190 214 248 / clamp(0, calc(0.08 * var(--glass-specular-scale, 1)), 0.30)), transparent 65%),
+    rgb(16 21 30 / clamp(0.18, calc(0.64 * var(--glass-opacity-scale, 1)), 0.94));
+}
+
+html[data-desktop-wallpaper]:not([data-theme='light']) .dawn-gm-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(8, 11, 18, 0.54) 0%,
+    rgba(8, 11, 18, 0.34) 48%,
+    rgba(8, 11, 18, 0.18) 100%
+  );
 }
 
 html[data-desktop-wallpaper] body {
@@ -14,7 +31,7 @@ html[data-desktop-wallpaper] body {
 }
 
 html[data-desktop-wallpaper] .content {
-  background: rgb(12 15 21 / .14);
+  background: rgb(10 13 20 / .20);
 }
 
 /*
@@ -33,6 +50,7 @@ html[data-page-glass] :is(
   --glass-entry-y: 0px;
   position: relative;
   animation: none;
+  will-change: auto;
 }
 
 html[data-page-glass] .page-switch-up:not(.settings-pane) { --glass-entry-y: 24px; }
@@ -52,6 +70,8 @@ html[data-page-glass] :is(.page-enter-left, .week-slide-right, .day-slide-right)
     .week-slide-left, .week-slide-right, .day-slide-left, .day-slide-right
   ):not(:where(.page-switch--mine, .settings-pane)) :is(
     .page-header, .subtask-topbar, .subtask-header, .goal-column, .group-card,
+    .now-card, .now-reminder-card, .goals-compact-card,
+    .notes-composer, .note-card, .week-notes-drawer,
     .quadrant-viewport, .quadrant-list-column,
     .planner-header, .week-topbar, .day-topbar, .week-grid, .day-scroll, .preset-panel, .settle-card, .week-ledger,
     .review-sliders, .review-writing-area, .review-records,
@@ -90,6 +110,8 @@ html[data-page-glass] [data-quadrant-view] {
 html[data-page-glass] :is(.login-card, .storage-notice),
 html[data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -119,7 +141,7 @@ html[data-page-glass] .content :is(
 }
 
 html[data-page-glass] .content :is(.page-header, .subtask-topbar) {
-  padding: 8px 12px;
+  padding: 6px 12px;
 }
 
 html[data-page-glass] .content .quadrant-header {
@@ -164,6 +186,8 @@ html[data-page-glass] .content .quadrant-viewport {
 /* 当用户主动调节全局透明度/磨砂度/高光时，无壁纸的深色桌面面板也同步响应 */
 html[data-glass-custom-opacity]:not([data-theme='light']):not([data-page-glass]) .content :is(
   .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card
@@ -187,6 +211,8 @@ html[data-glass-custom-opacity]:not([data-theme='light']):not([data-page-glass])
 html[data-motion-mode='reduced'][data-page-glass] :is(.login-card, .storage-notice),
 html[data-motion-mode='reduced'][data-page-glass] .content :is(
   .page-header, .subtask-topbar, .goal-column, .group-card, .quadrant-list-column,
+  .now-card, .now-reminder-card, .goals-compact-card,
+  .notes-composer, .note-card, .week-notes-drawer,
   .week-grid, .day-scroll, .preset-panel, .settle-card,
   .review-sliders, .review-writing-area, .review-records, .week-ledger,
   .money-widget, .mine-utility-card

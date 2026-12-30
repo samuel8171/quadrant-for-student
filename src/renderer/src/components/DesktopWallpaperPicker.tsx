@@ -4,6 +4,7 @@ import {
   BACKGROUNDS, DEFAULT_LAYOUT, importWallpaper, loadBackgrounds, readLayout, saveLayout,
   showWallpaper, texture, wallpaperSize, wallpaperViewport, type Wallpaper, type WallpaperLayout
 } from '../lib/desktopWallpaper'
+import { ElasticTabs } from './dawn/ElasticTabs'
 import ValueSlider from './ValueSlider'
 
 const controls = [
@@ -82,11 +83,19 @@ export default function DesktopWallpaperPicker(): JSX.Element {
       </div>
       {error && <p role="alert">{error}</p>}
       <h4>显示选项</h4>
-      <div className="settings-segments">
-        {(['center', 'stretch', 'cover'] as const).map((fit, i) =>
-          <button type="button" key={fit} disabled={!current.id} onClick={() => apply({ ...layout, fit })}
-            aria-pressed={layout.fit === fit}>{['居中', '拉伸', '覆盖'][i]}</button>)}
-      </div>
+      <ElasticTabs
+        size="sm"
+        fullWidth
+        semantics="pressed"
+        ariaLabel="背景填充模式"
+        value={layout.fit}
+        onChange={(fit) => apply({ ...layout, fit })}
+        items={[
+          { value: 'center', label: '居中', disabled: !current.id },
+          { value: 'stretch', label: '拉伸', disabled: !current.id },
+          { value: 'cover', label: '覆盖', disabled: !current.id }
+        ]}
+      />
       {controls.map(({ key, label, min, max }) => <div className="settings-slider" key={key}>
         <div>{label}<span>{layout[key]}%</span></div>
         <ValueSlider label={label} value={layout[key]} min={min} max={max} step={1} format={n => `${n}%`}

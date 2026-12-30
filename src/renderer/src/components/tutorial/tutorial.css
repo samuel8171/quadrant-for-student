@@ -13,6 +13,11 @@
   transition: opacity 180ms ease;
 }
 
+.tutorial-spotlight.is-success .dawn-sp-ring {
+  stroke: #38c172;
+  filter: drop-shadow(0 0 10px rgba(56, 193, 114, 0.72));
+}
+
 .tutorial-ring {
   position: fixed;
   border-radius: 14px;

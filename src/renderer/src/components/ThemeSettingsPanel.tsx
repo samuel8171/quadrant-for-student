@@ -7,6 +7,7 @@ import { MOTION_MODES, useMotionSettingsStore } from '../lib/motionSettings'
 import { useSplashSettingsStore } from '../lib/splashSettings'
 import { LIGHT_STYLES, THEME_MODES, useThemeStore } from '../lib/themeSettings'
 import AppIcon from './AppIcon'
+import { ElasticTabs } from './dawn/ElasticTabs'
 import SplashScreen from './SplashScreen'
 
 /**
@@ -28,10 +29,19 @@ export default function ThemeSettingsPanel(): JSX.Element {
 
   return <div className="settings-fields settings-scroll theme-settings">
     <h4>外观</h4>
-    <div className="settings-segments" role="group" aria-label="外观">
-      {THEME_MODES.map(item => <button type="button" key={item.value} aria-pressed={mode === item.value}
-        onClick={() => set({ mode: item.value })}>{item.label}</button>)}
-    </div>
+    <ElasticTabs
+      className="settings-elastic-tabs"
+      size="md"
+      fullWidth
+      semantics="pressed"
+      ariaLabel="外观"
+      value={mode}
+      onChange={(nextMode) => set({ mode: nextMode })}
+      items={THEME_MODES.map((item) => ({
+        value: item.value,
+        label: item.label
+      }))}
+    />
     <p className="theme-settings-status" aria-live="polite">
       {mode === 'system' ? `系统当前为${resolved === 'light' ? '浅色' : '深色'}，正在使用${resolved === 'light' ? '浅色' : '深色'}主题。` :
         `已固定为${resolved === 'light' ? '浅色' : '深色'}主题。`}
@@ -75,19 +85,20 @@ export default function ThemeSettingsPanel(): JSX.Element {
     </div>
 
     <h4>界面动画</h4>
-    <div className="settings-segments" role="group" aria-label="界面动画">
-      {MOTION_MODES.map((item) => (
-        <button
-          type="button"
-          key={item.value}
-          data-testid={`motion-mode-btn-${item.value}`}
-          aria-pressed={motionMode === item.value}
-          onClick={() => setMotionMode(item.value)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
+    <ElasticTabs
+      className="settings-elastic-tabs"
+      size="md"
+      fullWidth
+      semantics="pressed"
+      ariaLabel="界面动画"
+      value={motionMode}
+      onChange={setMotionMode}
+      items={MOTION_MODES.map((item) => ({
+        value: item.value,
+        label: item.label,
+        dataTestId: `motion-mode-btn-${item.value}`
+      }))}
+    />
     <p className="theme-settings-status" aria-live="polite">
       {MOTION_MODES.find((item) => item.value === motionMode)?.hint}
     </p>

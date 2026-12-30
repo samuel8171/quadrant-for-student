@@ -27,7 +27,7 @@ export const AXIS_GAP_PX = 10
 export const AXIS_GAP_UNITS = AXIS_GAP_PX / UNIT
 export const EDGE_MARGIN_PX = 10
 export const MAX_EVENT_WIDTH_UNITS = 20
-export const MIN_EVENT_WIDTH_UNITS = 6
+export const MIN_EVENT_WIDTH_UNITS = 2.5
 export const EVENT_HEIGHT_UNITS = 1.6
 
 export const QUADRANT_ORDER = [2, 1, 3, 4] as const
@@ -89,6 +89,51 @@ export function clampOrigin(
   }
 }
 
+/**
+ * 画布最小缩放下限：确保至少有一条轴（宽或高）完整撑满视口，
+ * 从而四条画布边界最多只能同时露出左右两条或上下两条，绝不同时露出三条及以上。
+ */
+export function minCanvasZoom(
+  bounds: WorldBounds,
+  width: number,
+  height: number
+): number {
+  if (width <= 0 || height <= 0) return MIN_ZOOM
+  const worldWidth = Math.max(1, bounds.maxX - bounds.minX) * UNIT
+  const worldHeight = Math.max(1, bounds.maxY - bounds.minY) * UNIT
+  const fit = Math.min(width / worldWidth, height / worldHeight)
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fit))
+}
+
+/**
+ * 约束画布相机：
+ * - 缩放不低于 `minCanvasZoom(bounds, width, height)`（至少一轴撑满视口）；
+ * - 撑满视口的轴紧贴视口边沿（不拖出空白区）；
+ * - 小于视口的轴保持在视口内居中（仅该轴两侧共露两条边）。
+ */
+export function clampCanvasView(
+  view: ViewState,
+  width: number,
+  height: number,
+  bounds: WorldBounds = DEFAULT_WORLD_BOUNDS
+): ViewState {
+  if (width <= 0 || height <= 0) return view
+  const minZoom = minCanvasZoom(bounds, width, height)
+  const zoom = clampZoom(view.zoom, minZoom)
+  const scale = UNIT * zoom
+  const spanX = (bounds.maxX - bounds.minX) * scale
+  const spanY = (bounds.maxY - bounds.minY) * scale
+  const panX =
+    spanX >= width
+      ? Math.min(-bounds.minX * scale, Math.max(width - bounds.maxX * scale, view.panX))
+      : (width - (bounds.minX + bounds.maxX) * scale) / 2
+  const panY =
+    spanY >= height
+      ? Math.min(bounds.maxY * scale, Math.max(height + bounds.minY * scale, view.panY))
+      : (height + (bounds.minY + bounds.maxY) * scale) / 2
+  return { zoom, panX, panY }
+}
+
 /** Fit the complete world bounds in the viewport while preserving room for card edges. */
 export function fitBounds(
   bounds: WorldBounds,
@@ -140,8 +185,33 @@ export function zoomAt(
   }
 }
 
-export function autoEventWidth(text: string): number {
-  const estimated = Math.ceil(text.length * 0.9) + 2
+function visualLineUnits(line: string): number {
+  let units = 0
+  for (const ch of line) {
+    const code = ch.codePointAt(0) ?? 0
+    // CJK / full-width characters (~13px @ 13px font = 0.65u); ASCII / half-width (~7.4px = 0.37u).
+    const isWide =
+      (code >= 0x2e80 && code <= 0xa4cf) ||
+      (code >= 0xac00 && code <= 0xd7af) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0xfe30 && code <= 0xfe6f) ||
+      (code >= 0xff00 && code <= 0xff60) ||
+      (code >= 0xffe0 && code <= 0xffe6) ||
+      code >= 0x1f300
+    units += isWide ? 0.65 : 0.37
+  }
+  return units
+}
+
+/**
+ * 贴合文字内容并保持左右留白恒定的事件块宽度（世界单位，1u = 20px）。
+ * 恒定水平留白 = 20px（左右各 10px）+ 2px 描边 = 1.1u；带左侧分类小方块时额外补 1.0u（18px 图标 + 6px 间距 - 4px 左内缩）。
+ */
+export function autoEventWidth(text: string, hasCategory = false): number {
+  const lines = text.split(/\r?\n/)
+  const textUnits = lines.reduce((max, line) => Math.max(max, visualLineUnits(line)), 0)
+  const padUnits = 1.1 + (hasCategory ? 1.0 : 0)
+  const estimated = Math.round((textUnits + padUnits) * 10) / 10
   return Math.min(MAX_EVENT_WIDTH_UNITS, Math.max(MIN_EVENT_WIDTH_UNITS, estimated))
 }
 

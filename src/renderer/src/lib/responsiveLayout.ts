@@ -2,6 +2,11 @@ export const MOBILE_BREAKPOINT = 767
 export const MOBILE_NAV_MIN_HEIGHT = 64
 export const TOUCH_TARGET_MIN = 44
 
+/** Synchronous check for whether the current viewport is within the mobile breakpoint. */
+export function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth <= MOBILE_BREAKPOINT
+}
+
 /**
  * Three-tier single-row button presentation:
  * - `full`: full desktop label + icon

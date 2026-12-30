@@ -259,6 +259,8 @@
 }
 
 .day-event-overview-time {
+  position: relative;
+  z-index: 1;
   font-size: 10px;
   line-height: 1.2;
   color: rgba(255, 255, 255, 0.78);
@@ -266,6 +268,49 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.day-event-head,
+.day-event-meta,
+.day-event-remark {
+  position: relative;
+  z-index: 1;
+}
+
+/* 周计划日视图分类水印图标：右下微旋转略出血，保留核心主体完整，文字层盖在其上 */
+.day-event-watermark {
+  position: absolute;
+  right: -4px;
+  bottom: -5px;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  color: color-mix(in oklab, var(--item-color, #ffffff) 74%, #ffffff);
+  opacity: 0.18;
+}
+
+.day-event.inline-meta .day-event-watermark {
+  right: -2px;
+  bottom: -3px;
+}
+
+.preset-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.preset-cat-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
 }
 
 /* 拖动中的块体跟随指针，吸附结果由独立的落点轮廓表示。 */

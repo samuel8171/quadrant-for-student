@@ -9,6 +9,34 @@
   overflow-y: auto;
 }
 
+.review-page.is-embedded {
+  padding: 0 2px 16px;
+}
+
+.review-header--embedded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.review-embedded-caption {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.review-page.is-embedded .review-header-actions {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
 .review-view {
   flex: 1;
   display: flex;
@@ -51,7 +79,8 @@
   color: var(--text-secondary);
 }
 
-.review-btn.ghost:hover {
+.review-btn.ghost:hover,
+.review-btn.ghost.is-active {
   color: var(--text);
   border-color: var(--accent);
 }
@@ -307,12 +336,10 @@
 
 .page-switch-up {
   animation: page-switch-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform, opacity;
 }
 
 .page-switch-down {
   animation: page-switch-down 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: transform, opacity;
 }
 
 @keyframes page-switch-up {

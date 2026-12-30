@@ -59,8 +59,15 @@ html[data-desktop-wallpaper] .weekly-shell {
 }
 
 .planner-nav { display: flex; flex: none; gap: 4px; }
+.planner-nav-tabs { flex: none; }
+.planner-nav-tabs .dawn-et-btn,
+.planner-nav-tabs .dawn-et-clip-item {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
 
-.planner-nav button, .planner-day-heading {
+.planner-day-heading {
   appearance: none;
   border: 0;
   border-radius: 8px;
@@ -72,12 +79,12 @@ html[data-desktop-wallpaper] .weekly-shell {
   white-space: nowrap;
 }
 
-.planner-nav button[aria-pressed='true'], .planner-day-heading[aria-pressed='true'] {
+.planner-day-heading[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   color: var(--text);
 }
 
-.planner-nav button:hover, .planner-day-heading:hover { color: var(--text); }
+.planner-day-heading:hover { color: var(--text); }
 .planner-header .week-nav { margin-inline-start: 0; }
 .planner-header .streak-value { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planner-header .streak { min-width: 0; }
@@ -392,7 +399,96 @@ html[data-desktop-wallpaper][data-page-glass] .weekly-shell :is(.week-grid, .day
 
 .planner-form { display: grid; gap: 12px; }
 .planner-form h3, .planner-form p { margin: 0; }
-.planner-form label { display: grid; gap: 5px; min-width: 0; }
+.planner-form label,
+.planner-form .planner-field { display: grid; gap: 5px; min-width: 0; }
+.planner-form .planner-field > span { font-size: inherit; color: inherit; }
+.planner-date-picker-trigger {
+  min-height: 36px;
+}
+.planner-commitment-swipe {
+  border-radius: var(--radius-lg);
+}
+.planner-snooze-modal {
+  display: grid;
+  gap: 12px;
+}
+.dawn-datetime-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dawn-datetime-row > .dawn-sd-picker-wrap {
+  flex: 1.35 1 0;
+  min-width: 0;
+}
+.dawn-datetime-row > .dawn-wp-picker-wrap {
+  flex: 0.9 1 0;
+  min-width: 0;
+}
+.dawn-datetime-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.dawn-datetime-clear:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+.create-mode-tabs {
+  margin-bottom: 6px;
+}
+.settle-quota-gauge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settle-quota-gauge-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.settle-quota-gauge-dial {
+  flex: none;
+}
+.settle-quota-gauge-dial .dawn-bg--compact .dawn-bg-dial {
+  width: 84px;
+  height: 56px;
+}
+.settle-quota-gauge-dial .dawn-bg--compact .dawn-bg-value {
+  font-size: 14px;
+  bottom: 4px;
+}
+.settle-night-time .dawn-wp-picker-wrap {
+  width: auto;
+  min-width: 108px;
+}
+.settle-night-time-trigger {
+  min-height: 32px;
+  padding: 4px 10px;
+}
+.qcb-toggle-tabs {
+  flex: none;
+}
+.quadrant-view-tabs {
+  flex: none;
+}
+.quadrant-list-swipe {
+  border-radius: var(--radius-md);
+}
+.settings-time-wrap {
+  display: inline-flex;
+  min-width: 112px;
+}
 .planner-form input, .planner-form select, .planner-form textarea, .planner-controls input, .planner-controls select {
   box-sizing: border-box;
   max-width: 100%;
@@ -649,12 +745,13 @@ html[data-desktop-wallpaper] .weekly-shell .day-event.is-course-block {
   }
   .planner-header { margin-top: calc(24px + var(--safe-top)); gap: 4px; padding-inline: 4px; }
   .planner-nav { gap: 0; }
-  .planner-nav button { padding-inline: 7px; }
+  .planner-nav-tabs .dawn-et-btn,
+  .planner-nav-tabs .dawn-et-clip-item { min-height: 44px; height: 44px; padding-inline: 8px; }
   .planner-header .week-nav { gap: 0; }
   .planner-header .week-nav .icon-btn { width: 36px; height: 44px; }
   .planner-header .streak-value { padding-inline: 5px; }
   .planner-streak-prefix { display: none; }
-  .planner-nav button, .planner-day-heading { min-height: 44px; }
+  .planner-day-heading { min-height: 44px; }
   .timetable-icon-btn { width: 38px; height: 38px; }
   .timetable-date-pill { height: 38px; }
   .planner-day-heading .timetable-day-full { display: none; }
@@ -694,6 +791,7 @@ html[data-desktop-wallpaper] .weekly-shell .day-event.is-course-block {
 }
 
 @media (max-width: 369px) {
-  .planner-nav button { padding-inline: 4px; font-size: 13px; }
+  .planner-nav-tabs .dawn-et-btn,
+  .planner-nav-tabs .dawn-et-clip-item { padding-inline: 5px; font-size: 12.5px; }
   .planner-header .week-nav .icon-btn { width: 32px; min-width: 32px; }
 }

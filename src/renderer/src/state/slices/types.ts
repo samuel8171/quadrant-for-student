@@ -1,7 +1,12 @@
 import type {
   AppData,
+  CategoryIconId,
+  CustomCountdown,
+  EventCategory,
   EventGroup,
   LedgerEntry,
+  NoteItem,
+  NoteRepeatRule,
   Quadrant,
   QuadrantEvent,
   ReviewDraft,
@@ -13,12 +18,42 @@ import type { CommitmentScope, CommitmentSource } from '../../../../shared/commi
 import type { MoneyQuotaPatch } from '../../../../shared/money'
 import type { ViewState } from '../../lib/quadrantMath'
 
-export type Page = 'goals' | 'quadrant' | 'weekly' | 'review' | 'mine'
+export type Page = 'now' | 'quadrant' | 'weekly' | 'notes' | 'mine'
+export type NavPageTarget = Page | 'goals' | 'review'
+export type NotesTab = 'notes' | 'review'
+export type PomodoroMode = 'work' | 'rest'
+export type PomodoroStatus = 'idle' | 'running' | 'paused'
 export type PlannerTarget = {
   kind: 'week' | 'courses' | 'day' | 'commitments' | 'settlement'
   date: string
   scope?: 'day' | 'week'
 }
+
+export interface UndoEntry {
+  id: string
+  label: string
+  detail?: string
+  createdAt: number
+  durationMs: number
+  restore: () => void
+}
+
+export type PushUndoInput = Omit<UndoEntry, 'id' | 'createdAt' | 'durationMs'> & {
+  durationMs?: number
+}
+
+export interface NoteCreateInput {
+  title: string
+  body?: string
+  dueDate?: string
+  dueTimeMin?: number
+  repeatRule?: NoteRepeatRule
+  categoryId?: string
+  pinned?: boolean
+  starred?: boolean
+}
+
+export type NotePatchInput = Partial<Omit<NoteItem, 'id' | 'createdAt'>>
 
 export interface DayAnswers {
   videoMin: number
@@ -46,7 +81,13 @@ export interface AppState {
   storageNotice: string
   recoveryMode: boolean
   init: () => Promise<void>
-  setPage: (page: Page) => void
+  setPage: (page: NavPageTarget) => void
+  notesTab: NotesTab
+  pendingNotesTab: NotesTab | null
+  nowGoalsStackOpen: boolean
+  setNowGoalsStackOpen: (open: boolean) => void
+  openGoalsView: (goalId?: string) => void
+  requestNotesTab: (tab: NotesTab) => void
   quadrantCardToOpen: string | null
   openQuadrantCard: (id: string) => void
   clearQuadrantCardToOpen: () => void
@@ -65,7 +106,14 @@ export interface AppState {
   updateSubtaskTitle: (goalId: string, subtaskId: string, title: string) => void
   updateSubtaskRemark: (goalId: string, subtaskId: string, remark: string) => void
   deleteSubtask: (goalId: string, subtaskId: string) => void
-  addEvent: (text: string, quadrant: Quadrant, worldX: number, worldY: number, view: ViewState) => void
+  addEvent: (
+    text: string,
+    quadrant: Quadrant,
+    worldX: number,
+    worldY: number,
+    view: ViewState,
+    categoryId?: string
+  ) => void
   updateEvent: (id: string, patch: Partial<QuadrantEvent>, view: ViewState) => void
   deleteEvent: (id: string, cancelBinding?: boolean) => void
   moveEvent: (id: string, worldX: number, worldY: number, view: ViewState) => void
@@ -103,9 +151,13 @@ export interface AppState {
   cutEvent: (id: string) => void
   pasteEvent: (view: ViewState, targetX?: number, targetY?: number) => void
   applyEscalations: () => void
+  addCategory: (fields: { name: string; color: string; icon: CategoryIconId }) => EventCategory | null
+  updateCategory: (id: string, patch: Partial<Pick<EventCategory, 'name' | 'color' | 'icon'>>) => void
+  deleteCategory: (id: string) => void
   addPreset: (fields: {
     title: string
     color: string
+    categoryId?: string
     quadrant: Quadrant
     durationMin: number
     remark: string
@@ -117,6 +169,7 @@ export interface AppState {
     date: string
     title: string
     color: string
+    categoryId?: string
     quadrant: Quadrant
     startMin: number
     endMin: number
@@ -146,15 +199,74 @@ export interface AppState {
   exitTutorialSandbox: (keepFixture?: boolean) => void
   reviewDraft: ReviewDraft
   reviewEdit: ReviewDraft
+  reviewOpen: boolean
+  pendingReviewClose: boolean
   pendingPage: Page | null
+  openReview: () => void
+  closeReview: () => void
   setReviewEdit: (patch: Partial<ReviewDraft>) => void
   saveReviewDraft: () => void
   discardReviewDraft: () => void
-  requestPage: (page: Page) => void
+  requestPage: (page: NavPageTarget) => void
   plannerTarget: PlannerTarget | null
   openPlannerTarget: (target: PlannerTarget) => void
   clearPlannerTarget: () => void
   resolveLeave: (action: 'save' | 'discard' | 'cancel') => void
+  // Pomodoro slice (survives tab switching, persisted in localStorage)
+  pomodoroMode: PomodoroMode
+  pomodoroStatus: PomodoroStatus
+  pomodoroWorkMin: number
+  pomodoroRestMin: number
+  pomodoroLongRestMin: number
+  pomodoroCyclesTotal: number
+  pomodoroCycleIndex: number
+  pomodoroCompletedInCycle: number
+  pomodoroRemainingMs: number
+  pomodoroTargetEndMs: number | null
+  pomodoroFullscreen: boolean
+  pomodoroTaskLabel: string
+  startPomodoro: (nowMs?: number) => void
+  pausePomodoro: (nowMs?: number) => void
+  resumePomodoro: (nowMs?: number) => void
+  togglePomodoro: (nowMs?: number) => void
+  resetPomodoro: () => void
+  skipPomodoroPhase: () => void
+  setPomodoroMode: (mode: PomodoroMode) => void
+  setPomodoroDurations: (patch: {
+    workMin?: number
+    restMin?: number
+    longRestMin?: number
+    cyclesTotal?: number
+  }) => void
+  setPomodoroFullscreen: (open: boolean) => void
+  setPomodoroTaskLabel: (label: string) => void
+  tickPomodoro: (nowMs?: number) => void
+  // Notes slice (persisted in AppData.notes)
+  addNote: (input: NoteCreateInput) => NoteItem | null
+  updateNote: (id: string, patch: NotePatchInput) => void
+  deleteNote: (id: string) => void
+  deleteNotesBatch: (ids: readonly string[]) => void
+  toggleNoteDone: (id: string, options?: { skipRepeatAdvance?: boolean }) => void
+  toggleNotePin: (id: string) => void
+  toggleNoteStar: (id: string) => void
+  snoozeNote: (id: string, snoozedUntil: string, nextDueDate?: string) => void
+  batchUpdateNotes: (
+    ids: readonly string[],
+    patch: Partial<Pick<NoteItem, 'done' | 'pinned' | 'starred'>>
+  ) => void
+  restoreNotesSnapshot: (notes: NoteItem[]) => void
+  // Now dashboard slice (persisted in AppData.nowDashboard)
+  setMotto: (motto: string) => void
+  addCountdown: (title: string, targetDate: string) => CustomCountdown | null
+  updateCountdown: (id: string, patch: Partial<Pick<CustomCountdown, 'title' | 'targetDate'>>) => void
+  deleteCountdown: (id: string) => void
+  markReviewSavedForWeek: (weekMonday: string) => void
+  recordFocusSession: (date: string) => void
+  // Global undo slice (in-memory, powers DawnUI rewind-undo)
+  undoEntry: UndoEntry | null
+  pushUndo: (input: PushUndoInput) => void
+  executeUndo: () => void
+  dismissUndo: () => void
   setMoneyEnabled: (enabled: boolean) => void
   updateMoneyQuotas: (patch: MoneyQuotaPatch, mode: 'immediate' | 'next-week') => void
   clearPendingMoneyConfig: () => void

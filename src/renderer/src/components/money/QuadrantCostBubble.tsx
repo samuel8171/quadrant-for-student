@@ -11,6 +11,12 @@ import {
   type ViewState
 } from '../../lib/quadrantMath'
 import GlassSurface from '../glass/GlassSurface'
+import { ElasticTabs } from '../dawn/ElasticTabs'
+
+const BILLABLE_ITEMS = [
+  { value: 'free' as const, label: '不计费' },
+  { value: 'billable' as const, label: '计费' }
+]
 
 /** 小时输入的允许上界，由域模型的时长上限换算（10 小时）。 */
 const MAX_HOURS = MAX_DURATION_MIN / 60
@@ -221,24 +227,16 @@ export default function QuadrantCostBubble({
       >
       <div className="qcb-line qcb-line--toggle">
         <span className="qcb-label">是否计费</span>
-        <div className="qcb-toggle" role="group" aria-label="是否计费">
-          <button
-            type="button"
-            className={`qcb-opt${billable ? '' : ' active'}`}
-            aria-pressed={!billable}
-            onClick={() => setBillable(false)}
-          >
-            不计费
-          </button>
-          <button
-            type="button"
-            className={`qcb-opt${billable ? ' active' : ''}`}
-            aria-pressed={billable}
-            onClick={() => setBillable(true)}
-          >
-            计费
-          </button>
-        </div>
+        <ElasticTabs
+          className="qcb-toggle-tabs"
+          size="sm"
+          semantics="pressed"
+          stopPropagation
+          ariaLabel="是否计费"
+          value={billable ? 'billable' : 'free'}
+          onChange={(val) => setBillable(val === 'billable')}
+          items={BILLABLE_ITEMS}
+        />
       </div>
 
       <label className="qcb-line qcb-line--hours">

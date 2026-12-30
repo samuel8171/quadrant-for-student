@@ -3,6 +3,7 @@ import {
   WEEK_COLORS,
   type AppData,
   type CanvasBounds,
+  type EventCategory,
   type EventGroup,
   type Goal,
   type LedgerDay,
@@ -19,8 +20,11 @@ import {
   type WeekPreset,
   type WeekSettlement
 } from '../shared/types'
+import { isCategoryIconId, isHexColor, normalizeHexColor } from '../shared/categories'
 import { DEFAULT_MONEY_CONFIG } from '../shared/money'
 import { decodeAppData } from '../shared/appDataCodec'
+import { normalizeNotes } from '../shared/notes'
+import { normalizeNowDashboard } from '../shared/nowDashboard'
 
 export function serializeData(data: AppData): string {
   return JSON.stringify(data, null, 2)
@@ -53,6 +57,9 @@ export function parseData(raw: string): AppData {
       )
     : []
   const money = normalizeMoney(parsed.money)
+  const categories = normalizeCategories(parsed.categories)
+  const notes = normalizeNotes(parsed.notes)
+  const nowDashboard = normalizeNowDashboard(parsed.nowDashboard)
   const eventGroups = Array.isArray(parsed.eventGroups)
     ? parsed.eventGroups.map((group) => normalizeEventGroup(group)).filter((group): group is EventGroup => group !== null)
     : []
@@ -65,13 +72,16 @@ export function parseData(raw: string): AppData {
     version: 2,
     goals,
     events: linkedEvents,
+    ...(categories ? { categories } : {}),
     eventGroups,
     ...(canvasBounds ? { canvasBounds } : {}),
     weekPresets,
     weekEvents,
     weekCounterOffset:
       typeof parsed.weekCounterOffset === 'number' ? parsed.weekCounterOffset : 0,
-    ...(money ? { money } : {})
+    ...(money ? { money } : {}),
+    ...(notes ? { notes } : {}),
+    ...(nowDashboard ? { nowDashboard } : {})
   }
 }
 
@@ -345,10 +355,10 @@ function normalizeWeekPreset(raw: Record<string, unknown>): WeekPreset {
   return {
     id: String(raw.id ?? ''),
     title: String(raw.title ?? ''),
-    color:
-      typeof raw.color === 'string' && (WEEK_COLORS as readonly string[]).includes(raw.color)
-        ? raw.color
-        : WEEK_COLORS[0],
+    color: isHexColor(raw.color) ? normalizeHexColor(raw.color) : WEEK_COLORS[0],
+    ...(typeof raw.categoryId === 'string' && raw.categoryId.trim()
+      ? { categoryId: raw.categoryId.trim() }
+      : {}),
     quadrant: isQuadrant(raw.quadrant) ? raw.quadrant : 1,
     durationMin: normalizeDuration(raw.durationMin),
     remark: typeof raw.remark === 'string' ? raw.remark : '',
@@ -376,10 +386,10 @@ function normalizeWeekEvent(raw: Record<string, unknown>): WeekEvent {
         ? raw.date
         : todayKey(),
     title: String(raw.title ?? ''),
-    color:
-      typeof raw.color === 'string' && (WEEK_COLORS as readonly string[]).includes(raw.color)
-        ? raw.color
-        : WEEK_COLORS[0],
+    color: isHexColor(raw.color) ? normalizeHexColor(raw.color) : WEEK_COLORS[0],
+    ...(typeof raw.categoryId === 'string' && raw.categoryId.trim()
+      ? { categoryId: raw.categoryId.trim() }
+      : {}),
     quadrant: isQuadrant(raw.quadrant) ? raw.quadrant : 1,
     startMin: start,
     endMin: end,
@@ -390,6 +400,27 @@ function normalizeWeekEvent(raw: Record<string, unknown>): WeekEvent {
       typeof raw.quadrantEventId === 'string' ? raw.quadrantEventId : undefined,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString()
   }
+}
+
+function normalizeCategories(raw: unknown): EventCategory[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set<string>()
+  const out: EventCategory[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) continue
+    const id = typeof item.id === 'string' ? item.id.trim() : ''
+    const name = typeof item.name === 'string' ? item.name.trim() : ''
+    if (!id || !name || seen.has(id) || !isHexColor(item.color) || !isCategoryIconId(item.icon)) continue
+    seen.add(id)
+    out.push({
+      id,
+      name,
+      color: normalizeHexColor(item.color),
+      icon: item.icon,
+      ...(typeof item.builtin === 'boolean' ? { builtin: item.builtin } : {})
+    })
+  }
+  return out.length > 0 ? out : undefined
 }
 
 function normalizeSubtask(raw: Record<string, unknown>): Subtask {
@@ -440,6 +471,9 @@ function normalizeEvent(raw: Record<string, unknown>): QuadrantEvent {
     escalateAt: typeof raw.escalateAt === 'string' ? raw.escalateAt : undefined,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
     photos: photos && photos.length > 0 ? photos : undefined,
-    ...(typeof raw.groupId === 'string' ? { groupId: raw.groupId } : {})
+    ...(typeof raw.groupId === 'string' ? { groupId: raw.groupId } : {}),
+    ...(typeof raw.categoryId === 'string' && raw.categoryId.trim()
+      ? { categoryId: raw.categoryId.trim() }
+      : {})
   }
 }
