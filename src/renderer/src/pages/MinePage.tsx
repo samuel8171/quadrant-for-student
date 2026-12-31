@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { Coins, Settings } from 'lucide-react'
-import { dateKey } from '../../../shared/dateKey'
+import { addDays, dateKey, mondayOf } from '../../../shared/dateKey'
 import { selectMoneyStats } from '../../../shared/money'
 import GlassSettingsDialog, { type SettingsSection } from '../components/GlassSettingsDialog'
 import ActivityHeatmapWidget from '../components/mine/ActivityHeatmapWidget'
 import BalanceWidget from '../components/mine/BalanceWidget'
+import CategoryTimeDonutWidget from '../components/mine/CategoryTimeDonutWidget'
 import DashboardGlass from '../components/mine/DashboardGlass'
 import MoneyTrendWidget from '../components/mine/MoneyTrendWidget'
 import NightWidget from '../components/mine/NightWidget'
-import PenaltyWidget from '../components/mine/PenaltyWidget'
 import QualityWidget, { CompletionMetric } from '../components/mine/QualityWidget'
 import { useAppStore } from '../state/appStore'
 import '../styles/mine-dashboard.css'
@@ -22,6 +22,8 @@ export default function MinePage({ active = true }: { active?: boolean } = {}): 
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const today = dateKey(new Date())
+  const fallbackWeekStart = dateKey(mondayOf(new Date()))
+  const fallbackWeekEnd = dateKey(addDays(mondayOf(new Date()), 6))
   const lastStatsRef = useRef<{ money: typeof money; today: string; stats: ReturnType<typeof selectMoneyStats> | null }>({
     money: undefined,
     today: '',
@@ -70,25 +72,30 @@ export default function MinePage({ active = true }: { active?: boolean } = {}): 
               <CompletionMetric stats={stats} />
               <MoneyTrendWidget money={money} today={today} />
               <div className="mine-insights">
-                <PenaltyWidget stats={stats} />
+                <CategoryTimeDonutWidget weekStart={stats.weekStart} weekEnd={stats.daily[6].date} />
                 <QualityWidget stats={stats} />
               </div>
             </div>
           </section>
         ) : (
-          <section className="mine-card mine-utility-card mine-money-empty" aria-label="开启账目引导">
-            <DashboardGlass />
-            <div className="mine-money-empty-body">
-              <span className="mine-money-empty-icon" aria-hidden="true"><Coins size={22} /></span>
-              <div>
-                <strong>金钱系统未开启</strong>
-                <p>可在设置中开启并自定义时币、娱币周额度与日额度。</p>
+          <>
+            <section className="mine-card mine-utility-card mine-money-empty" aria-label="开启账目引导">
+              <DashboardGlass />
+              <div className="mine-money-empty-body">
+                <span className="mine-money-empty-icon" aria-hidden="true"><Coins size={22} /></span>
+                <div>
+                  <strong>金钱系统未开启</strong>
+                  <p>可在设置中开启并自定义时币、娱币周额度与日额度。</p>
+                </div>
+                <button type="button" className="mine-money-empty-btn" onClick={() => openSettings('money')}>
+                  前往金钱设置
+                </button>
               </div>
-              <button type="button" className="mine-money-empty-btn" onClick={() => openSettings('money')}>
-                前往金钱设置
-              </button>
-            </div>
-          </section>
+            </section>
+            <section aria-label="事件分类时间占比">
+              <CategoryTimeDonutWidget weekStart={fallbackWeekStart} weekEnd={fallbackWeekEnd} />
+            </section>
+          </>
         )}
         <section className="mine-heatmap-section" aria-label="活动热力图">
           <ActivityHeatmapWidget today={today} />

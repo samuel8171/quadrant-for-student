@@ -6,12 +6,13 @@
  * https://polyformproject.org/licenses/noncommercial/1.0.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   clamp,
   createSpringLoop,
   DimSpring,
+  elev,
   evaluateDismissGesture,
   isReducedMotion,
   lerp,
@@ -24,7 +25,7 @@ export interface ZoomIntoItem {
   title?: string
   /** Compact grid card view */
   card: React.ReactNode
-  /** Fullscreen expanded view */
+  /** Maximized card view */
   detail: React.ReactNode
   /** Optional class applied to the grid tile */
   className?: string
@@ -48,6 +49,27 @@ interface RectBox {
   y: number
   w: number
   h: number
+}
+
+function readViewportMetrics(): { vw: number; vh: number; safeTop: number; safeBottom: number } {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { vw: 390, vh: 760, safeTop: 0, safeBottom: 0 }
+  }
+  const style = window.getComputedStyle(document.documentElement)
+  const parsePx = (prop: string, fallback: number): number => {
+    const raw = style.getPropertyValue(prop).trim()
+    if (raw.endsWith('px')) {
+      const n = parseFloat(raw)
+      if (Number.isFinite(n) && n >= 0) return n
+    }
+    return fallback
+  }
+  const vw = document.documentElement.clientWidth || window.innerWidth || 390
+  const appH = parsePx('--app-height', 0)
+  const vh = appH > 100 ? Math.min(appH, window.innerHeight || appH) : window.innerHeight || 760
+  const safeTop = parsePx('--safe-top', 0)
+  const safeBottom = parsePx('--safe-bottom', 0)
+  return { vw, vh, safeTop, safeBottom }
 }
 
 export function ZoomInto({
@@ -75,13 +97,15 @@ export function ZoomInto({
   const gridRef = useRef<HTMLDivElement | null>(null)
   const overlayCardRef = useRef<HTMLDivElement | null>(null)
   const overlayBackdropRef = useRef<HTMLDivElement | null>(null)
+  const topbarRef = useRef<HTMLDivElement | null>(null)
   const detailWrapRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const loopRef = useRef<SpringLoopHandle | null>(null)
 
   const originRectRef = useRef<RectBox>({ x: 16, y: 120, w: 160, h: 120 })
-  const tSpringRef = useRef(new DimSpring(0, [220, 24]))
-  const pullSpringRef = useRef(new DimSpring(0, [300, 28]))
+  const targetRectRef = useRef<RectBox>({ x: 14, y: 64, w: 362, h: 520 })
+  const tSpringRef = useRef(new DimSpring(0, [200, 22]))
+  const pullSpringRef = useRef(new DimSpring(0, [260, 24]))
   const activeIdRef = useRef(activeId)
   activeIdRef.current = activeId
 
@@ -106,44 +130,97 @@ export function ZoomInto({
   })
 
   const measureSlot = useCallback((id: string): RectBox => {
+    const { vw, vh } = readViewportMetrics()
     const el = slotRefs.current.get(id)
     if (el) {
       const r = el.getBoundingClientRect()
       if (r.width > 0 && r.height > 0) {
-        return { x: r.left, y: r.top, w: r.width, h: r.height }
+        return {
+          x: clamp(r.left, 8, Math.max(8, vw - r.width - 8)),
+          y: clamp(r.top, 8, Math.max(8, vh - r.height - 8)),
+          w: Math.min(r.width, vw - 16),
+          h: Math.min(r.height, vh - 16)
+        }
       }
     }
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 390
     return { x: 16, y: 120, w: vw - 32, h: 140 }
+  }, [])
+
+  /**
+   * Compute DawnUI Zoom Into maximized floating card bounds strictly inside safe viewport:
+   * generous inset around all 4 edges so it reads unmistakably as a maximized card (not a
+   * full-bleed page) and is mathematically guaranteed never to escape the viewport.
+   */
+  const computeTargetCardRect = useCallback((): RectBox => {
+    const { vw, vh, safeTop, safeBottom } = readViewportMetrics()
+    const marginX = clamp(Math.round(vw * 0.045), 14, 22)
+    const topMargin = safeTop + 20
+    const bottomMargin = safeBottom + 20
+    const maxW = Math.max(240, vw - marginX * 2)
+    const maxH = Math.max(260, vh - topMargin - bottomMargin)
+
+    const topbarH = topbarRef.current?.getBoundingClientRect().height ?? 44
+    const contentH = detailWrapRef.current?.scrollHeight ?? 0
+    const scrollPadY = 26
+    const preferredH = contentH > 0 ? Math.ceil(topbarH + contentH + scrollPadY) : Math.round(maxH * 0.72)
+    const h = clamp(preferredH, Math.min(280, maxH), maxH)
+    const x = Math.round((vw - maxW) / 2)
+    const y = Math.round(topMargin + Math.max(0, (maxH - h) / 2))
+
+    return { x, y, w: maxW, h }
   }, [])
 
   // Trigger open / close spring transitions + hard unmount timer on close (<= 280ms)
   useEffect(() => {
     if (activeId) {
       originRectRef.current = measureSlot(activeId)
+      targetRectRef.current = computeTargetCardRect()
       setRenderedId(activeId)
-      tSpringRef.current.tune(220, 24).set(1)
+      tSpringRef.current.tune(200, 22).set(1)
       pullSpringRef.current.set(0)
       loopRef.current?.wake()
       return
     }
     if (renderedId) {
       originRectRef.current = measureSlot(renderedId)
-      tSpringRef.current.tune(360, 34).set(0)
-      pullSpringRef.current.tune(420, 36).set(0)
+      tSpringRef.current.tune(340, 32).set(0)
+      pullSpringRef.current.tune(400, 34).set(0)
       loopRef.current?.wake()
       const timer = window.setTimeout(() => {
         if (!activeIdRef.current) {
           if (gridRef.current) {
             gridRef.current.style.transform = ''
+            gridRef.current.style.filter = ''
             gridRef.current.style.opacity = ''
           }
           setRenderedId(null)
         }
-      }, 260)
+      }, 280)
       return () => window.clearTimeout(timer)
     }
-  }, [activeId, renderedId, measureSlot])
+  }, [activeId, renderedId, measureSlot, computeTargetCardRect])
+
+  // Re-measure maximized card bounds whenever detail content mounts or resizes
+  useLayoutEffect(() => {
+    if (!renderedId) return
+    const updateBounds = (): void => {
+      targetRectRef.current = computeTargetCardRect()
+      loopRef.current?.wake()
+    }
+    updateBounds()
+    const detailEl = detailWrapRef.current
+    if (typeof ResizeObserver !== 'undefined' && detailEl) {
+      const ro = new ResizeObserver(updateBounds)
+      ro.observe(detailEl)
+      window.addEventListener('resize', updateBounds)
+      return () => {
+        ro.disconnect()
+        window.removeEventListener('resize', updateBounds)
+      }
+    }
+    window.addEventListener('resize', updateBounds)
+    return () => window.removeEventListener('resize', updateBounds)
+  }, [renderedId, computeTargetCardRect])
 
   // Escape key closes zoomed card (capture phase)
   useEffect(() => {
@@ -159,7 +236,7 @@ export function ZoomInto({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [activeId, setActiveId])
 
-  // Self-stopping rAF loop
+  // Self-stopping rAF loop implementing DawnUI Zoom Into depth & pull-to-shrink physics
   useEffect(() => {
     if (!renderedId) return
 
@@ -172,24 +249,33 @@ export function ZoomInto({
       if (tS.step(dt, reduced)) moving = true
       if (!dragRef.current.active && pS.step(dt, reduced)) moving = true
 
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 390
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 760
+      const { vw, vh, safeTop, safeBottom } = readViewportMetrics()
       const pull = Math.max(0, pS.x)
-      const q = clamp(tS.x * (1 - clamp(pull / 220, 0, 0.58)), 0, 1.08)
+      // DawnUI zoom-into: pulling down continuously shrinks the card back toward its grid slot
+      const q = clamp(tS.x * (1 - clamp(pull / 200, 0, 0.58)), 0, 1.04)
 
       const slot = originRectRef.current
-      const x = lerp(slot.x, 0, q)
-      const y = lerp(slot.y, 0, q) + pull * 0.55
-      const w = lerp(slot.w, vw, q)
-      const h = lerp(slot.h, vh, q)
-      const radius = lerp(16, pull > 2 ? 22 : 0, q)
+      const full = targetRectRef.current
+
+      const rawW = lerp(slot.w, full.w, q)
+      const rawH = lerp(slot.h, full.h, q)
+      const w = clamp(rawW, 48, Math.max(48, vw - 16))
+      const h = clamp(rawH, 48, Math.max(48, vh - safeTop - safeBottom - 16))
+
+      const rawX = lerp(slot.x, full.x, q)
+      const rawY = lerp(slot.y, full.y, q) + pull * 0.52
+      // Strict viewport guard: card can never escape page boundaries even during spring overshoot
+      const x = clamp(rawX, 8, Math.max(8, vw - w - 8))
+      const y = clamp(rawY, safeTop + 8, Math.max(safeTop + 8, vh - safeBottom - h - 8))
+      const radius = lerp(16, 24, clamp(q, 0, 1))
 
       const cardEl = overlayCardRef.current
       if (cardEl) {
         cardEl.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
-        cardEl.style.width = `${Math.max(40, w).toFixed(2)}px`
-        cardEl.style.height = `${Math.max(40, h).toFixed(2)}px`
-        cardEl.style.borderRadius = `${Math.max(0, radius).toFixed(1)}px`
+        cardEl.style.width = `${w.toFixed(2)}px`
+        cardEl.style.height = `${h.toFixed(2)}px`
+        cardEl.style.borderRadius = `${radius.toFixed(1)}px`
+        cardEl.style.boxShadow = elev(0.18 + clamp(q, 0, 1.15) * 0.92)
       }
 
       const bgEl = overlayBackdropRef.current
@@ -199,16 +285,17 @@ export function ZoomInto({
 
       const detailEl = detailWrapRef.current
       if (detailEl) {
-        const dOp = clamp((q - 0.35) / 0.55, 0, 1)
+        const dOp = clamp((q - 0.32) / 0.52, 0, 1)
         detailEl.style.opacity = dOp.toFixed(3)
+        detailEl.style.transform = reduced ? '' : `translateY(${((1 - dOp) * 6).toFixed(2)}px)`
       }
 
       // Recede ONLY our own grid container (never .app / body); clear when settled at 0
       const gridEl = gridRef.current
       if (gridEl) {
         if (q > 0.01 && !reduced) {
-          gridEl.style.transform = `scale(${(1 - q * 0.06).toFixed(4)})`
-          gridEl.style.opacity = `${(1 - q * 0.35).toFixed(3)}`
+          gridEl.style.transform = `scale(${(1 - q * 0.07).toFixed(4)})`
+          gridEl.style.opacity = `${(1 - q * 0.38).toFixed(3)}`
         } else {
           gridEl.style.transform = ''
           gridEl.style.opacity = ''
@@ -255,7 +342,7 @@ export function ZoomInto({
       startY: clientY,
       lastDy: 0,
       onTopbar: onBar,
-      active: onBar, // Topbar has touch-action: none -> engage immediately
+      active: onBar,
       track: new Track()
     }
     dragRef.current.track.reset(clientX, clientY)
@@ -304,7 +391,7 @@ export function ZoomInto({
 
       if (!wasActive) return
       const pull = Math.max(pullSpringRef.current.x, lastDy)
-      if (!cancelled && (pull >= 90 || evaluateDismissGesture(pull, vy, 90, 400))) {
+      if (!cancelled && (pull >= 72 || evaluateDismissGesture(pull, vy, 72, 340))) {
         setActiveId(null)
       } else {
         pullSpringRef.current.v = vy * 0.25
@@ -315,7 +402,6 @@ export function ZoomInto({
     [setActiveId]
   )
 
-  // Window-level drag tracking ensures multi-step CDP touch & pointer moves never drop
   useEffect(() => {
     if (!renderedId) return
     const onWinPointerMove = (e: PointerEvent): void => {
@@ -397,7 +483,7 @@ export function ZoomInto({
         onPointerDown={onOverlayPointerDown}
         onTouchStart={onOverlayTouchStart}
       >
-        <div className="dawn-zoom-topbar">
+        <div ref={topbarRef} className="dawn-zoom-topbar">
           <span className="dawn-zoom-grab" aria-hidden="true" />
           {openItem.title && <span className="dawn-zoom-title">{openItem.title}</span>}
           <button

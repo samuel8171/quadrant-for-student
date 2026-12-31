@@ -73,8 +73,26 @@
   --app-height: 100dvh;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Prevent stray browser/WebView blue focus rectangles on touch taps while preserving desktop keyboard :focus-visible */
+:where(button, a, [role='button'], [tabindex], summary, label):focus:not(:focus-visible),
+.gs-dialog-body:focus,
+.animated-menu-items:focus,
+.dawn-sheet-panel:focus {
+  outline: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  :where(button, a, [role='button'], [tabindex], summary, label, .dawn-prism-btn, .dawn-et-btn, .context-item, .nav-item, .modal-btn):focus,
+  :where(button, a, [role='button'], [tabindex], summary, label, .dawn-prism-btn, .dawn-et-btn, .context-item, .nav-item, .modal-btn):focus-visible {
+    outline: none !important;
+  }
 }
 
 html {

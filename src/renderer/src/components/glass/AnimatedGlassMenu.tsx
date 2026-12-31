@@ -259,7 +259,7 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
               }}
               onClick={() => run(item)}>
               {item.key === active && <motion.span className="animated-menu-highlight" aria-hidden="true"
-                layoutId={reduced ? undefined : 'highlight'} style={{ borderRadius: 7 }} transition={highlightSpring} />}
+                layoutId={reduced ? undefined : 'highlight'} style={{ borderRadius: 'max(calc(var(--gs-radius, 32px) * 0.55), calc(var(--gs-radius, 32px) - 6px))' }} transition={highlightSpring} />}
               <span className="animated-menu-label"
                 style={reduced ? undefined : ({ '--menu-stagger': `${Math.min(index, 6) * 6}ms` } as CSSProperties)}>
                 {Icon && <Icon size={15} aria-hidden="true" />}{item.label}

@@ -59,7 +59,7 @@ export function ContributionMap({
   className = '',
   ariaLabel = '活动热力图'
 }: ContributionMapProps): JSX.Element {
-  const gridWrapRef = useRef<HTMLDivElement>(null)
+  const stageWrapRef = useRef<HTMLDivElement>(null)
   const [activePos, setActivePos] = useState<{
     weekIdx: number
     dayIdx: number
@@ -101,18 +101,18 @@ export function ContributionMap({
   }, [days])
 
   const activateCell = (weekIdx: number, dayIdx: number, day: ContributionDay, target: HTMLElement): void => {
-    const wrap = gridWrapRef.current
+    const wrap = stageWrapRef.current
     if (!wrap) return
     const wr = wrap.getBoundingClientRect()
     const cr = target.getBoundingClientRect()
     const cx = cr.left - wr.left + cr.width / 2
     const cy = cr.top - wr.top
-    const flipBelow = cy < 52
+    const flipBelow = cy < 56
     setActivePos({
       weekIdx,
       dayIdx,
       day,
-      x: clamp(cx, 56, Math.max(56, wr.width - 56)),
+      x: clamp(cx, 62, Math.max(62, wr.width - 62)),
       y: flipBelow ? cy + cr.height + 8 : cy - 8,
       flipBelow
     })
@@ -152,52 +152,54 @@ export function ContributionMap({
         </div>
       </div>
 
-      <div ref={gridWrapRef} className="dawn-cm-scroll">
-        <div className="dawn-cm-body">
-          <div className="dawn-cm-dow-col" aria-hidden="true">
-            <span className="dawn-cm-month-spacer" />
-            {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-              <span key={d} className="dawn-cm-dow">
-                {d === 0 || d === 2 || d === 4 ? DOW_LABELS[d] : ''}
-              </span>
-            ))}
-          </div>
+      <div ref={stageWrapRef} className="dawn-cm-stage">
+        <div className="dawn-cm-scroll">
+          <div className="dawn-cm-body">
+            <div className="dawn-cm-dow-col" aria-hidden="true">
+              <span className="dawn-cm-month-spacer" />
+              {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                <span key={d} className="dawn-cm-dow">
+                  {d === 0 || d === 2 || d === 4 ? DOW_LABELS[d] : ''}
+                </span>
+              ))}
+            </div>
 
-          <div className="dawn-cm-weeks">
-            {weeks.map((col, wIdx) => {
-              const mLabel = monthLabels.find((m) => m.weekIdx === wIdx)?.label ?? ''
-              const isWeekActive = activePos?.weekIdx === wIdx
-              return (
-                <div
-                  key={wIdx}
-                  className={`dawn-cm-week${isWeekActive ? ' is-week-active' : ''}`}
-                >
-                  <span className="dawn-cm-month" aria-hidden="true">
-                    {mLabel}
-                  </span>
-                  {col.map((cell, dIdx) => {
-                    if (!cell) {
-                      return <span key={`empty-${wIdx}-${dIdx}`} className="dawn-cm-cell is-empty" aria-hidden="true" />
-                    }
-                    const isActive = activePos?.weekIdx === wIdx && activePos?.dayIdx === dIdx
-                    return (
-                      <button
-                        key={cell.date}
-                        type="button"
-                        className={`dawn-cm-cell lv-${cell.level}${isActive ? ' is-active' : ''}`}
-                        aria-label={`${formatDayZh(cell.date)}：${cell.count} ${unitLabel}`}
-                        onMouseEnter={(e) => activateCell(wIdx, dIdx, cell, e.currentTarget)}
-                        onFocus={(e) => activateCell(wIdx, dIdx, cell, e.currentTarget)}
-                        onClick={(e) => {
-                          activateCell(wIdx, dIdx, cell, e.currentTarget)
-                          onSelectDay?.(cell)
-                        }}
-                      />
-                    )
-                  })}
-                </div>
-              )
-            })}
+            <div className="dawn-cm-weeks">
+              {weeks.map((col, wIdx) => {
+                const mLabel = monthLabels.find((m) => m.weekIdx === wIdx)?.label ?? ''
+                const isWeekActive = activePos?.weekIdx === wIdx
+                return (
+                  <div
+                    key={wIdx}
+                    className={`dawn-cm-week${isWeekActive ? ' is-week-active' : ''}`}
+                  >
+                    <span className="dawn-cm-month" aria-hidden="true">
+                      {mLabel}
+                    </span>
+                    {col.map((cell, dIdx) => {
+                      if (!cell) {
+                        return <span key={`empty-${wIdx}-${dIdx}`} className="dawn-cm-cell is-empty" aria-hidden="true" />
+                      }
+                      const isActive = activePos?.weekIdx === wIdx && activePos?.dayIdx === dIdx
+                      return (
+                        <button
+                          key={cell.date}
+                          type="button"
+                          className={`dawn-cm-cell lv-${cell.level}${isActive ? ' is-active' : ''}`}
+                          aria-label={`${formatDayZh(cell.date)}：${cell.count} ${unitLabel}`}
+                          onMouseEnter={(e) => activateCell(wIdx, dIdx, cell, e.currentTarget)}
+                          onFocus={(e) => activateCell(wIdx, dIdx, cell, e.currentTarget)}
+                          onClick={(e) => {
+                            activateCell(wIdx, dIdx, cell, e.currentTarget)
+                            onSelectDay?.(cell)
+                          }}
+                        />
+                      )
+                    })}
+                  </div>
+                )
+              })}
+            </div>
           </div>
         </div>
 

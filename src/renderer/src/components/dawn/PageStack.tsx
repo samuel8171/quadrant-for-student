@@ -185,6 +185,13 @@ export function PageStack({
     }
   }, [renderedLayers])
 
+  // Reset scrollTop when switching sub-pages inside the same single-layer PageStack (e.g. Goals -> Subtasks)
+  useEffect(() => {
+    if (!open) return
+    const scrollEl = scrollRefs.current.get('__single__')
+    if (scrollEl) scrollEl.scrollTop = 0
+  }, [open, overlayTitle])
+
   // Escape key pops top layer (capture phase)
   useEffect(() => {
     if (depth === 0) return
@@ -265,7 +272,11 @@ export function PageStack({
         const y = s.x - above * 4
         const scale = reduced ? 1 : 1 - above * 0.05
         el.style.top = `${topPx}px`
-        el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`
+        if (Math.abs(y) < 0.05 && Math.abs(1 - scale) < 0.0005) {
+          el.style.transform = ''
+        } else {
+          el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`
+        }
         el.style.visibility = s.x >= vh - 1 ? 'hidden' : 'visible'
       }
 

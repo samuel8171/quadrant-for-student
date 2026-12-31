@@ -269,11 +269,11 @@
   }
 
   .sidebar .dawn-prism-dock--embedded.is-held .dawn-prism-btn.nav-item {
-    opacity: 0.56;
+    opacity: 0.6;
   }
 
-  .sidebar .dawn-prism-dock--embedded.is-held .dawn-prism-btn.nav-item.active {
-    opacity: 0.16;
+  .sidebar .dawn-prism-dock--embedded.is-held .dawn-prism-btn.nav-item.is-under-lens {
+    opacity: 0.08;
   }
 
   .sidebar .dawn-prism-dock--embedded .dawn-prism-mag-slot {

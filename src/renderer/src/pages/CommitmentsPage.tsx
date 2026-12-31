@@ -382,6 +382,7 @@ export default function CommitmentsPage({ selectedDate, initialScope = 'day', on
       <ElasticTabs
         className="planner-scope-tabs"
         size="sm"
+        shape="rounded"
         semantics="pressed"
         ariaLabel="切换按日或按周"
         value={scope}

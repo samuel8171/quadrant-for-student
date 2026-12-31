@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Calendar, Clock, Plus, Repeat, SlidersHorizontal, Tag, X } from 'lucide-react'
 import { resolveCategories } from '../../../../shared/categories'
 import type { NoteItem, NoteRepeatRule } from '../../../../shared/notes'
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport'
+import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import { useAppStore } from '../../state/appStore'
-import { MOBILE_BREAKPOINT } from '../../lib/responsiveLayout'
 import CategoryPicker from '../CategoryPicker'
 import { BottomSheet10 } from '../dawn/BottomSheet10'
 import { PinToTop } from '../dawn/PinToTop'
@@ -11,9 +13,27 @@ import { PlainWordsDate } from '../dawn/PlainWordsDate'
 import { formatTimeMin, type PlainWordsDateResult } from '../dawn/plainWordsDateParser'
 import { RepeatRule } from '../dawn/RepeatRule'
 import { expandRepeatDates, formatRepeatRuleText, type ParsedRepeatRule } from '../dawn/repeatRuleParser'
-import { ShootDays, ShootDaysPicker, todayDateKeyLocal } from '../dawn/ShootDays'
+import { ShootDaysPicker, todayDateKeyLocal } from '../dawn/ShootDays'
 import { StarSpark } from '../dawn/StarSpark'
 import { TimeWheelPicker, parseTimeToMin } from '../dawn/WheelPicker'
+
+const COMPOSER_OPEN_SPRING = {
+  height: { type: 'spring' as const, stiffness: 320, damping: 28, mass: 0.78, restDelta: 0.5 },
+  y: { type: 'spring' as const, stiffness: 340, damping: 26, mass: 0.74 },
+  opacity: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const }
+}
+
+const COMPOSER_CLOSE_SPRING = {
+  height: { duration: 0.24, ease: [0.32, 0.72, 0, 1] as const },
+  y: { duration: 0.22, ease: [0.32, 0.72, 0, 1] as const },
+  opacity: { duration: 0.15, ease: [0.4, 0, 1, 1] as const }
+}
+
+const QUICK_ADD_SPRING = {
+  width: { type: 'spring' as const, stiffness: 380, damping: 30, mass: 0.75 },
+  opacity: { duration: 0.15, ease: [0.16, 1, 0.3, 1] as const },
+  scale: { type: 'spring' as const, stiffness: 420, damping: 30, mass: 0.7 }
+}
 
 export function toNoteRepeatRule(parsed: ParsedRepeatRule | null): NoteRepeatRule | undefined {
   if (!parsed) return undefined
@@ -39,19 +59,6 @@ export function formatNoteRepeatInput(rule: NoteRepeatRule | undefined): string 
   }).label
 }
 
-function useIsMobileViewport(): boolean {
-  const [mobile, setMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= MOBILE_BREAKPOINT : false
-  )
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const onResize = (): void => setMobile(window.innerWidth <= MOBILE_BREAKPOINT)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  return mobile
-}
-
 export interface NotesComposerProps {
   /** When provided, composer acts as an editor for this note */
   editingNote?: NoteItem | null
@@ -67,6 +74,9 @@ export default function NotesComposer({
   const storedCategories = useAppStore((s) => s.data.categories)
   const categories = useMemo(() => resolveCategories(storedCategories), [storedCategories])
   const isMobile = useIsMobileViewport()
+  const motionMode = useEffectiveMotionMode()
+  const isFullMotion = motionMode === 'full'
+  const isOsReduced = motionMode === 'os-reduced'
 
   const isEditing = Boolean(editingNote)
 
@@ -84,7 +94,6 @@ export default function NotesComposer({
   const [starred, setStarred] = useState(false)
 
   const [optionsOpen, setOptionsOpen] = useState(false)
-  const [showSyncedCalendar, setShowSyncedCalendar] = useState(false)
   const [showRepeatPanel, setShowRepeatPanel] = useState(false)
   const [showCategoryPanel, setShowCategoryPanel] = useState(false)
 
@@ -130,7 +139,6 @@ export default function NotesComposer({
     setPinned(false)
     setStarred(false)
     setOptionsOpen(false)
-    setShowSyncedCalendar(false)
     setShowRepeatPanel(false)
     setShowCategoryPanel(false)
   }, [])
@@ -147,7 +155,7 @@ export default function NotesComposer({
     [manualDateLocked, manualTimeLocked]
   )
 
-  const handleCalendarAnchorClick = useCallback((dateKey: string, timeMin: number | null) => {
+  const handleDateAnchorClick = useCallback((dateKey: string, timeMin: number | null) => {
     setDueDate(dateKey)
     setManualDateLocked(true)
     if (timeMin !== null) {
@@ -155,7 +163,6 @@ export default function NotesComposer({
       setManualTimeLocked(true)
     }
     setOptionsOpen(true)
-    setShowSyncedCalendar(true)
   }, [])
 
   const handleRepeatRuleChange = useCallback(
@@ -172,7 +179,7 @@ export default function NotesComposer({
     [dueDate, manualTimeLocked]
   )
 
-  // Expand repeat dates across a generous 90-day window so ShootDays highlights stay accurate across months
+  // Expand repeat dates across a generous 90-day window so ShootDaysPicker highlights stay accurate across months
   const calendarHighlights = useMemo<ReadonlySet<string>>(() => {
     if (!repeatRule) return new Set(repeatDates)
     const anchor = dueDate ?? todayDateKeyLocal()
@@ -226,6 +233,18 @@ export default function NotesComposer({
 
   const timeString = dueTimeMin !== undefined ? formatTimeMin(dueTimeMin) : ''
 
+  const subpanelOpenTransition = isOsReduced
+    ? { duration: 0 }
+    : isFullMotion
+      ? COMPOSER_OPEN_SPRING
+      : { duration: 0.16, ease: 'easeOut' as const }
+
+  const subpanelCloseTransition = isOsReduced
+    ? { duration: 0 }
+    : isFullMotion
+      ? COMPOSER_CLOSE_SPRING
+      : { duration: 0.12, ease: 'easeIn' as const }
+
   const richOptionsContent = (
     <div className="notes-composer-options">
       <textarea
@@ -254,16 +273,6 @@ export default function NotesComposer({
               setManualDateLocked(false)
             }}
           />
-          <button
-            type="button"
-            className={`notes-mini-toggle${showSyncedCalendar ? ' is-active' : ''}`}
-            aria-expanded={showSyncedCalendar}
-            onClick={() => setShowSyncedCalendar((v) => !v)}
-            title="展开同步日历预览"
-          >
-            <Calendar size={14} aria-hidden="true" />
-            <span>{showSyncedCalendar ? '收起日历' : '日历预览'}</span>
-          </button>
         </div>
 
         <div className="notes-picker-slot">
@@ -317,50 +326,48 @@ export default function NotesComposer({
         </button>
       </div>
 
-      {showRepeatPanel && (
-        <div className="notes-composer-subpanel">
-          <div className="notes-subpanel-label">自然语言重复规则（自动同步高亮下方日历）</div>
-          <RepeatRule
-            value={repeatText}
-            onValueChange={setRepeatText}
-            onRuleChange={handleRepeatRuleChange}
-            startDate={dueDate ?? todayDateKeyLocal()}
-            showPreview={!showSyncedCalendar}
-          />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {showRepeatPanel && (
+          <motion.div
+            key="repeat-subpanel"
+            className="notes-composer-subpanel-motion"
+            initial={isOsReduced ? false : { height: 0, opacity: 0, y: -6 }}
+            animate={{ height: 'auto', opacity: 1, y: 0, transition: subpanelOpenTransition }}
+            exit={{ height: 0, opacity: 0, y: -4, transition: subpanelCloseTransition }}
+          >
+            <div className="notes-composer-subpanel">
+              <div className="notes-subpanel-label">自然语言重复规则</div>
+              <RepeatRule
+                value={repeatText}
+                onValueChange={setRepeatText}
+                onRuleChange={handleRepeatRuleChange}
+                startDate={dueDate ?? todayDateKeyLocal()}
+                showPreview
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {showSyncedCalendar && (
-        <div className="notes-composer-subpanel notes-synced-cal">
-          <div className="notes-subpanel-label">
-            同步日历（已定位当前日期{calendarHighlights.size > 0 ? ` · 高亮 ${calendarHighlights.size} 个重复日` : ''}）
-          </div>
-          <ShootDays
-            mode="single"
-            value={dueDate ?? null}
-            highlights={calendarHighlights}
-            clearable
-            onChange={(d) => {
-              setDueDate(d)
-              setManualDateLocked(true)
-            }}
-            onClear={() => {
-              setDueDate(undefined)
-              setManualDateLocked(false)
-            }}
-          />
-        </div>
-      )}
-
-      {showCategoryPanel && (
-        <div className="notes-composer-subpanel">
-          <CategoryPicker
-            value={categoryId}
-            allowNone
-            onChange={(cat) => setCategoryId(cat?.id)}
-          />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {showCategoryPanel && (
+          <motion.div
+            key="category-subpanel"
+            className="notes-composer-subpanel-motion"
+            initial={isOsReduced ? false : { height: 0, opacity: 0, y: -6 }}
+            animate={{ height: 'auto', opacity: 1, y: 0, transition: subpanelOpenTransition }}
+            exit={{ height: 0, opacity: 0, y: -4, transition: subpanelCloseTransition }}
+          >
+            <div className="notes-composer-subpanel">
+              <CategoryPicker
+                value={categoryId}
+                allowNone
+                onChange={(cat) => setCategoryId(cat?.id)}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="notes-composer-footer">
         <div className="notes-composer-flags">
@@ -415,7 +422,7 @@ export default function NotesComposer({
           onFinishEdit?.()
           resetDraft()
         }}
-        initialDetent="full"
+        initialDetent="min"
         title="编辑随记"
       >
         <div className="notes-sheet-editor">
@@ -423,7 +430,7 @@ export default function NotesComposer({
             value={title}
             onChange={setTitle}
             onParsedChange={handleParsedDate}
-            onCalendarAnchorClick={handleCalendarAnchorClick}
+            onCalendarAnchorClick={handleDateAnchorClick}
             selectedDateKey={dueDate ?? null}
             placeholder="随记标题（支持「明天下午3点」等自然语言）"
             ariaLabel="编辑随记标题"
@@ -445,7 +452,7 @@ export default function NotesComposer({
             value={title}
             onChange={setTitle}
             onParsedChange={handleParsedDate}
-            onCalendarAnchorClick={handleCalendarAnchorClick}
+            onCalendarAnchorClick={handleDateAnchorClick}
             selectedDateKey={dueDate ?? null}
             placeholder={
               isMobile
@@ -461,7 +468,40 @@ export default function NotesComposer({
             }}
           />
         </div>
+        {/* Quick-add sits to the LEFT of the settings button so toggling options NEVER shifts the settings button's absolute position */}
         <div className="notes-composer-quick-btns">
+          <AnimatePresence initial={false}>
+            {!optionsOpen && (
+              <motion.div
+                key="quick-add-wrap"
+                className="notes-quick-add-wrap"
+                initial={isOsReduced ? false : { width: 0, opacity: 0, scale: 0.92 }}
+                animate={{
+                  width: 'auto',
+                  opacity: 1,
+                  scale: 1,
+                  transition: isOsReduced ? { duration: 0 } : QUICK_ADD_SPRING
+                }}
+                exit={{
+                  width: 0,
+                  opacity: 0,
+                  scale: 0.92,
+                  transition: isOsReduced ? { duration: 0 } : { duration: 0.16, ease: [0.4, 0, 0.2, 1] }
+                }}
+              >
+                <button
+                  type="button"
+                  className="notes-btn primary notes-quick-add"
+                  disabled={!canSubmit}
+                  onClick={handleSubmit}
+                  aria-label="添加随记"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span>记录</span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <button
             type="button"
             className={`notes-icon-btn${optionsOpen ? ' is-active' : ''}`}
@@ -472,18 +512,6 @@ export default function NotesComposer({
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
           </button>
-          {!optionsOpen && (
-            <button
-              type="button"
-              className="notes-btn primary notes-quick-add"
-              disabled={!canSubmit}
-              onClick={handleSubmit}
-              aria-label="添加随记"
-            >
-              <Plus size={16} aria-hidden="true" />
-              <span>记录</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -494,32 +522,43 @@ export default function NotesComposer({
             已自动识别：{dueDate ?? '今天'}
             {dueTimeMin !== undefined ? ` ${formatTimeMin(dueTimeMin)}` : ''}
           </span>
-          <button
-            type="button"
-            className="notes-link-btn"
-            onClick={() => {
-              setOptionsOpen(true)
-              setShowSyncedCalendar(true)
-            }}
-          >
-            在日历中调整
-          </button>
         </div>
       )}
 
-      {optionsOpen &&
-        (isMobile && !isEditing ? (
-          <BottomSheet10
-            open={optionsOpen}
-            onClose={() => setOptionsOpen(false)}
-            initialDetent="half"
-            title="详细设置"
-          >
-            {richOptionsContent}
-          </BottomSheet10>
-        ) : (
-          richOptionsContent
-        ))}
+      {isMobile && !isEditing ? (
+        <BottomSheet10
+          open={optionsOpen}
+          onClose={() => setOptionsOpen(false)}
+          initialDetent="min"
+          title="详细设置"
+        >
+          {richOptionsContent}
+        </BottomSheet10>
+      ) : (
+        <AnimatePresence initial={false}>
+          {optionsOpen && (
+            <motion.div
+              key="composer-options-collapse"
+              className="notes-composer-options-collapse"
+              initial={isOsReduced ? false : { height: 0, opacity: 0, y: -10 }}
+              animate={{
+                height: 'auto',
+                opacity: 1,
+                y: 0,
+                transition: subpanelOpenTransition
+              }}
+              exit={{
+                height: 0,
+                opacity: 0,
+                y: -8,
+                transition: subpanelCloseTransition
+              }}
+            >
+              {richOptionsContent}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
     </section>
   )
 }

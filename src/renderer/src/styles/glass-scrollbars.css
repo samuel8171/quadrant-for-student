@@ -84,7 +84,7 @@
 }
 
 /* Standard inner cards use their own border radius for the scrollbar fade zone. */
-:is(.week-grid, .day-scroll, .preset-list, .group-card-body, .quadrant-group-members, .review-records, .settle-body) {
+:is(.week-grid, .day-scroll, .preset-list, .group-card-body, .quadrant-group-members, .review-records, .settle-body, .dawn-donut-legend) {
   --os-container-radius: var(--radius-lg, 12px);
 }
 

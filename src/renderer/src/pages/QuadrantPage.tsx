@@ -1479,6 +1479,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
           <ElasticTabs
             className="quadrant-view-tabs"
             size="sm"
+            shape="rounded"
             semantics="pressed"
             ariaLabel="视图模式"
             value={viewMode}

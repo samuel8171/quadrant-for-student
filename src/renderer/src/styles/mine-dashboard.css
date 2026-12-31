@@ -577,6 +577,215 @@ html[data-motion-mode='reduced'] .money-series-line {
   to { opacity: 1; transform: translateY(0); }
 }
 
+.mine-donut-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.mine-donut-total {
+  margin-top: 0 !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mine-donut-scope-tabs {
+  flex: none;
+}
+
+/* DawnUI Spending Donut (spending-donut) */
+.dawn-donut {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  width: 100%;
+}
+
+.dawn-donut--empty {
+  gap: 14px;
+}
+
+.dawn-donut-ring-wrap {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.dawn-donut-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.dawn-donut-track {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+
+.dawn-donut-arc {
+  cursor: pointer;
+  transition: stroke-width 280ms var(--dawn-out, cubic-bezier(0.2, 0.8, 0.2, 1)), opacity 240ms ease;
+}
+
+.dawn-donut-output {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dawn-donut-pct {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dawn-donut-legend {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 158px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.dawn-donut-legend-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+
+.dawn-donut-legend-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.dawn-donut-legend-btn:active {
+  transform: scale(0.98);
+}
+
+.dawn-donut-legend-btn.is-active {
+  color: var(--text);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.05));
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.dawn-donut-badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+.dawn-donut-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dawn-donut-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dawn-donut-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dawn-donut-val {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.dawn-donut-share {
+  min-width: 30px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.dawn-donut-empty-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+html[data-theme='light'] .dawn-donut-track {
+  stroke: rgba(28, 34, 46, 0.08);
+}
+
+html[data-theme='light'] .dawn-donut-legend-btn:hover {
+  background: rgba(28, 34, 46, 0.05);
+}
+
+html[data-theme='light'] .dawn-donut-legend-btn.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, 0.72));
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+html[data-motion-mode='reduced'] .dawn-donut-arc,
+html[data-motion-mode='reduced'] .dawn-donut-legend-btn {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dawn-donut-arc,
+  .dawn-donut-legend-btn {
+    transition: none !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .dawn-donut {
+    gap: 12px;
+  }
+  .dawn-donut-ring-wrap {
+    width: 122px;
+    height: 122px;
+  }
+  .dawn-donut-pct {
+    font-size: 21px;
+  }
+}
+
 /* Light theme & page-glass integration for upgraded Mine dashboard & settings controls */
 html[data-theme='light'] .mine-page .money-widget--heatmap .dawn-cm {
   color: var(--text);

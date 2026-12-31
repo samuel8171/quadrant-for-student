@@ -6,7 +6,7 @@ const scrollAreas = [
   '.quadrant-list-view', '.quadrant-group-members',
   '.week-grid', '.day-scroll', '.preset-list', '.planner-page',
   '.review-page', '.review-records', '.gs-dialog-body', '.settle-body',
-  '.settings-scroll', '.animated-menu-items'
+  '.settings-scroll', '.animated-menu-items', '.dawn-donut-legend'
 ].join(', ')
 
 const options: PartialOptions = {

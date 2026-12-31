@@ -84,6 +84,7 @@
   --settle-line: color-mix(in srgb, var(--text) 11%, transparent);
   --settle-wash: color-mix(in srgb, var(--panel) 32%, transparent);
   --settle-chrome: color-mix(in srgb, var(--panel) 44%, transparent);
+  --menu-btn-radius: max(calc(var(--gs-radius, 32px) * 0.45), calc(var(--gs-radius, 32px) - 14px));
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -179,7 +180,7 @@
   color: var(--text-secondary);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--menu-btn-radius, max(calc(var(--gs-radius, 32px) * 0.45), calc(var(--gs-radius, 32px) - 14px)));
   cursor: pointer;
 }
 
@@ -1061,7 +1062,7 @@
   color: var(--text-secondary);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--menu-btn-radius, var(--radius-sm));
   cursor: pointer;
 }
 
@@ -1081,7 +1082,7 @@
   color: #fff;
   background: var(--danger);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--menu-btn-radius, var(--radius-sm));
   cursor: pointer;
 }
 

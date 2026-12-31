@@ -7,7 +7,14 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { computePrismLensState, isReducedMotion } from './gesturePhysics'
+import {
+  clamp,
+  computePrismLensState,
+  createSpringLoop,
+  DimSpring,
+  isReducedMotion,
+  type SpringLoopHandle
+} from './gesturePhysics'
 
 export interface PrismDockItem {
   id: string
@@ -34,6 +41,16 @@ export interface PrismDockProps {
 }
 
 const PAD_X = 6
+/** Horizontal movement (px) before leaving anchored slot hold and entering continuous scrub */
+const DRAG_DEADZONE_PX = 7
+/** Ignore sub-pixel capacitive finger tremor while holding/scrubbing */
+const POINTER_NOISE_PX = 1.2
+/** Smooth critically-damped tracking spring during scrub (fluid follow, zero finger-tremor twitch) */
+const SCRUB_SPRING = [320, 30] as const
+/** Smooth glide when pressing another slot directly before dragging */
+const PRESS_GLIDE_SPRING = [240, 22] as const
+/** Signature DawnUI Prism Dock bouncy pop spring on tap / release (matches --dawn-pop overshoot) */
+const POP_SETTLE_SPRING = [230, 19] as const
 
 export function PrismDock({
   items,
@@ -56,44 +73,92 @@ export function PrismDock({
 
   const [slotWidth, setSlotWidth] = useState<number>(64)
   const [held, setHeld] = useState(false)
+
+  const slotWidthRef = useRef<number>(slotWidth)
+  slotWidthRef.current = slotWidth
+  const itemCountRef = useRef<number>(items.length)
+  itemCountRef.current = items.length
+  const heldRef = useRef<boolean>(false)
+  heldRef.current = held
+  const initializedRef = useRef<boolean>(false)
+  const optimisticIdxRef = useRef<number | null>(null)
+
+  // Continuous lens X translation in px, synchronized between lens and counter-translated mag strip in lockstep
+  const xSpringRef = useRef<DimSpring>(new DimSpring(activeIndex * 64, POP_SETTLE_SPRING))
+  const loopRef = useRef<SpringLoopHandle | null>(null)
+
   const pointerStateRef = useRef<{
     pointerId: number | null
     startX: number
     startY: number
+    lastRawX: number
+    smoothedX: number
+    navLeft: number
+    navSlotWidth: number
     dragging: boolean
     lastSnap: number
-  }>({ pointerId: null, startX: 0, startY: 0, dragging: false, lastSnap: activeIndex })
+    suppressClick: boolean
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastRawX: 0,
+    smoothedX: 0,
+    navLeft: 0,
+    navSlotWidth: 64,
+    dragging: false,
+    lastSnap: activeIndex,
+    suppressClick: false
+  })
 
-  const applyOpticalIndex = useCallback(
-    (continuousIndex: number, width: number, instant = false) => {
-      const lensEl = lensRef.current
-      const magEl = magRef.current
-      if (!lensEl || !magEl || width <= 0) return
+  const paintOpticalPosition = useCallback((txPx: number, sw: number, isHeld: boolean) => {
+    const lensEl = lensRef.current
+    const magEl = magRef.current
+    const count = itemCountRef.current
+    if (!lensEl || !magEl || sw <= 0 || count <= 0) return
 
-      const tx = continuousIndex * width
-      if (instant) {
-        lensEl.style.transition = 'none'
-        magEl.style.transition = 'none'
-      } else {
-        lensEl.style.transition = ''
-        magEl.style.transition = ''
-      }
-      lensEl.style.translate = `${tx.toFixed(2)}px 0`
-      magEl.style.transform = `translateX(${(-tx).toFixed(2)}px)`
+    const maxTx = Math.max(0, (count - 1) * sw)
+    const safeTx = clamp(txPx, 0, maxTx)
+    const continuousIndex = safeTx / sw
+    const nearestIdx = clamp(Math.round(continuousIndex), 0, count - 1)
 
-      const reduced = isReducedMotion()
-      for (let i = 0; i < items.length; i++) {
-        const btn = btnRefs.current[i]
-        if (!btn) continue
-        const iconWrap = btn.querySelector<HTMLElement>('.dawn-prism-icon')
-        if (iconWrap) {
-          const scale = reduced ? 1 : 1 + 0.2 * Math.max(0, Math.min(1, 1 - Math.abs(continuousIndex - i)))
-          iconWrap.style.transform = held && !reduced ? `scale(${scale.toFixed(3)})` : ''
+    // Keep lens and inner magnified strip locked on the exact same frame (zero optical jitter)
+    lensEl.style.transform = `translate3d(${safeTx.toFixed(2)}px, 0, 0)`
+    magEl.style.transform = `translate3d(${(-safeTx).toFixed(2)}px, 0, 0)`
+
+    const reduced = isReducedMotion()
+    for (let i = 0; i < count; i++) {
+      const btn = btnRefs.current[i]
+      if (!btn) continue
+      btn.classList.toggle('is-under-lens', isHeld && i === nearestIdx)
+      const iconWrap = btn.querySelector<HTMLElement>('.dawn-prism-icon')
+      if (iconWrap) {
+        if (isHeld && !reduced) {
+          // DawnUI Prism Dock proximity magnification: 1 + 0.2 * clamp(1 - |n - i|, 0, 1)
+          const scale = 1 + 0.2 * clamp(1 - Math.abs(continuousIndex - i), 0, 1)
+          iconWrap.style.transform = `scale(${scale.toFixed(3)})`
+        } else {
+          iconWrap.style.transform = ''
         }
       }
-    },
-    [held, items.length]
-  )
+    }
+  }, [])
+
+  // Self-stopping rAF loop synchronizing lens & counter-translated inner strip on the exact same frame
+  useEffect(() => {
+    const loop = createSpringLoop((dt) => {
+      const reduced = isReducedMotion()
+      const xS = xSpringRef.current
+      const moving = xS.step(dt, reduced)
+      paintOpticalPosition(xS.x, slotWidthRef.current, heldRef.current)
+      return moving
+    })
+    loopRef.current = loop
+    return () => {
+      loop.destroy()
+      loopRef.current = null
+    }
+  }, [paintOpticalPosition])
 
   // Measure slot width reactively via ResizeObserver
   useLayoutEffect(() => {
@@ -103,7 +168,16 @@ export function PrismDock({
       const rect = el.getBoundingClientRect()
       const inner = Math.max(0, rect.width - PAD_X * 2)
       if (inner > 0) {
-        setSlotWidth(inner / items.length)
+        const nextSw = inner / items.length
+        slotWidthRef.current = nextSw
+        setSlotWidth(nextSw)
+        if (!heldRef.current && pointerStateRef.current.pointerId === null) {
+          const idx = optimisticIdxRef.current ?? activeIndex
+          const targetTx = idx * nextSw
+          xSpringRef.current.snap(targetTx)
+          initializedRef.current = true
+          paintOpticalPosition(targetTx, nextSw, false)
+        }
       }
     }
     measure()
@@ -114,64 +188,124 @@ export function PrismDock({
     }
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [items.length])
+  }, [items.length, activeIndex, paintOpticalPosition])
 
-  // Sync lens to activeIndex whenever not actively scrubbing
+  // Sync lens to activeIndex whenever not actively held/scrubbing
   useEffect(() => {
-    if (!held) {
-      applyOpticalIndex(activeIndex, slotWidth, isReducedMotion())
+    if (optimisticIdxRef.current === activeIndex) {
+      optimisticIdxRef.current = null
     }
-  }, [activeIndex, slotWidth, held, applyOpticalIndex])
+    if (heldRef.current || pointerStateRef.current.pointerId !== null) return
 
-  const updateFromClientX = useCallback(
-    (clientX: number): number => {
-      const el = navRef.current
-      if (!el || items.length === 0) return activeIndex
-      const rect = el.getBoundingClientRect()
-      const localX = clientX - rect.left
-      const inner = Math.max(1, rect.width - PAD_X * 2)
-      const sw = inner / items.length
-      const state = computePrismLensState(localX, PAD_X, sw, items.length)
-      applyOpticalIndex(state.continuousIndex, sw, false)
-      return state.snapIndex
+    const sw = slotWidthRef.current
+    const targetTx = activeIndex * sw
+    const xS = xSpringRef.current
+
+    if (!initializedRef.current || isReducedMotion()) {
+      initializedRef.current = true
+      xS.snap(targetTx)
+      paintOpticalPosition(targetTx, sw, false)
+      return
+    }
+
+    if (Math.abs(xS.to - targetTx) > 0.5 || Math.abs(xS.x - targetTx) > 0.5) {
+      xS.tune(POP_SETTLE_SPRING[0], POP_SETTLE_SPRING[1]).set(targetTx)
+      loopRef.current?.wake()
+    }
+  }, [activeIndex, slotWidth, paintOpticalPosition])
+
+  const computeFromCachedRect = useCallback(
+    (clientX: number, navLeft: number, sw: number) => {
+      const localX = clientX - navLeft
+      return computePrismLensState(localX, PAD_X, sw, items.length)
     },
-    [activeIndex, items.length, applyOpticalIndex]
+    [items.length]
   )
 
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>): void => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     const el = navRef.current
-    if (!el) return
+    if (!el || items.length === 0) return
+
+    const rect = el.getBoundingClientRect()
+    const inner = Math.max(1, rect.width - PAD_X * 2)
+    const sw = inner / items.length
+    slotWidthRef.current = sw
+
+    const pressed = computeFromCachedRect(e.clientX, rect.left, sw)
     pointerStateRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
+      lastRawX: e.clientX,
+      smoothedX: e.clientX,
+      navLeft: rect.left,
+      navSlotWidth: sw,
       dragging: false,
-      lastSnap: activeIndex
+      lastSnap: pressed.snapIndex,
+      suppressClick: false
     }
     try {
       el.setPointerCapture(e.pointerId)
     } catch {
       // Ignore synthetic events without active pointer
     }
+
+    // Authentic DawnUI Prism Dock: immediately pop the refractive glass lens on press!
+    heldRef.current = true
     setHeld(true)
-    const snap = updateFromClientX(e.clientX)
-    pointerStateRef.current.lastSnap = snap
+
+    // Anchor cleanly to the pressed slot's center (never jump to off-center finger noise)
+    const slotCenterTx = pressed.snapIndex * sw
+    if (isReducedMotion()) {
+      xSpringRef.current.snap(slotCenterTx)
+      paintOpticalPosition(slotCenterTx, sw, true)
+    } else {
+      xSpringRef.current.tune(PRESS_GLIDE_SPRING[0], PRESS_GLIDE_SPRING[1]).set(slotCenterTx)
+      paintOpticalPosition(xSpringRef.current.x, sw, true)
+      loopRef.current?.wake()
+    }
   }
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>): void => {
     const ps = pointerStateRef.current
     if (ps.pointerId !== e.pointerId) return
-    if (Math.abs(e.clientX - ps.startX) > 4) {
+
+    const dxFromStart = e.clientX - ps.startX
+    if (!ps.dragging) {
+      // Hold deadzone: resting thumb micro-tremor never twitches the popped prism lens
+      if (Math.abs(dxFromStart) < DRAG_DEADZONE_PX) return
       ps.dragging = true
+      ps.lastRawX = e.clientX
+      ps.smoothedX = e.clientX
+    } else {
+      // Sub-pixel capacitive noise filter while holding still during a drag
+      if (Math.abs(e.clientX - ps.lastRawX) < POINTER_NOISE_PX) return
+      ps.lastRawX = e.clientX
+      ps.smoothedX = ps.smoothedX * 0.42 + e.clientX * 0.58
     }
-    ps.lastSnap = updateFromClientX(e.clientX)
+
+    const state = computeFromCachedRect(ps.smoothedX, ps.navLeft, ps.navSlotWidth)
+    ps.lastSnap = state.snapIndex
+    if (isReducedMotion()) {
+      xSpringRef.current.snap(state.lensTranslateX)
+      paintOpticalPosition(state.lensTranslateX, ps.navSlotWidth, true)
+    } else {
+      xSpringRef.current.tune(SCRUB_SPRING[0], SCRUB_SPRING[1]).set(state.lensTranslateX)
+      loopRef.current?.wake()
+    }
   }
 
   const finishPointer = (e: React.PointerEvent<HTMLElement>, commit: boolean): void => {
     const ps = pointerStateRef.current
     if (ps.pointerId !== e.pointerId) return
+    const wasDragging = ps.dragging
+    const sw = ps.navSlotWidth || slotWidthRef.current
+    const navLeft = ps.navLeft
+    const fallbackSnap = ps.lastSnap
     ps.pointerId = null
+    ps.dragging = false
+
     const el = navRef.current
     if (el) {
       try {
@@ -180,9 +314,31 @@ export function PrismDock({
         // Ignore
       }
     }
-    const targetIdx = commit ? updateFromClientX(e.clientX) : activeIndex
+
+    heldRef.current = false
     setHeld(false)
-    applyOpticalIndex(targetIdx, slotWidth, isReducedMotion())
+    if (wasDragging) {
+      ps.suppressClick = true
+      window.setTimeout(() => {
+        ps.suppressClick = false
+      }, 60)
+    }
+
+    const releaseX = wasDragging ? ps.smoothedX : e.clientX
+    const state = computeFromCachedRect(releaseX, navLeft, sw)
+    const targetIdx = commit ? (wasDragging ? state.snapIndex : fallbackSnap) : activeIndex
+    const targetTx = targetIdx * sw
+
+    optimisticIdxRef.current = targetIdx
+    if (isReducedMotion()) {
+      xSpringRef.current.snap(targetTx)
+      paintOpticalPosition(targetTx, sw, false)
+    } else {
+      xSpringRef.current.tune(POP_SETTLE_SPRING[0], POP_SETTLE_SPRING[1]).set(targetTx)
+      paintOpticalPosition(xSpringRef.current.x, sw, false)
+      loopRef.current?.wake()
+    }
+
     if (commit && items[targetIdx] && items[targetIdx].id !== activeId) {
       onSelect(items[targetIdx].id)
     }
@@ -268,6 +424,7 @@ export function PrismDock({
             aria-label={item.ariaLabel ?? item.label}
             data-tutorial-id={item.dataTutorialId}
             onClick={(e) => {
+              if (pointerStateRef.current.suppressClick) return
               // Keyboard activation (detail === 0) or direct click fallback
               if (e.detail === 0 && item.id !== activeId) {
                 onSelect(item.id)

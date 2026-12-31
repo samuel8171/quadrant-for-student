@@ -41,6 +41,12 @@ export interface ElasticTabsProps<T extends string = string> {
    */
   semantics?: 'tab' | 'pressed' | 'radio'
   size?: 'sm' | 'md' | 'lg'
+  /**
+   * 'pill' (default): full capsule segmented control.
+   * 'rounded': rounded-square segmented control matching concentric outer header cards
+   * (inner radius = outer radius - padding).
+   */
+  shape?: 'pill' | 'rounded'
   fullWidth?: boolean
   className?: string
   ariaLabel?: string
@@ -128,6 +134,7 @@ export function ElasticTabs<T extends string = string>({
   onChange,
   semantics = 'tab',
   size = 'md',
+  shape = 'pill',
   fullWidth = false,
   className = '',
   ariaLabel,
@@ -160,6 +167,7 @@ export function ElasticTabs<T extends string = string>({
   const prevIdxRef = useRef(activeIdx)
   const stageWidthRef = useRef(0)
   const cachedRectsRef = useRef<TabRect[]>([])
+  const pillRadiusRef = useRef<string>(shape === 'rounded' ? '5px' : '999px')
   const suppressClickRef = useRef(false)
 
   const dragRef = useRef<{
@@ -190,7 +198,7 @@ export function ElasticTabs<T extends string = string>({
     if (clip && totalW > 0) {
       const clipL = clamp(safeL, 0, totalW)
       const clipR = clamp(totalW - (safeL + w), 0, totalW)
-      clip.style.clipPath = `inset(0 ${clipR.toFixed(2)}px 0 ${clipL.toFixed(2)}px round 999px)`
+      clip.style.clipPath = `inset(0 ${clipR.toFixed(2)}px 0 ${clipL.toFixed(2)}px round ${pillRadiusRef.current})`
     }
   }, [])
 
@@ -246,6 +254,11 @@ export function ElasticTabs<T extends string = string>({
     if (rects.every((r) => r.width <= 0)) return false
     stageWidthRef.current = totalW
     cachedRectsRef.current = rects
+    const pill = pillRef.current
+    if (pill && typeof window !== 'undefined') {
+      const computedR = window.getComputedStyle(pill).borderTopLeftRadius
+      if (computedR) pillRadiusRef.current = computedR
+    }
     return true
   }, [])
 
@@ -424,7 +437,7 @@ export function ElasticTabs<T extends string = string>({
       aria-label={ariaLabel}
       data-tutorial-id={dataTutorialId}
       data-testid={dataTestId}
-      className={`dawn-et dawn-et--${size}${fullWidth ? ' is-full' : ''}${className ? ` ${className}` : ''}`}
+      className={`dawn-et dawn-et--${size}${shape === 'rounded' ? ' dawn-et--rounded' : ''}${fullWidth ? ' is-full' : ''}${className ? ` ${className}` : ''}`}
       onPointerDown={stopPropagation ? (e) => e.stopPropagation() : undefined}
     >
       <div

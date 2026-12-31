@@ -289,40 +289,48 @@ export default function NotesList({ onEditNote }: NotesListProps): JSX.Element {
               return (
                 <div key={note.id} className="notes-flip-item" role="listitem">
                   <SwipeActions
-                    disabled={multiSelectMode}
-                    leftActions={[
-                      {
-                        id: 'pin',
-                        label: note.pinned ? '取消置顶' : '置顶',
-                        icon: <Pin size={15} />,
-                        tone: 'accent',
-                        onAction: () => toggleNotePin(note.id)
-                      }
-                    ]}
-                    rightActions={[
-                      {
-                        id: 'snooze',
-                        label: '推迟',
-                        icon: <Bell size={15} />,
-                        tone: 'warning',
-                        onAction: () => setSnoozeTargetId(note.id)
-                      },
-                      {
-                        id: 'edit',
-                        label: '编辑',
-                        icon: <Pencil size={15} />,
-                        tone: 'accent',
-                        onAction: () => onEditNote(note)
-                      },
-                      {
-                        id: 'delete',
-                        label: '删除',
-                        icon: <Trash2 size={15} />,
-                        tone: 'danger',
-                        fullSwipe: true,
-                        onAction: () => requestDeleteSingle(note)
-                      }
-                    ]}
+                    disabled={multiSelectMode || !isMobile}
+                    leftActions={
+                      isMobile
+                        ? [
+                            {
+                              id: 'pin',
+                              label: note.pinned ? '取消置顶' : '置顶',
+                              icon: <Pin size={15} />,
+                              tone: 'accent',
+                              onAction: () => toggleNotePin(note.id)
+                            }
+                          ]
+                        : []
+                    }
+                    rightActions={
+                      isMobile
+                        ? [
+                            {
+                              id: 'snooze',
+                              label: '推迟',
+                              icon: <Bell size={15} />,
+                              tone: 'warning',
+                              onAction: () => setSnoozeTargetId(note.id)
+                            },
+                            {
+                              id: 'edit',
+                              label: '编辑',
+                              icon: <Pencil size={15} />,
+                              tone: 'accent',
+                              onAction: () => onEditNote(note)
+                            },
+                            {
+                              id: 'delete',
+                              label: '删除',
+                              icon: <Trash2 size={15} />,
+                              tone: 'danger',
+                              fullSwipe: true,
+                              onAction: () => requestDeleteSingle(note)
+                            }
+                          ]
+                        : []
+                    }
                   >
                     <article
                       aria-selected={multiSelectMode ? isSelected : undefined}
@@ -406,17 +414,25 @@ export default function NotesList({ onEditNote }: NotesListProps): JSX.Element {
 
                       {multiSelectMode ? (
                         isSelected && <span className="note-selected-pill">已选</span>
+                      ) : isMobile ? (
+                        <div className="note-card-actions note-card-actions--mobile" data-no-swipe="">
+                          <StarSpark
+                            starred={note.starred}
+                            onToggle={() => toggleNoteStar(note.id)}
+                            size={22}
+                          />
+                        </div>
                       ) : (
-                        <div className="note-card-actions" data-no-swipe="">
+                        <div className="note-card-actions note-card-actions--desktop" data-no-swipe="">
                           <PinToTop
                             pinned={note.pinned}
                             onToggle={() => toggleNotePin(note.id)}
-                            size={16}
+                            size={19}
                           />
                           <StarSpark
                             starred={note.starred}
                             onToggle={() => toggleNoteStar(note.id)}
-                            size={17}
+                            size={20}
                           />
                           <button
                             type="button"
@@ -428,7 +444,7 @@ export default function NotesList({ onEditNote }: NotesListProps): JSX.Element {
                               setSnoozeTargetId(note.id)
                             }}
                           >
-                            <Bell size={15} aria-hidden="true" />
+                            <Bell size={18} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -440,7 +456,7 @@ export default function NotesList({ onEditNote }: NotesListProps): JSX.Element {
                               requestDeleteSingle(note)
                             }}
                           >
-                            <Trash2 size={15} aria-hidden="true" />
+                            <Trash2 size={18} aria-hidden="true" />
                           </button>
                         </div>
                       )}

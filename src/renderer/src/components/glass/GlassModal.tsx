@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { animate, AnimatePresence, motion, useIsPresent, useMotionValue, usePresence, type AnimationPlaybackControls } from 'motion/react'
 import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import { GLASS_MODAL_SPRING } from '../../lib/motion'
+import { useIsMobilePortrait } from '../../hooks/useIsMobileViewport'
+import { BottomSheet10 } from '../dawn/BottomSheet10'
 import GlassSurface from './GlassSurface'
 import { readGlassTrigger, releaseGlassTrigger, type GlassTrigger } from './glassTrigger'
 import './glass-modal-motion.css'
@@ -32,6 +34,8 @@ interface Props {
   onReopen?: () => void
   contentWidth?: string
   padding?: string
+  /** Keep centered GlassModal even on mobile portrait (e.g. Mine Settings dialog). */
+  disableMobileSheet?: boolean
 }
 
 type GlassGeometry = { width: number; height: number; x: number; y: number }
@@ -384,11 +388,32 @@ function ModalFrame({ children, onMaskClick, className = '', contentWidth, paddi
   </div>
 }
 
+function MobileSheetModal({ children, onMaskClick, className = '', closing, onExitComplete }: Props): JSX.Element {
+  const [present, safeToRemove] = usePresence()
+  const isOpen = present && !closing
+
+  return (
+    <BottomSheet10
+      open={isOpen}
+      initialDetent="min"
+      onClose={() => onMaskClick?.()}
+      onAfterClose={() => {
+        if (closing) onExitComplete?.()
+        if (!present) safeToRemove?.()
+      }}
+      className={className}
+    >
+      {children}
+    </BottomSheet10>
+  )
+}
+
 export default function GlassModal(props: Props): JSX.Element {
+  const isMobilePortrait = useIsMobilePortrait()
   const present = useIsPresent()
   const [trigger] = useState(readGlassTrigger)
   useLayoutEffect(() => releaseGlassTrigger(trigger), [trigger])
-  const { closing, onReopen } = props
+  const { closing, onReopen, disableMobileSheet } = props
   useEffect(() => {
     if (!closing || !onReopen || !trigger.element) return
     const source = trigger.element
@@ -396,6 +421,11 @@ export default function GlassModal(props: Props): JSX.Element {
     source.addEventListener('click', reopen)
     return () => source.removeEventListener('click', reopen)
   }, [closing, onReopen, trigger])
+
+  if (isMobilePortrait && !disableMobileSheet) {
+    return <MobileSheetModal {...props} />
+  }
+
   return createPortal(
     /*
      * `closing` 为真时由本组件接管退场（`onExitComplete` 负责卸载宿主）。

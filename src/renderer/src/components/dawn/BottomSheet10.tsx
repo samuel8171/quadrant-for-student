@@ -6,7 +6,7 @@
  * https://polyformproject.org/licenses/noncommercial/1.0.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   clamp,
@@ -19,19 +19,29 @@ import {
   type SpringLoopHandle
 } from './gesturePhysics'
 
-export type BottomSheetDetent = 'peek' | 'half' | 'full'
+/**
+ * Two-detent Bottom Sheet:
+ * - 'min' (legacy aliases 'peek' | 'half'): natural content-adaptive height (grows/shrinks with content)
+ * - 'max' (legacy alias 'full'): full expanded height (default 88% of viewport)
+ * Middle resting detent is intentionally removed so sheets only stop at content-fit min or max.
+ */
+export type BottomSheetDetent = 'min' | 'max' | 'peek' | 'half' | 'full'
+type CanonicalDetent = 'min' | 'max'
 
 export interface BottomSheet10Props {
   open: boolean
   onClose?: () => void
-  /** Initial detent when opening: 'peek' (0) | 'half' (1) | 'full' (2) */
+  /** Fired after the closing spring finishes and the sheet unmounts */
+  onAfterClose?: () => void
+  /** Initial detent when opening: defaults to 'min' (content-adaptive height) */
   initialDetent?: BottomSheetDetent
   /** Controlled detent */
   detent?: BottomSheetDetent
-  onDetentChange?: (detent: BottomSheetDetent) => void
-  /** Viewport height fractions for [peek, half, full] (default [0.24, 0.52, 0.88]) */
+  onDetentChange?: (detent: CanonicalDetent) => void
+  /** Maximum expanded viewport height fraction (default 0.88). Legacy 3-tuple still accepted (uses index 2). */
   detentRatios?: readonly [number, number, number]
-  /** Allow swiping below peek or tapping backdrop / Esc to close (default true) */
+  maxRatio?: number
+  /** Allow swiping below min or tapping backdrop / Esc to close (default true) */
   dismissible?: boolean
   /** Optional header title */
   title?: string
@@ -50,12 +60,12 @@ export interface BottomSheet10Props {
   children: React.ReactNode
 }
 
-const DETENT_NAMES: readonly BottomSheetDetent[] = ['peek', 'half', 'full']
 const OVERSHOOT_SKIRT = 28
+const MIN_FLOOR_HEIGHT = 112
+const DETENT_GAP_THRESHOLD = 28
 
-function detentToIndex(d: BottomSheetDetent): number {
-  const idx = DETENT_NAMES.indexOf(d)
-  return idx >= 0 ? idx : 1
+function normalizeDetent(d?: BottomSheetDetent): CanonicalDetent {
+  return d === 'max' || d === 'full' ? 'max' : 'min'
 }
 
 function resolveSafeSinkElement(ref?: React.RefObject<HTMLElement | null>): HTMLElement | null {
@@ -78,10 +88,12 @@ function clearSinkStyles(el: HTMLElement | null): void {
 export function BottomSheet10({
   open,
   onClose,
-  initialDetent = 'half',
+  onAfterClose,
+  initialDetent = 'min',
   detent: controlledDetent,
   onDetentChange,
-  detentRatios = [0.24, 0.52, 0.88],
+  detentRatios,
+  maxRatio,
   dismissible = true,
   title,
   headerAction,
@@ -91,36 +103,51 @@ export function BottomSheet10({
   className,
   children
 }: BottomSheet10Props): JSX.Element | null {
+  const effectiveMaxRatio = maxRatio ?? detentRatios?.[2] ?? 0.88
   const [mounted, setMounted] = useState(open)
-  const [currentDetent, setCurrentDetent] = useState<BottomSheetDetent>(controlledDetent ?? initialDetent)
+  const [currentDetent, setCurrentDetent] = useState<CanonicalDetent>(() =>
+    normalizeDetent(controlledDetent ?? initialDetent)
+  )
 
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  const headerRef = useRef<HTMLDivElement | null>(null)
   const backdropRef = useRef<HTMLDivElement | null>(null)
   const bodyScrollRef = useRef<HTMLDivElement | null>(null)
+  const contentMeasureRef = useRef<HTMLDivElement | null>(null)
   const sinkElRef = useRef<HTMLElement | null>(null)
   const loopRef = useRef<SpringLoopHandle | null>(null)
 
-  const hSpringRef = useRef(new DimSpring(0, [200, 19]))
+  const hSpringRef = useRef(new DimSpring(0, [220, 22]))
+  const measuredMinRef = useRef<number>(260)
+  const currentDetentRef = useRef<CanonicalDetent>(currentDetent)
+  currentDetentRef.current = currentDetent
   const openRef = useRef(open)
   openRef.current = open
-  const ratiosRef = useRef(detentRatios)
-  ratiosRef.current = detentRatios
+  const maxRatioRef = useRef(effectiveMaxRatio)
+  maxRatioRef.current = effectiveMaxRatio
   const disableSinkRef = useRef(disableSink)
   disableSinkRef.current = disableSink
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const onAfterCloseRef = useRef(onAfterClose)
+  onAfterCloseRef.current = onAfterClose
+  const closedNotifiedRef = useRef(false)
+  const suppressGrabClickRef = useRef(false)
+  const measuringRef = useRef(false)
 
   const dragRef = useRef<{
     pointerId: number | null
     startY: number
     startH: number
     active: boolean
+    fromGrabOrHeader: boolean
     track: Track
   }>({
     pointerId: null,
     startY: 0,
     startH: 0,
     active: false,
+    fromGrabOrHeader: false,
     track: new Track()
   })
 
@@ -134,44 +161,113 @@ export function BottomSheet10({
     return window.innerHeight || 720
   }, [])
 
-  const getDetentHeights = useCallback((): [number, number, number] => {
-    const vh = getAppHeight()
-    const [r0, r1, r2] = ratiosRef.current
-    return [Math.round(vh * r0), Math.round(vh * r1), Math.round(vh * r2)]
+  const getMaxHeight = useCallback((): number => {
+    return Math.round(getAppHeight() * maxRatioRef.current)
   }, [getAppHeight])
 
+  /** Measure natural visible height needed by the sheet's header + content (immune to max-height flex stretch) */
+  const measureMinHeight = useCallback((): number => {
+    const maxH = getMaxHeight()
+    const headerEl = headerRef.current
+    const contentEl = contentMeasureRef.current
+    const bodyEl = bodyScrollRef.current
+    if (!contentEl) {
+      return clamp(measuredMinRef.current, MIN_FLOOR_HEIGHT, maxH)
+    }
+    measuringRef.current = true
+    contentEl.classList.add('is-measuring')
+    const headerH = headerEl ? headerEl.getBoundingClientRect().height : 36
+    const contentH = contentEl.scrollHeight
+    contentEl.classList.remove('is-measuring')
+    measuringRef.current = false
+    const padTop = bodyEl ? parseFloat(window.getComputedStyle(bodyEl).paddingTop) || 0 : 6
+    const padBottomBody = bodyEl ? parseFloat(window.getComputedStyle(bodyEl).paddingBottom) || 0 : 0
+    // Content (or its sticky footer) carries the bottom clearance including OVERSHOOT_SKIRT;
+    // subtract OVERSHOOT_SKIRT once because the rAF loop adds OVERSHOOT_SKIRT back to sheetEl.style.height.
+    const needed = Math.ceil(headerH + padTop + contentH + padBottomBody - OVERSHOOT_SKIRT + 4)
+    const clamped = clamp(needed, MIN_FLOOR_HEIGHT, maxH)
+    measuredMinRef.current = clamped
+    return clamped
+  }, [getMaxHeight])
+
+  /** Strictly 2 detents: [min (content-fit), max (88% vh)], or [max] when content already fills max */
+  const getDetents = useCallback((): number[] => {
+    const maxH = getMaxHeight()
+    const minH = clamp(measuredMinRef.current, MIN_FLOOR_HEIGHT, maxH)
+    if (maxH - minH > DETENT_GAP_THRESHOLD) {
+      return [minH, maxH]
+    }
+    return [maxH]
+  }, [getMaxHeight])
+
+  const getTargetHeightFor = useCallback(
+    (detentName: CanonicalDetent): number => {
+      const detents = getDetents()
+      return detentName === 'max' ? detents[detents.length - 1] : detents[0]
+    },
+    [getDetents]
+  )
+
   const updateDetent = useCallback(
-    (next: BottomSheetDetent) => {
+    (next: CanonicalDetent) => {
+      currentDetentRef.current = next
       if (controlledDetent === undefined) setCurrentDetent(next)
       onDetentChange?.(next)
     },
     [controlledDetent, onDetentChange]
   )
 
+  const finishUnmount = useCallback(() => {
+    clearSinkStyles(sinkElRef.current)
+    setMounted(false)
+    if (!closedNotifiedRef.current) {
+      closedNotifiedRef.current = true
+      onAfterCloseRef.current?.()
+    }
+  }, [])
+
   // Mount and drive spring on open/close/detent change + hard unmount fallback (<= 280ms)
   useEffect(() => {
     if (open) {
+      closedNotifiedRef.current = false
       setMounted(true)
-      const targetDetent = controlledDetent ?? initialDetent
+      const targetDetent = normalizeDetent(controlledDetent ?? initialDetent)
+      currentDetentRef.current = targetDetent
       if (controlledDetent === undefined) setCurrentDetent(targetDetent)
-      const detents = getDetentHeights()
-      const idx = detentToIndex(targetDetent)
-      hSpringRef.current.tune(200, 19).set(detents[idx])
-      loopRef.current?.wake()
       return
     }
     if (mounted) {
       hSpringRef.current.tune(360, 36).set(0)
       loopRef.current?.wake()
       const timer = window.setTimeout(() => {
-        if (!openRef.current) {
-          clearSinkStyles(sinkElRef.current)
-          setMounted(false)
-        }
+        if (!openRef.current) finishUnmount()
       }, 280)
       return () => window.clearTimeout(timer)
     }
-  }, [open, mounted, controlledDetent, initialDetent, getDetentHeights])
+  }, [open, mounted, controlledDetent, initialDetent, finishUnmount])
+
+  // Measure content height synchronously after mount and whenever content resizes dynamically
+  useLayoutEffect(() => {
+    if (!mounted) return
+    const syncToContent = (): void => {
+      if (measuringRef.current || !openRef.current || dragRef.current.active) return
+      measureMinHeight()
+      const target = getTargetHeightFor(currentDetentRef.current)
+      hSpringRef.current.tune(220, 22).set(target)
+      loopRef.current?.wake()
+    }
+
+    syncToContent()
+
+    const contentEl = contentMeasureRef.current
+    const headerEl = headerRef.current
+    if (typeof ResizeObserver !== 'undefined' && contentEl) {
+      const ro = new ResizeObserver(() => syncToContent())
+      ro.observe(contentEl)
+      if (headerEl) ro.observe(headerEl)
+      return () => ro.disconnect()
+    }
+  }, [mounted, open, controlledDetent, initialDetent, measureMinHeight, getTargetHeightFor])
 
   // Escape key closes sheet FIRST in capture phase before any underlying FullscreenFrame sees it
   useEffect(() => {
@@ -202,7 +298,9 @@ export function BottomSheet10({
       const isDragging = dragRef.current.active
       const moving = !isDragging && hS.step(dt, reduced)
 
-      const detents = getDetentHeights()
+      const detents = getDetents()
+      const minH = detents[0]
+      const maxH = detents[detents.length - 1]
       const h = Math.max(0, hS.x)
 
       const sheetEl = sheetRef.current
@@ -213,7 +311,7 @@ export function BottomSheet10({
 
       const bgEl = backdropRef.current
       if (bgEl) {
-        const bgOp = clamp(h / Math.max(1, detents[0] * 1.1), 0, 1)
+        const bgOp = clamp(h / Math.max(1, Math.min(minH, 160)), 0, 1)
         bgEl.style.opacity = bgOp.toFixed(3)
         bgEl.style.pointerEvents = bgOp > 0.05 ? 'auto' : 'none'
       }
@@ -221,10 +319,10 @@ export function BottomSheet10({
       // Safe background sink on `.content` ONLY (cleared completely when closed/settled)
       const sinkEl = sinkElRef.current
       if (sinkEl && !disableSinkRef.current) {
-        const sinkT = clamp((h - detents[0] * 0.5) / Math.max(1, detents[2] - detents[0] * 0.5), 0, 1.05)
+        const sinkT = clamp(h / Math.max(1, maxH), 0, 1.04)
         if (sinkT > 0.005 && !reduced) {
-          const scale = 1 - sinkT * 0.055
-          const ty = sinkT * 4
+          const scale = 1 - sinkT * 0.045
+          const ty = sinkT * 3.5
           sinkEl.style.transformOrigin = '50% 0%'
           sinkEl.style.transform = `scale(${scale.toFixed(4)}) translateY(${ty.toFixed(2)}px)`
           sinkEl.style.borderRadius = `${(sinkT * 14).toFixed(1)}px`
@@ -234,10 +332,9 @@ export function BottomSheet10({
         }
       }
 
-      // Unmount promptly as soon as closing sheet drops under 6px (no long sub-pixel spring tail)
+      // Unmount promptly as soon as closing sheet drops under 6px
       if (!openRef.current && h <= 6) {
-        clearSinkStyles(sinkElRef.current)
-        setMounted(false)
+        finishUnmount()
         return false
       }
 
@@ -246,9 +343,9 @@ export function BottomSheet10({
 
     loopRef.current = loop
     if (openRef.current) {
-      const detents = getDetentHeights()
-      const idx = detentToIndex(controlledDetent ?? initialDetent)
-      hSpringRef.current.tune(200, 19).set(detents[idx])
+      measureMinHeight()
+      const target = getTargetHeightFor(currentDetentRef.current)
+      hSpringRef.current.tune(220, 22).set(target)
     }
     loop.wake()
 
@@ -257,16 +354,21 @@ export function BottomSheet10({
       loopRef.current = null
       clearSinkStyles(sinkElRef.current)
     }
-  }, [mounted, getDetentHeights, sinkTargetRef, controlledDetent, initialDetent])
+  }, [mounted, getDetents, measureMinHeight, getTargetHeightFor, sinkTargetRef, finishUnmount])
 
   if (!mounted) return null
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
-    if ((e.target as Element | null)?.closest('button, a, input, textarea, select, [data-no-sheet-drag]')) {
+    const target = e.target as Element | null
+    const onGrab = Boolean(target?.closest('[data-sheet-grab]'))
+    const onHeader = onGrab || Boolean(target?.closest('.dawn-sheet-header'))
+
+    // Allow dragging directly ON the top grab handle button! Block other interactive controls.
+    if (!onGrab && target?.closest('button, a, input, textarea, select, [data-no-sheet-drag]')) {
       return
     }
-    const onHeader = Boolean((e.target as Element | null)?.closest('.dawn-sheet-header'))
+
     const scrollEl = bodyScrollRef.current
     const atTop = !scrollEl || scrollEl.scrollTop <= 1
     if (!onHeader && !atTop) return
@@ -276,6 +378,7 @@ export function BottomSheet10({
       startY: e.clientY,
       startH: hSpringRef.current.x,
       active: false,
+      fromGrabOrHeader: onHeader,
       track: new Track()
     }
     dragRef.current.track.reset(e.clientX, e.clientY)
@@ -285,12 +388,12 @@ export function BottomSheet10({
     const dr = dragRef.current
     if (dr.pointerId !== e.pointerId) return
     const dy = e.clientY - dr.startY
-    const onHeader = Boolean((e.target as Element | null)?.closest('.dawn-sheet-header'))
 
     if (!dr.active) {
-      if (Math.abs(dy) < 5) return
-      const detents = getDetentHeights()
-      if (!onHeader && dy < 0 && hSpringRef.current.x >= detents[2] - 4) {
+      if (Math.abs(dy) < 4) return
+      const detents = getDetents()
+      const maxH = detents[detents.length - 1]
+      if (!dr.fromGrabOrHeader && dy < 0 && hSpringRef.current.x >= maxH - 4) {
         dr.pointerId = null
         return
       }
@@ -303,9 +406,9 @@ export function BottomSheet10({
     }
 
     dr.track.add(e.clientX, e.clientY)
-    const detents = getDetentHeights()
+    const detents = getDetents()
     const lo = dismissible ? 0 : detents[0]
-    const hi = detents[2]
+    const hi = detents[detents.length - 1]
     const rawH = dr.startH - dy
     const clampedH = rubber(rawH, lo, hi, 0.35)
     hSpringRef.current.snap(Math.max(0, clampedH))
@@ -329,17 +432,31 @@ export function BottomSheet10({
     }
 
     if (!wasActive) return
-    const detents = getDetentHeights()
+
+    // Prevent the trailing click event on the grab button after dragging it
+    suppressGrabClickRef.current = true
+    window.setTimeout(() => {
+      suppressGrabClickRef.current = false
+    }, 60)
+
+    const detents = getDetents()
+    const minH = detents[0]
     const hS = hSpringRef.current
 
     if (cancelled) {
-      const idx = detentToIndex(currentDetent)
-      hS.set(detents[idx])
+      hS.set(getTargetHeightFor(currentDetentRef.current))
       loopRef.current?.wake()
       return
     }
 
-    if (dismissible && (hS.x < detents[0] * 0.55 || (hS.x < detents[0] * 1.15 && vy > 620))) {
+    const dismissDrop = Math.min(92, minH * 0.28)
+    const shouldDismiss =
+      dismissible &&
+      (hS.x < minH - dismissDrop ||
+        (hS.x < minH - 16 && vy > 460) ||
+        (detents.length === 1 && hS.x < minH * 0.78 && vy > 320))
+
+    if (shouldDismiss) {
       hS.v = -vy
       hS.tune(360, 36).set(0)
       loopRef.current?.wake()
@@ -349,18 +466,21 @@ export function BottomSheet10({
 
     const picked = selectBottomSheetDetent(hS.x, vy, detents)
     hS.v = -vy
-    hS.set(picked.height)
+    hS.tune(220, 22).set(picked.height)
     loopRef.current?.wake()
-    const nextDetent = DETENT_NAMES[picked.index] ?? 'half'
+    const nextDetent: CanonicalDetent = detents.length > 1 && picked.index === detents.length - 1 ? 'max' : 'min'
     updateDetent(nextDetent)
   }
 
-  const cycleDetent = (): void => {
-    const detents = getDetentHeights()
-    const curIdx = detentToIndex(currentDetent)
-    const nextIdx = (curIdx + 1) % 3
-    const nextDetent = DETENT_NAMES[nextIdx]
-    hSpringRef.current.set(detents[nextIdx])
+  const toggleDetentFromGrab = (): void => {
+    if (suppressGrabClickRef.current) return
+    const detents = getDetents()
+    if (detents.length <= 1) {
+      if (dismissible) onClose?.()
+      return
+    }
+    const nextDetent: CanonicalDetent = currentDetentRef.current === 'min' ? 'max' : 'min'
+    hSpringRef.current.tune(220, 22).set(nextDetent === 'max' ? detents[detents.length - 1] : detents[0])
     loopRef.current?.wake()
     updateDetent(nextDetent)
   }
@@ -386,12 +506,13 @@ export function BottomSheet10({
         onPointerUp={(e) => endDrag(e, false)}
         onPointerCancel={(e) => endDrag(e, true)}
       >
-        <div className="dawn-sheet-header">
+        <div ref={headerRef} className="dawn-sheet-header">
           <button
             type="button"
             className="dawn-sheet-grab-btn"
-            aria-label="切换抽屉高度"
-            onClick={cycleDetent}
+            data-sheet-grab=""
+            aria-label="拖动或点击调节高度与关闭"
+            onClick={toggleDetentFromGrab}
           >
             <span className="dawn-sheet-grab" aria-hidden="true" />
           </button>
@@ -407,7 +528,9 @@ export function BottomSheet10({
           )}
         </div>
         <div ref={bodyScrollRef} className="dawn-sheet-body">
-          {children}
+          <div ref={contentMeasureRef} className="dawn-sheet-content">
+            {children}
+          </div>
         </div>
       </div>
     </div>

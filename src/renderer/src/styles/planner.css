@@ -50,12 +50,19 @@ html[data-desktop-wallpaper] .weekly-shell {
 }
 
 .planner-header {
+  --et-container-radius: var(--radius-lg, 12px);
+  --et-container-pad: 4px;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   margin: calc(18px + var(--safe-top)) var(--planner-inset) 0;
-  padding: 4px 10px;
+  padding: 4px 10px 4px 4px;
+}
+
+.planner-controls.planner-card {
+  --et-container-radius: var(--radius-lg, 12px);
+  --et-container-pad: 5px;
 }
 
 .planner-nav { display: flex; flex: none; gap: 4px; }

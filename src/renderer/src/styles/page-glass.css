@@ -145,11 +145,14 @@ html[data-page-glass] .content :is(.page-header, .subtask-topbar) {
 }
 
 html[data-page-glass] .content .quadrant-header {
+  --et-container-radius: var(--radius-lg, 12px);
+  --et-container-pad: 6px;
   padding: 6px 12px;
 }
 
 @media (max-width: 767px) {
   html[data-page-glass] .content .quadrant-header {
+    --et-container-pad: 5px;
     padding: 5px 10px;
   }
 }

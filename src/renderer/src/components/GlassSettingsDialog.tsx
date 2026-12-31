@@ -250,7 +250,7 @@ export default function GlassSettingsDialog({
     }
   }
 
-  return <GlassModal closing={closing} onExitComplete={finish} onReopen={reopen} onMaskClick={close}
+  return <GlassModal closing={closing} onExitComplete={finish} onReopen={reopen} onMaskClick={close} disableMobileSheet
     className="glass-settings" contentWidth="min(800px, calc(100vw - 2 * var(--modal-edge-x, 24px)))" padding="0px">
     <div className={`settings-frame${grouped ? ' grouped' : ''}`}>
       <header className="settings-header">

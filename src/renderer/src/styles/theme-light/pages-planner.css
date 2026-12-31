@@ -50,7 +50,7 @@ html[data-theme='light'][data-desktop-wallpaper][data-page-glass] .weekly-shell 
   --page-glass-background: linear-gradient(140deg, rgb(255 255 255 / .66), transparent 65%), var(--planner-card-floor);
 }
 
-html[data-theme='light'] .planner-nav button[aria-pressed='true'],
+html[data-theme='light'] .planner-nav button:not(.dawn-et-btn)[aria-pressed='true'],
 html[data-theme='light'] .planner-day-heading[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);

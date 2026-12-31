@@ -1314,15 +1314,23 @@ html[data-page-glass] .dawn-gm {
 /* ---------- 10. ElasticTabs (elastic-tabs) ---------- */
 
 .dawn-et {
+  --dawn-et-pad: 3px;
+  --dawn-et-radius: 999px;
+  --dawn-et-pill-radius: 999px;
   position: relative;
   display: inline-flex;
-  padding: 3px;
-  border-radius: 999px;
+  padding: var(--dawn-et-pad);
+  border-radius: var(--dawn-et-radius);
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.09);
   user-select: none;
   touch-action: pan-y;
   isolation: isolate;
+}
+
+.dawn-et--rounded {
+  --dawn-et-radius: max(4px, calc(var(--et-container-radius, var(--radius-lg, 12px)) - var(--et-container-pad, 4px)));
+  --dawn-et-pill-radius: max(2px, calc(var(--dawn-et-radius) - var(--dawn-et-pad, 3px)));
 }
 
 .dawn-et.is-full {
@@ -1342,7 +1350,7 @@ html[data-page-glass] .dawn-gm {
   top: 0;
   bottom: 0;
   left: 0;
-  border-radius: 999px;
+  border-radius: var(--dawn-et-pill-radius);
   background: var(--accent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
@@ -1383,7 +1391,7 @@ html[data-page-glass] .dawn-gm {
   height: 30px;
   padding: 0 13px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--dawn-et-pill-radius);
   background: transparent;
   font-size: 12.5px;
   font-weight: 500;
@@ -1848,10 +1856,15 @@ html[data-page-glass] .dawn-gm {
   border-radius: 2.5px;
 }
 
+.dawn-cm-stage {
+  position: relative;
+}
+
 .dawn-cm-scroll {
   position: relative;
   overflow-x: auto;
-  padding-bottom: 4px;
+  overflow-y: hidden;
+  padding: 4px 0 6px;
 }
 
 .dawn-cm-body {

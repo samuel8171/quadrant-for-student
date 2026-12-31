@@ -160,6 +160,16 @@
     grid-template-columns: 1fr;
     gap: 14px;
   }
+
+  .goals-page--embedded.subtask-page {
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .goals-page--embedded .subtask-area {
+    overflow: visible;
+    flex: 0 0 auto;
+  }
 }
 
 .goal-column {

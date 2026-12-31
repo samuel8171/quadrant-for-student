@@ -77,7 +77,7 @@
 .notes-composer {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
   padding: 14px 16px;
   border-radius: 16px;
   background: var(--panel);
@@ -105,7 +105,28 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
+}
+
+.notes-quick-add-wrap {
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.notes-quick-add-wrap .notes-quick-add {
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
+.notes-composer-options-collapse,
+.notes-composer-subpanel-motion {
+  overflow: hidden;
+}
+
+.notes-composer-options-collapse > .notes-composer-options {
+  padding-top: 12px;
 }
 
 .notes-icon-btn {
@@ -181,6 +202,7 @@
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 10px;
 }
 
 .notes-link-btn {
@@ -706,15 +728,29 @@ html:has(.sidebar) .notes-batch-bar-fixed {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  align-self: center;
+}
+
+.note-card-actions--desktop .dawn-pin-btn,
+.note-card-actions--desktop .dawn-star-btn,
+.note-card-actions--desktop .note-action-icon {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 10px;
+}
+
+.note-card-actions--mobile .dawn-star-btn {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .note-action-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 38px;
+  min-height: 38px;
   border: 0;
   border-radius: 10px;
   background: transparent;

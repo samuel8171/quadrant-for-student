@@ -293,6 +293,7 @@ export default function WeeklyPage(): JSX.Element {
           <ElasticTabs
             className="planner-nav-tabs"
             size="md"
+            shape="rounded"
             semantics="pressed"
             ariaLabel="计划表页面"
             value={section}

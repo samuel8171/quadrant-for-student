@@ -223,12 +223,11 @@
 }
 
 /*
- * Pin bottom modal/sheet action controls so they never scroll out of view on short viewports.
- * Keep the row itself transparent (no edge fade strip, no full-width bar) and apply only a
- * compact, tight translucent halo strictly around each button.
+ * Desktop centered dialog sticky actions keep a transparent backdrop with subtle button halos.
+ * Mobile BottomSheet10 footers are styled in dawn-gestures.css with a theme-matched opaque mask
+ * and inset gray divider line so scrolled content underneath is cleanly occluded.
  */
-.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions),
-.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) {
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) {
   position: sticky;
   bottom: 0;
   z-index: 4;
@@ -236,14 +235,12 @@
   background: transparent;
 }
 
-.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button,
-.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button {
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button {
   pointer-events: auto;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34), 0 0 8px rgba(0, 0, 0, 0.22);
 }
 
-.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger),
-.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button:not(.primary):not(.now-btn-primary):not(.danger) {
+.gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger) {
   background: rgba(24, 29, 38, 0.84);
 }
 
@@ -261,14 +258,21 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 6px rgba(0, 0, 0, 0.2);
 }
 
-html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button,
-html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button {
+html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button {
   box-shadow: 0 2px 10px rgba(20, 28, 42, 0.14), 0 0 6px rgba(20, 28, 42, 0.08);
 }
 
-html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger),
-html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer) button:not(.primary):not(.now-btn-primary):not(.danger) {
+html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-actions, .now-cd-form-actions) button:not(.primary):not(.now-btn-primary):not(.danger) {
   background: rgba(255, 255, 255, 0.9);
+}
+
+/* Keep crisp elevated buttons inside mobile bottom sheets without dark muddying */
+.dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer, .quadrant-group-footer, .quadrant-cross-actions, .settle-foot) button {
+  pointer-events: auto;
+}
+
+html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer, .quadrant-group-footer, .quadrant-cross-actions, .settle-foot) button:not(.primary):not(.now-btn-primary):not(.danger) {
+  background: rgba(255, 255, 255, 0.92);
 }
 
 html[data-theme='light'] .gs-dialog-body .notes-snooze-head .notes-snooze-close {
@@ -283,6 +287,18 @@ html[data-theme='light'] .gs-dialog-body .notes-snooze-head .notes-snooze-close 
   border-radius: var(--radius-sm);
   padding: 8px 16px;
   cursor: pointer;
+}
+
+/* Concentric menu button radius scoped strictly to dialogs/sheets (never external page buttons).
+   Piecewise smooth formula keeps inner radius proportional to --gs-radius without collapsing to 0px
+   when cornerRadius is moderate (e.g. 12–24px), while still reaching 0px when cornerRadius = 0px. */
+.gs-dialog-body {
+  --menu-btn-radius: max(calc(var(--gs-radius, 32px) * 0.45), calc(var(--gs-radius, 32px) - 14px));
+}
+
+.gs-dialog-body :is(.modal-btn, .notes-snooze-close, .now-btn-primary, .now-btn-ghost, .notes-btn),
+.dawn-sheet-panel :is(.modal-btn, .now-btn-primary, .now-btn-ghost, .notes-btn, .settle-commit, .settle-nothing-btn) {
+  border-radius: var(--menu-btn-radius, max(calc(var(--gs-radius, 32px) * 0.45), calc(var(--gs-radius, 32px) - 14px)));
 }
 
 .modal-btn.primary {

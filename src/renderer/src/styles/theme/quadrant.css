@@ -9,6 +9,8 @@
 }
 
 .quadrant-header {
+  --et-container-radius: var(--radius-lg, 12px);
+  --et-container-pad: 5px;
   margin-bottom: 16px;
 }
 
@@ -749,7 +751,7 @@
 .quadrant-dialog > header h2 { margin: 0; font-size: 18px; }
 .quadrant-dialog-close {
   display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
-  border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); background: rgba(255,255,255,.05); cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--menu-btn-radius, max(calc(var(--gs-radius, 32px) * 0.45), calc(var(--gs-radius, 32px) - 14px))); color: var(--text-secondary); background: rgba(255,255,255,.05); cursor: pointer;
 }
 .quadrant-dialog .modal-field { margin: 0; }
 .quadrant-dialog select { min-width: 0; }
@@ -815,7 +817,7 @@
   height: var(--gs-menu-row, 34px);
   padding: 0 10px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: max(calc(var(--gs-radius, 32px) * 0.55), calc(var(--gs-radius, 32px) - 6px));
   background: transparent;
   color: var(--text);
   font-size: 13px;
