@@ -20,7 +20,7 @@ import { quadrantEventRect, rectsOverlap } from '../lib/quadrantSync'
 import { forgetPhotoUrl, removePhoto } from '../lib/photoStore'
 import { DOUBLE_TAP_MS } from '../lib/gestures'
 import { MOTION_EASE, MOTION_SETTLE_MS } from '../lib/motion'
-import { isMobileViewport } from '../lib/responsiveLayout'
+import { isMobileViewport, MOBILE_BREAKPOINT } from '../lib/responsiveLayout'
 import {
   DEFAULT_WORLD_BOUNDS,
   EVENT_HEIGHT_UNITS,
@@ -48,6 +48,11 @@ import { useCanvasGestures, type GestureContext } from '../hooks/useCanvasGestur
 import { useQuadrantViewMode, type QuadrantViewMode } from '../hooks/useQuadrantViewMode'
 import { useAppStore } from '../state/appStore'
 import { useTutorialStore } from '../state/tutorialStore'
+import {
+  TUTORIAL_EVENT_CET1_ID,
+  TUTORIAL_EVENT_CET2_ID,
+  TUTORIAL_EVENT_HW_ID
+} from '../lib/tutorialFixtures'
 import { useThemeStore } from '../lib/themeSettings'
 import QuadrantCanvasStage from './quadrant/QuadrantCanvasStage'
 import QuadrantDialogs from './quadrant/QuadrantDialogs'
@@ -182,6 +187,8 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     fromToolbar?: boolean
   } | null>(null)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
+  const menuRef = useRef<ContextMenuState | null>(menu)
+  menuRef.current = menu
   const [detailId, setDetailId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [deletePendingId, setDeletePendingId] = useState<string | null>(null)
@@ -212,6 +219,8 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
   const groupCandidateRef = useRef<{ target: GroupDropTarget; x: number; y: number } | null>(null)
   const groupDropTargetRef = useRef<GroupDropTarget | null>(null)
   const edgeFrameRef = useRef<number | null>(null)
+  const dragPreviewRafRef = useRef<number | null>(null)
+  const anchorPreviewRafRef = useRef<number | null>(null)
   const dragPointerRef = useRef<{ x: number; y: number } | null>(null)
   const groupTriggerRef = useRef<HTMLElement | null>(null)
   const crossTriggerRef = useRef<HTMLElement | null>(null)
@@ -403,6 +412,10 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     clearGroupTarget()
     if (edgeFrameRef.current !== null) cancelAnimationFrame(edgeFrameRef.current)
     edgeFrameRef.current = null
+    if (dragPreviewRafRef.current !== null) cancelAnimationFrame(dragPreviewRafRef.current)
+    dragPreviewRafRef.current = null
+    if (anchorPreviewRafRef.current !== null) cancelAnimationFrame(anchorPreviewRafRef.current)
+    anchorPreviewRafRef.current = null
     dragPointerRef.current = null
     panRef.current = null
     dragRef.current = null
@@ -585,7 +598,12 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       floatingY: y - drag.grabOffsetY
     }
     anchorPreviewRef.current = preview
-    setAnchorDragPreview(preview)
+    if (anchorPreviewRafRef.current === null) {
+      anchorPreviewRafRef.current = requestAnimationFrame(() => {
+        anchorPreviewRafRef.current = null
+        if (anchorPreviewRef.current) setAnchorDragPreview(anchorPreviewRef.current)
+      })
+    }
   }
 
   const updateDragAt = (drag: DragState, clientX: number, clientY: number): void => {
@@ -605,7 +623,12 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       heightPx: drag.heightPx
     }
     dragPreviewRef.current = preview
-    setDragPreview(preview)
+    if (dragPreviewRafRef.current === null) {
+      dragPreviewRafRef.current = requestAnimationFrame(() => {
+        dragPreviewRafRef.current = null
+        if (dragPreviewRef.current) setDragPreview(dragPreviewRef.current)
+      })
+    }
     const { group, event } = drag.card
     if (group?.anchorQuadrant === event.quadrant && !drag.card.expandedMember) return
     settleGroupTarget(dragTargetAt(clientX, clientY, drag.card), clientX, clientY)
@@ -704,6 +727,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
 
   const gestures = useCanvasGestures({
     requiresLongPress: false,
+    isEnabled: (e) => !(menuRef.current && e.button === 0),
     resolveHit: (e) => {
       const target = e.target as Element | null
       const anchor = target?.closest('.quadrant-group-anchor[data-group-anchor-id]') as HTMLElement | null
@@ -1460,6 +1484,41 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
   useEffect(() => {
     if (tutorialActiveQuadrant && viewMode !== 'canvas') showView('canvas', false)
   }, [tutorialActiveQuadrant, viewMode, showView])
+
+  const centeredTutorialStepRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (tutorialStepId !== 'q-group' && tutorialStepId !== 'q-detail') {
+      centeredTutorialStepRef.current = null
+      return
+    }
+    if (!active || viewMode !== 'canvas' || size.width <= 0 || size.height <= 0) return
+    if (size.width > MOBILE_BREAKPOINT) return
+    if (centeredTutorialStepRef.current === tutorialStepId) return
+    const targetIds =
+      tutorialStepId === 'q-group'
+        ? [TUTORIAL_EVENT_CET1_ID, TUTORIAL_EVENT_CET2_ID]
+        : [TUTORIAL_EVENT_HW_ID]
+    const targetEvents = eventsRef.current.filter((ev) => targetIds.includes(ev.id))
+    if (targetEvents.length === 0) return
+
+    centeredTutorialStepRef.current = tutorialStepId
+    const minX = Math.min(...targetEvents.map((ev) => ev.x))
+    const maxX = Math.max(...targetEvents.map((ev) => ev.x + ev.width))
+    const minY = Math.min(...targetEvents.map((ev) => ev.y - EVENT_HEIGHT_UNITS))
+    const maxY = Math.max(...targetEvents.map((ev) => ev.y))
+    const worldW = Math.max(1, (maxX - minX) * UNIT)
+    const minZoom = minCanvasZoom(bounds, size.width, size.height)
+    const availW = Math.max(120, size.width - 96)
+    const zoom = clampZoom(Math.min(1, availW / worldW), minZoom)
+    const cx = (minX + maxX) / 2
+    const cy = (minY + maxY) / 2 - (size.height * 0.13) / (UNIT * zoom)
+
+    stopCameraMotion()
+    const next = clampCanvasView(centeredOn({ x: cx, y: cy, zoom }, size), size.width, size.height, bounds)
+    targetZoomRef.current = next.zoom
+    localCameraRef.current = worldCamera(next, size)
+    applyView(next)
+  }, [tutorialStepId, viewMode, size.width, size.height, active, bounds, stopCameraMotion, applyView])
 
   const quadrantPalette =
     theme === 'light'

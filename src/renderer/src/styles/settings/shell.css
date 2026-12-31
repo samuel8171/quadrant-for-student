@@ -162,7 +162,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-frame:not(.grouped) .settings-nav::before, .settings-segments::before { transition: none; }
-  .settings-frame .settings-pane { animation: none !important; }
+  .settings-frame .settings-pane,
+  .settings-frame .settings-nav { animation: none !important; }
 }
 .settings-tabs { margin-bottom: 14px; }
 .settings-subtabs { margin: -6px 0 12px; }

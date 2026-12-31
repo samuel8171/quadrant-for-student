@@ -220,6 +220,7 @@ export default function GlassSettingsDialog({
   const active = section ?? (grouped ? null : 'display')
   const index = sections.findIndex(item => item.id === active)
   const previous = useRef(index)
+  const returning = grouped && !active && previous.current >= 0
   const direction = index === previous.current ? '' : grouped ? 'page-enter-right'
     : index > previous.current ? 'page-switch-up' : 'page-switch-down'
   useLayoutEffect(() => { previous.current = index }, [index])
@@ -260,7 +261,7 @@ export default function GlassSettingsDialog({
         <button type="button" className="settings-done" onClick={close}>完成</button>
       </header>
       <div className="settings-columns">
-        {(!grouped || !active) && <nav aria-label="设置分类" className="settings-nav settings-scroll">
+        {(!grouped || !active) && <nav aria-label="设置分类" className={`settings-nav settings-scroll${returning ? ' page-enter-left' : ''}`}>
           {sections.map(({ id, label, Icon }) => <button key={id} type="button"
             aria-current={active === id ? 'page' : undefined} onClick={() => setSection(id)}>
             <Icon size={18} /><span>{label}</span>{grouped && <ChevronRight size={16} />}

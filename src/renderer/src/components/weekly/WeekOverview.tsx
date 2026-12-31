@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAppStore } from '../../state/appStore'
 import {
@@ -49,18 +49,6 @@ export default function WeekOverview({
   const gridRef = useRef<HTMLDivElement>(null)
   const [boardH, setBoardH] = useState(0)
 
-  useEffect(() => {
-    const el = boardRef.current
-    if (!el) return
-    const update = (): void => {
-      if (el.clientHeight > 0) setBoardH(el.clientHeight)
-    }
-    update()
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
   const hourPx = Math.min(64, Math.max(38, (boardH - HEADER_H) / 17))
   const gridHeight = 17 * hourPx
   const minVisualMinutes = (OVERVIEW_MIN_BLOCK_H / hourPx) * 60
@@ -72,21 +60,50 @@ export default function WeekOverview({
     (_, i) => MOBILE_WEEK_START_MIN + i * 60
   )
 
-  useEffect(() => {
+  const daysRef = useRef(days)
+  daysRef.current = days
+  const centerTodayOnMobile = useCallback((): void => {
     const grid = gridRef.current
     if (!grid || !window.matchMedia('(max-width: 767px)').matches) return
     const todayKey = dateKey(new Date())
-    const todayIndex = days.findIndex((day) => dateKey(day) === todayKey)
+    const todayIndex = daysRef.current.findIndex((day) => dateKey(day) === todayKey)
     if (todayIndex < 0) return
     const scroller = grid.querySelector<HTMLElement>('[data-overlayscrollbars-viewport]') ?? grid
     const viewportWidth = scroller.clientWidth
+    if (viewportWidth <= 0) return
     const visibleCols = Math.max(1, Math.floor((viewportWidth - 52) / MOBILE_WEEK_DAY_MIN_WIDTH))
     // Snap horizontal scroll to a whole column boundary so the leftmost visible day aligns
     // flush with the sticky time-axis gutter instead of peeking half-clipped underneath it.
     const firstVisibleCol = Math.max(0, Math.min(7 - visibleCols, todayIndex - Math.floor(visibleCols / 2)))
     const target = firstVisibleCol * MOBILE_WEEK_DAY_MIN_WIDTH
     scroller.scrollLeft = Math.max(0, Math.min(target, scroller.scrollWidth - viewportWidth))
-  }, [monday.getTime()])
+  }, [])
+
+  useEffect(() => {
+    const el = boardRef.current
+    if (!el) return
+    let prevWidth = el.clientWidth
+    const update = (): void => {
+      const w = el.clientWidth
+      if (el.clientHeight > 0) setBoardH(el.clientHeight)
+      if (w > 0 && prevWidth === 0) {
+        const grid = gridRef.current
+        const scroller = grid?.querySelector<HTMLElement>('[data-overlayscrollbars-viewport]') ?? grid
+        if (scroller && scroller.scrollLeft === 0) {
+          centerTodayOnMobile()
+        }
+      }
+      prevWidth = w
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [centerTodayOnMobile])
+
+  useEffect(() => {
+    centerTodayOnMobile()
+  }, [monday.getTime(), centerTodayOnMobile])
 
   return (
     <div className={`weekly-page ${className ?? ''}`}>

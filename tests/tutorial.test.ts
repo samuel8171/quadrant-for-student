@@ -8,12 +8,13 @@ import {
   TUTORIAL_COMMITMENT_ID,
   TUTORIAL_CONFLICT_START_MIN,
   TUTORIAL_GOAL_ID,
+  TUTORIAL_NOTE_ID,
   TUTORIAL_SUBTASK_ID,
   TUTORIAL_SUBTASK_LOCKED_ID,
   createTutorialData
 } from '../src/renderer/src/lib/tutorialFixtures'
 import { canCheckSubtask, toggleSubtaskInGoal } from '../src/renderer/src/lib/goalRules'
-import { TUTORIAL_MODULES, TUTORIAL_STORAGE_KEY, useTutorialStore } from '../src/renderer/src/state/tutorialStore'
+import { TUTORIAL_MODULES, TUTORIAL_STORAGE_KEY, getActiveTutorialStep, useTutorialStore } from '../src/renderer/src/state/tutorialStore'
 import { useAppStore } from '../src/renderer/src/state/appStore'
 import type { AppData } from '../src/shared/types'
 
@@ -65,13 +66,46 @@ describe('tutorialFixtures', () => {
     expect(canCheckSubtask(goal, lockedSub)).toBe(false)
     const unlockedGoal = toggleSubtaskInGoal(goal, TUTORIAL_SUBTASK_ID)
     expect(canCheckSubtask(unlockedGoal, lockedSub)).toBe(true)
+    // Verify tutorial notes fixtures
+    expect(data.notes).toHaveLength(2)
+    expect(data.notes![0].id).toBe(TUTORIAL_NOTE_ID)
+    expect(data.notes![0].dueTimeMin).toBe(18 * 60)
+    expect(data.notes![1].repeatRule?.weekdays).toEqual([1, 3, 5])
   })
 
-  it('defines updated quadrant, commitments, and goals tutorial steps', () => {
+  it('defines all 8 modules in 5-tab navigation order with now and notes steps', () => {
+    expect(TUTORIAL_MODULES.map((m) => m.id)).toEqual([
+      'now',
+      'quadrant',
+      'weekly-money',
+      'timetable-ocr',
+      'commitments',
+      'goals',
+      'notes',
+      'review-appearance'
+    ])
     const byId = (id: string) => TUTORIAL_MODULES.find((m) => m.id === id)!.steps.map((s) => s.id)
+    expect(byId('now')).toEqual(['now-dashboard', 'now-pomodoro'])
     expect(byId('quadrant')).toEqual(['q-create', 'q-detail', 'q-group', 'q-list'])
     expect(byId('commitments')).toEqual(['cm-bind', 'cm-conflict'])
     expect(byId('goals')).toEqual(['goal-enter', 'goal-lock-check', 'goal-add-group'])
+    expect(byId('notes')).toEqual(['notes-quick-add', 'notes-manage', 'notes-to-review'])
+
+    const goalsMod = TUTORIAL_MODULES.find((m) => m.id === 'goals')!
+    expect(goalsMod.summary).toContain('此刻')
+    expect(goalsMod.steps[0].instruction).toContain('此刻')
+    expect(goalsMod.steps[0].mobileInstruction).toBeTruthy()
+    expect(goalsMod.steps[1].mobileInstruction).toContain('上方')
+    expect(goalsMod.steps[1].mobileInstruction).toContain('下方')
+    expect(goalsMod.steps[2].mobileInstruction).toContain('下方')
+  })
+
+  it('marks only the last module with isLastModule in getActiveTutorialStep', () => {
+    for (let i = 0; i < TUTORIAL_MODULES.length; i += 1) {
+      const mod = TUTORIAL_MODULES[i]
+      const meta = getActiveTutorialStep({ active: true, moduleId: mod.id, stepIndex: mod.steps.length - 1 })
+      expect(meta?.isLastModule).toBe(i === TUTORIAL_MODULES.length - 1)
+    }
   })
 })
 
@@ -116,6 +150,9 @@ describe('tutorialStore lifecycle & appStore sandbox restore', () => {
     await useTutorialStore.getState().startModule('quadrant')
     expect(useAppStore.getState().tutorialSandbox).toBe(true)
     expect(useAppStore.getState().data.goals[0]?.title).toBe('准备期末与六级')
+    expect(useAppStore.getState().reviewEdit.completion).toBe(7)
+    expect(useAppStore.getState().reviewEdit.quality).toBe(8)
+    expect(useAppStore.getState().reviewEdit.stress).toBe(4)
 
     // Simulate user mutating tutorial sandbox data
     useAppStore.getState().addGoal('short', '教程里新建的临时目标')
@@ -128,13 +165,24 @@ describe('tutorialStore lifecycle & appStore sandbox restore', () => {
     expect(useAppStore.getState().storageNotice).toBe('')
   })
 
-  it('tracks module completion, opens completion choice only on first-launch full tour, and persists progress', async () => {
+  it('tracks module completion, closes goals PageStack on leave/complete, and persists progress', async () => {
     await useTutorialStore.getState().startFullTour('first-launch')
     const totalSteps = TUTORIAL_MODULES.reduce((sum, m) => sum + m.steps.length, 0)
     for (let i = 0; i < totalSteps; i += 1) {
+      const curState = useTutorialStore.getState()
+      const meta = getActiveTutorialStep(curState)
+      if (meta?.module.id === 'goals') {
+        useAppStore.getState().openGoalsView(TUTORIAL_GOAL_ID)
+      }
       useTutorialStore.getState().advanceStep()
+      if (meta?.module.id === 'goals' && curState.stepIndex + 1 === meta.stepCount) {
+        expect(useAppStore.getState().nowGoalsStackOpen).toBe(false)
+        expect(useAppStore.getState().activeGoalId).toBeNull()
+      }
     }
     expect(useTutorialStore.getState().showCompletionChoice).toBe(true)
+    expect(useAppStore.getState().nowGoalsStackOpen).toBe(false)
+    expect(useAppStore.getState().activeGoalId).toBeNull()
     expect(useTutorialStore.getState().completedModules).toHaveLength(TUTORIAL_MODULES.length)
 
     const persisted = JSON.parse(env.storage.get(TUTORIAL_STORAGE_KEY) || '{}')

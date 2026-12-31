@@ -444,6 +444,7 @@ export default function NotesComposer({
   return (
     <section
       className={`notes-composer${isEditing ? ' is-editing' : ''}${optionsOpen ? ' is-expanded' : ''}`}
+      data-tutorial-id="notes-composer"
       aria-label={isEditing ? '编辑随记' : '快速记录随记'}
     >
       <div className="notes-composer-top">

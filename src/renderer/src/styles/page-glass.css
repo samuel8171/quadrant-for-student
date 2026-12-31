@@ -45,7 +45,7 @@ html[data-desktop-wallpaper] .content {
 html[data-page-glass] :is(
   .page-switch-up, .page-switch-down, .page-enter-right, .page-enter-left, .day-open,
   .week-slide-left, .week-slide-right, .day-slide-left, .day-slide-right
-):not(:where(.page-switch--mine, .settings-pane)) {
+):not(:where(.page-switch--mine, .settings-pane, .settings-nav)) {
   --glass-entry-x: 0px;
   --glass-entry-y: 0px;
   position: relative;
@@ -53,14 +53,14 @@ html[data-page-glass] :is(
   will-change: auto;
 }
 
-html[data-page-glass] .page-switch-up:not(.settings-pane) { --glass-entry-y: 24px; }
-html[data-page-glass] .page-switch-down:not(.settings-pane) { --glass-entry-y: -24px; }
+html[data-page-glass] .page-switch-up:not(:where(.settings-pane, .settings-nav)) { --glass-entry-y: 24px; }
+html[data-page-glass] .page-switch-down:not(:where(.settings-pane, .settings-nav)) { --glass-entry-y: -24px; }
 
-html[data-page-glass] :is(.page-enter-right, .week-slide-left, .day-slide-left, .day-open):not(.settings-pane) {
+html[data-page-glass] :is(.page-enter-right, .week-slide-left, .day-slide-left, .day-open):not(:where(.settings-pane, .settings-nav)) {
   --glass-entry-x: 28px;
 }
 
-html[data-page-glass] :is(.page-enter-left, .week-slide-right, .day-slide-right):not(.settings-pane) {
+html[data-page-glass] :is(.page-enter-left, .week-slide-right, .day-slide-right):not(:where(.settings-pane, .settings-nav)) {
   --glass-entry-x: -28px;
 }
 
@@ -68,7 +68,7 @@ html[data-page-glass] :is(.page-enter-left, .week-slide-right, .day-slide-right)
   html[data-page-glass] :is(
     .page-switch-up, .page-switch-down, .page-enter-right, .page-enter-left, .day-open,
     .week-slide-left, .week-slide-right, .day-slide-left, .day-slide-right
-  ):not(:where(.page-switch--mine, .settings-pane)) :is(
+  ):not(:where(.page-switch--mine, .settings-pane, .settings-nav)) :is(
     .page-header, .subtask-topbar, .subtask-header, .goal-column, .group-card,
     .now-card, .now-reminder-card, .goals-compact-card,
     .notes-composer, .note-card, .week-notes-drawer,

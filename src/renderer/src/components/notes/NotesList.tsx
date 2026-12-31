@@ -8,6 +8,7 @@ import { isNoteSnoozed, sortNotes, type NoteItem } from '../../../../shared/note
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport'
 import { GLASS_MODAL_SPRING, MOTION_EASE, MOTION_MS } from '../../lib/motion'
 import { useEffectiveMotionMode } from '../../lib/motionSettings'
+import { TUTORIAL_NOTE_ID } from '../../lib/tutorialFixtures'
 import { useAppStore } from '../../state/appStore'
 import CategoryIcon from '../CategoryIcon'
 import ConfirmDialog from '../ConfirmDialog'
@@ -287,7 +288,12 @@ export default function NotesList({ onEditNote }: NotesListProps): JSX.Element {
               const isSelected = multiSelectMode && selectedIds.has(note.id)
 
               return (
-                <div key={note.id} className="notes-flip-item" role="listitem">
+                <div
+                  key={note.id}
+                  className="notes-flip-item"
+                  data-tutorial-id={note.id === TUTORIAL_NOTE_ID ? 'tutorial-note-card' : undefined}
+                  role="listitem"
+                >
                   <SwipeActions
                     disabled={multiSelectMode || !isMobile}
                     leftActions={

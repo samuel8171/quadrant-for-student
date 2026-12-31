@@ -31,6 +31,8 @@ export interface ZoomIntoItem {
   className?: string
   /** Optional flag to disable zoom on a specific card */
   disabled?: boolean
+  /** Optional tutorial spotlight anchor id attached to the grid tile */
+  dataTutorialId?: string
 }
 
 export interface ZoomIntoProps {
@@ -524,6 +526,7 @@ export function ZoomInto({
               role={item.disabled ? undefined : 'button'}
               tabIndex={item.disabled ? undefined : 0}
               className={`dawn-zoom-slot${isGhost ? ' is-ghost' : ''}${item.className ? ` ${item.className}` : ''}`}
+              data-tutorial-id={item.dataTutorialId}
               aria-expanded={activeId === item.id}
               onClick={(e) => {
                 if (item.disabled) return

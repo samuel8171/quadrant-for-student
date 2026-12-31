@@ -152,9 +152,9 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
             undoEntry: null,
             reviewDraft: { completion: 0, quality: 0, stress: 0, text: '' },
             reviewEdit: {
-              completion: 72,
-              quality: 78,
-              stress: 42,
+              completion: 7,
+              quality: 8,
+              stress: 4,
               text: '本周按计划完成了高数习题与六级词汇复习，下周注意减少深夜刷手机。'
             }
           })
@@ -165,7 +165,7 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
           tutorialSnapshot = null
           if (keepFixture) {
             const finalData = get().data
-            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
+            set({ tutorialSandbox: false, activeGoalId: null, nowGoalsStackOpen: false, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
             saveSoon(finalData)
             return
           }
@@ -179,6 +179,7 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
               reviewEdit: saved.reviewEdit,
               storageNotice: saved.storageNotice,
               recoveryMode: saved.recoveryMode,
+              nowGoalsStackOpen: false,
               pendingPage: null,
               pendingNotesTab: null,
               pendingReviewClose: false,
@@ -186,7 +187,7 @@ export function createLocalStoreController(maintainLedger: () => void): LocalSto
               plannerTarget: null
             })
           } else {
-            set({ tutorialSandbox: false, activeGoalId: null, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
+            set({ tutorialSandbox: false, activeGoalId: null, nowGoalsStackOpen: false, pendingPage: null, pendingNotesTab: null, pendingReviewClose: false, undoEntry: null, plannerTarget: null })
           }
         },
         importBackupData: async (incoming) => {

@@ -43,6 +43,8 @@ export interface PrismDockProps {
 const PAD_X = 6
 /** Horizontal movement (px) before leaving anchored slot hold and entering continuous scrub */
 const DRAG_DEADZONE_PX = 7
+/** Stationary hold duration (ms) before entering refractive magnified state */
+const HOLD_DELAY_MS = 80
 /** Ignore sub-pixel capacitive finger tremor while holding/scrubbing */
 const POINTER_NOISE_PX = 1.2
 /** Smooth critically-damped tracking spring during scrub (fluid follow, zero finger-tremor twitch) */
@@ -82,6 +84,12 @@ export function PrismDock({
   heldRef.current = held
   const initializedRef = useRef<boolean>(false)
   const optimisticIdxRef = useRef<number | null>(null)
+  const activeIndexRef = useRef<number>(activeIndex)
+  activeIndexRef.current = activeIndex
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+  const holdTimerRef = useRef<number | null>(null)
+  const pendingSelectRafRef = useRef<number | null>(null)
 
   // Continuous lens X translation in px, synchronized between lens and counter-translated mag strip in lockstep
   const xSpringRef = useRef<DimSpring>(new DimSpring(activeIndex * 64, POP_SETTLE_SPRING))
@@ -144,6 +152,21 @@ export function PrismDock({
     }
   }, [])
 
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current)
+      holdTimerRef.current = null
+    }
+  }, [])
+
+  const enterHeld = useCallback(() => {
+    clearHoldTimer()
+    if (heldRef.current) return
+    heldRef.current = true
+    setHeld(true)
+    paintOpticalPosition(xSpringRef.current.x, slotWidthRef.current, true)
+  }, [clearHoldTimer, paintOpticalPosition])
+
   // Self-stopping rAF loop synchronizing lens & counter-translated inner strip on the exact same frame
   useEffect(() => {
     const loop = createSpringLoop((dt) => {
@@ -155,10 +178,15 @@ export function PrismDock({
     })
     loopRef.current = loop
     return () => {
+      clearHoldTimer()
+      if (pendingSelectRafRef.current !== null) {
+        window.cancelAnimationFrame(pendingSelectRafRef.current)
+        pendingSelectRafRef.current = null
+      }
       loop.destroy()
       loopRef.current = null
     }
-  }, [paintOpticalPosition])
+  }, [clearHoldTimer, paintOpticalPosition])
 
   // Measure slot width reactively via ResizeObserver
   useLayoutEffect(() => {
@@ -168,11 +196,16 @@ export function PrismDock({
       const rect = el.getBoundingClientRect()
       const inner = Math.max(0, rect.width - PAD_X * 2)
       if (inner > 0) {
+        const prevSw = slotWidthRef.current
         const nextSw = inner / items.length
+        const isFirstInit = !initializedRef.current
+        const widthChanged = Math.abs(nextSw - prevSw) > 0.5
+        if (!isFirstInit && !widthChanged) return
+
         slotWidthRef.current = nextSw
         setSlotWidth(nextSw)
         if (!heldRef.current && pointerStateRef.current.pointerId === null) {
-          const idx = optimisticIdxRef.current ?? activeIndex
+          const idx = optimisticIdxRef.current ?? activeIndexRef.current
           const targetTx = idx * nextSw
           xSpringRef.current.snap(targetTx)
           initializedRef.current = true
@@ -188,7 +221,7 @@ export function PrismDock({
     }
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [items.length, activeIndex, paintOpticalPosition])
+  }, [items.length, paintOpticalPosition])
 
   // Sync lens to activeIndex whenever not actively held/scrubbing
   useEffect(() => {
@@ -251,18 +284,23 @@ export function PrismDock({
       // Ignore synthetic events without active pointer
     }
 
-    // Authentic DawnUI Prism Dock: immediately pop the refractive glass lens on press!
-    heldRef.current = true
-    setHeld(true)
+    clearHoldTimer()
+    const pointerId = e.pointerId
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null
+      if (pointerStateRef.current.pointerId === pointerId) {
+        enterHeld()
+      }
+    }, HOLD_DELAY_MS)
 
     // Anchor cleanly to the pressed slot's center (never jump to off-center finger noise)
     const slotCenterTx = pressed.snapIndex * sw
     if (isReducedMotion()) {
       xSpringRef.current.snap(slotCenterTx)
-      paintOpticalPosition(slotCenterTx, sw, true)
+      paintOpticalPosition(slotCenterTx, sw, false)
     } else {
       xSpringRef.current.tune(PRESS_GLIDE_SPRING[0], PRESS_GLIDE_SPRING[1]).set(slotCenterTx)
-      paintOpticalPosition(xSpringRef.current.x, sw, true)
+      paintOpticalPosition(xSpringRef.current.x, sw, false)
       loopRef.current?.wake()
     }
   }
@@ -278,6 +316,7 @@ export function PrismDock({
       ps.dragging = true
       ps.lastRawX = e.clientX
       ps.smoothedX = e.clientX
+      enterHeld()
     } else {
       // Sub-pixel capacitive noise filter while holding still during a drag
       if (Math.abs(e.clientX - ps.lastRawX) < POINTER_NOISE_PX) return
@@ -299,6 +338,7 @@ export function PrismDock({
   const finishPointer = (e: React.PointerEvent<HTMLElement>, commit: boolean): void => {
     const ps = pointerStateRef.current
     if (ps.pointerId !== e.pointerId) return
+    clearHoldTimer()
     const wasDragging = ps.dragging
     const sw = ps.navSlotWidth || slotWidthRef.current
     const navLeft = ps.navLeft
@@ -315,8 +355,10 @@ export function PrismDock({
       }
     }
 
-    heldRef.current = false
-    setHeld(false)
+    if (heldRef.current) {
+      heldRef.current = false
+      setHeld(false)
+    }
     if (wasDragging) {
       ps.suppressClick = true
       window.setTimeout(() => {
@@ -340,7 +382,23 @@ export function PrismDock({
     }
 
     if (commit && items[targetIdx] && items[targetIdx].id !== activeId) {
-      onSelect(items[targetIdx].id)
+      const targetId = items[targetIdx].id
+      if (pendingSelectRafRef.current !== null) {
+        window.cancelAnimationFrame(pendingSelectRafRef.current)
+        pendingSelectRafRef.current = null
+      }
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        pendingSelectRafRef.current = window.requestAnimationFrame(() => {
+          pendingSelectRafRef.current = null
+          React.startTransition(() => {
+            onSelectRef.current(targetId)
+          })
+        })
+      } else {
+        React.startTransition(() => {
+          onSelectRef.current(targetId)
+        })
+      }
     }
   }
 

@@ -306,12 +306,102 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
   }, [term?.id, week])
 
   const firstCourseId = occurrences[0]?.id
-  const occurrenceButton = (course: CourseOccurrence): JSX.Element => (
+  const mobileFirstCourseId = selectedDayCourses[0]?.id
+  const tutorialActive = useTutorialStore((s) => s.active)
+  const tutorialTimetableStep = useTutorialStore((s) =>
+    s.active && s.moduleId === 'timetable-ocr'
+      ? (['tt-ocr-run', 'tt-ocr-confirm', 'tt-override'][s.stepIndex] ?? null)
+      : null
+  )
+  const prevTutorialTimetableStepRef = useRef<string | null>(null)
+  const prevTutorialActiveRef = useRef<boolean>(tutorialActive)
+
+  useEffect(() => {
+    const prevStep = prevTutorialTimetableStepRef.current
+    const prevActive = prevTutorialActiveRef.current
+    prevTutorialTimetableStepRef.current = tutorialTimetableStep
+    prevTutorialActiveRef.current = tutorialActive
+
+    if (prevActive && !tutorialActive) {
+      if (editor) {
+        setError('')
+        setEditor(null)
+      }
+      return
+    }
+
+    if (prevStep === 'tt-ocr-confirm' && tutorialTimetableStep !== 'tt-ocr-confirm') {
+      if (editor?.kind === 'import') {
+        setError('')
+        setEditor(null)
+      }
+    }
+
+    if (prevStep === 'tt-override' && tutorialTimetableStep !== 'tt-override') {
+      if (editor?.kind === 'occurrence') {
+        setError('')
+        setEditor(null)
+      }
+    }
+
+    if (tutorialTimetableStep === 'tt-override' && prevStep !== 'tt-override') {
+      if (editor?.kind === 'import') {
+        setError('')
+        setEditor(null)
+      }
+      if (timetable && term && timetable.courses.length <= 1) {
+        const targetWeek = week ?? Math.min(16, term.weekCount)
+        const importTerm = term.periods.length ? term : { ...term, periods: importPeriods }
+        const courses = [...timetable.courses]
+        let added = 0
+        for (const row of SAMPLE_OCR_FALLBACK_ROWS) {
+          const timing = { kind: 'periods' as const, firstPeriod: row.firstPeriod, lastPeriod: row.lastPeriod }
+          const minutes = courseMinutes(importTerm, timing)
+          if (!minutes) continue
+          const duplicate = courses.some((item) => {
+            if (item.termId !== term.id || item.weekday !== row.weekday || !item.weeks.includes(targetWeek)) return false
+            if (item.title.normalize('NFKC').replace(/\s/g, '').toLowerCase() !== row.title.normalize('NFKC').replace(/\s/g, '').toLowerCase()) return false
+            const existing = courseMinutes(importTerm, item.timing)
+            return existing && existing.startMin === minutes.startMin && existing.endMin === minutes.endMin
+          })
+          if (!duplicate) {
+            courses.push({
+              id: crypto.randomUUID(),
+              termId: term.id,
+              title: row.title,
+              weekday: row.weekday,
+              timing,
+              weeks: [targetWeek],
+              color: WEEK_COLORS[(timing.firstPeriod - 1) % WEEK_COLORS.length],
+              location: '',
+              remark: ''
+            })
+            added += 1
+          }
+        }
+        if (added > 0) {
+          const terms = importTerm !== term
+            ? timetable.terms.map((item) => item.id === term.id ? importTerm : item)
+            : timetable.terms
+          saveTimetable({ ...timetable, terms, courses })
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutorialTimetableStep, tutorialActive])
+
+  useEffect(() => {
+    if (tutorialTimetableStep === 'tt-override' && occurrences.length > 0 && selectedDayCourses.length === 0) {
+      setDate(occurrences[0].date)
+    }
+  }, [tutorialTimetableStep, occurrences, selectedDayCourses.length])
+
+  const occurrenceButton = (course: CourseOccurrence, isFirst?: boolean): JSX.Element => (
     <button
       className="planner-course"
       key={course.id}
       type="button"
-      data-tutorial-id={course.id === firstCourseId ? 'timetable-first-course' : undefined}
+      data-tutorial-id={isFirst ? 'timetable-first-course' : undefined}
       style={{ '--planner-item-color': course.color } as CSSProperties}
       onClick={() => open({ kind: 'occurrence', occurrence: course })}
     >
@@ -498,7 +588,7 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
                 <span className="timetable-day-num timetable-day-short" aria-hidden="true">{Number(day.date.slice(8))}</span>
                 <i className={`timetable-day-dot${dayCourses.length > 0 ? ' has-courses' : ''}`} aria-hidden="true" />
               </button>
-              <div className="planner-course-list">{dayCourses.map(occurrenceButton)}</div>
+              <div className="planner-course-list">{dayCourses.map((course) => occurrenceButton(course, course.id === firstCourseId))}</div>
             </section>
           )
         })}
@@ -508,7 +598,7 @@ export default function TimetablePage({ selectedDate, onOpenWeek }: {
             <span>{selectedDayCourses.length > 0 ? `${selectedDayCourses.length} 节课` : '无课程'}</span>
           </div>
           {selectedDayCourses.length > 0
-            ? selectedDayCourses.map(occurrenceButton)
+            ? selectedDayCourses.map((course) => occurrenceButton(course, course.id === mobileFirstCourseId))
             : <p className="planner-muted timetable-empty-day">当天无课程</p>}
         </div>
       </div>}

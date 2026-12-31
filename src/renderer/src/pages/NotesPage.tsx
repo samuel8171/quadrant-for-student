@@ -53,7 +53,7 @@ export default function NotesPage({ active = true }: { active?: boolean } = {}):
             <span className="notes-topbar-count">{notesCount} 条</span>
           )}
         </div>
-        <div className="notes-topbar-tabs">
+        <div className="notes-topbar-tabs" data-tutorial-id="notes-topbar-tabs">
           <ElasticTabs
             items={NOTES_TABS}
             value={notesTab}

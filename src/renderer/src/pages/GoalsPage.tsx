@@ -139,6 +139,7 @@ export default function GoalsPage({
   const activeGoalId = useAppStore((s) => s.activeGoalId)
   const toggleGoal = useAppStore((s) => s.toggleGoal)
   const allGoals = useAppStore((s) => s.data.goals)
+  const nowGoalsStackOpen = useAppStore((s) => s.nowGoalsStackOpen)
   const [returning, setReturning] = useState(false)
   /** 非 null = 正在查看该类型的历史子页面。 */
   const [historyType, setHistoryType] = useState<GoalType | null>(null)
@@ -207,30 +208,6 @@ export default function GoalsPage({
     )
   }
 
-  if (activeGoalId) {
-    return (
-      <LongTermDetailPage
-        goalId={activeGoalId}
-        embedded={embedded}
-        onBeforeClose={() => setReturning(true)}
-      />
-    )
-  }
-  if (historyType) {
-    return (
-      <GoalHistoryPage
-        type={historyType}
-        embedded={embedded}
-        holding={holding}
-        onToggle={toggleWithHold}
-        onClose={() => {
-          setReturning(true)
-          setHistoryType(null)
-        }}
-      />
-    )
-  }
-
   if (compact) {
     const longActive = partitionGoals(allGoals, 'long', holding).active
     const shortActive = partitionGoals(allGoals, 'short', holding).active
@@ -295,7 +272,7 @@ export default function GoalsPage({
                     type="button"
                     className="icon-btn"
                     title="展开子目标"
-                    data-tutorial-id={goal.id === TUTORIAL_GOAL_ID ? 'tutorial-goal-open-btn' : undefined}
+                    data-tutorial-id={!nowGoalsStackOpen && goal.id === TUTORIAL_GOAL_ID ? 'tutorial-goal-open-btn' : undefined}
                     onClick={() => useAppStore.getState().openGoal(goal.id)}
                   >
                     <ChevronRight size={16} />
@@ -312,6 +289,30 @@ export default function GoalsPage({
           </button>
         )}
       </div>
+    )
+  }
+
+  if (activeGoalId) {
+    return (
+      <LongTermDetailPage
+        goalId={activeGoalId}
+        embedded={embedded}
+        onBeforeClose={() => setReturning(true)}
+      />
+    )
+  }
+  if (historyType) {
+    return (
+      <GoalHistoryPage
+        type={historyType}
+        embedded={embedded}
+        holding={holding}
+        onToggle={toggleWithHold}
+        onClose={() => {
+          setReturning(true)
+          setHistoryType(null)
+        }}
+      />
     )
   }
 

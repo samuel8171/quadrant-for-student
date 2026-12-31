@@ -15,6 +15,7 @@ export const TUTORIAL_GOAL_ID = 'tut-goal-1'
 export const TUTORIAL_SUBTASK_ID = 'tut-sub-2'
 export const TUTORIAL_SUBTASK_LOCKED_ID = 'tut-sub-3'
 export const TUTORIAL_TERM_ID = 'tut-term-1'
+export const TUTORIAL_NOTE_ID = 'tut-note-1'
 export const TUTORIAL_CONFLICT_START_MIN = 8 * 60 + 30
 
 export const SAMPLE_OCR_FALLBACK_ROWS = [
@@ -268,6 +269,37 @@ export function createTutorialData(now: Date = new Date()): AppData {
         timeZone: 'Asia/Shanghai',
         durationMin: 60,
         createdAt: iso
+      }
+    ],
+    notes: [
+      {
+        id: TUTORIAL_NOTE_ID,
+        title: '周三前提交英语口语录音',
+        body: '记得检查麦克风音量与文件命名格式',
+        dueDate: tomorrow,
+        dueTimeMin: 18 * 60,
+        pinned: false,
+        starred: false,
+        done: false,
+        createdAt: iso,
+        updatedAt: iso
+      },
+      {
+        id: 'tut-note-2',
+        title: '背 30 个专业核心词汇',
+        body: '利用午休碎片时间刷一遍',
+        dueDate: today,
+        repeatRule: {
+          freq: 'weekly',
+          interval: 1,
+          weekdays: [1, 3, 5],
+          label: '每周一、三、五'
+        },
+        pinned: false,
+        starred: true,
+        done: false,
+        createdAt: iso,
+        updatedAt: iso
       }
     ],
     money: {

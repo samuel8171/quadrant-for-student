@@ -28,6 +28,13 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
   const closeGoal = useAppStore((s) => s.closeGoal)
   const setPomodoroFullscreen = useAppStore((s) => s.setPomodoroFullscreen)
 
+  useEffect(() => {
+    if (!active) {
+      setZoomedCardId(null)
+      setDashboardFullscreen(false)
+    }
+  }, [active])
+
   // Low-frequency minute/tide clock: pauses completely when tab is hidden or Now page is inactive
   useEffect(() => {
     if (!active) return
@@ -54,7 +61,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
       <div className="now-bento-slot now-bento-slot--clock">
         <NowClockCard active={active} />
       </div>
-      <div className="now-bento-slot now-bento-slot--pomo">
+      <div className="now-bento-slot now-bento-slot--pomo" data-tutorial-id="now-pomodoro-card">
         <NowPomodoroCard active={active} />
       </div>
       <div className="now-bento-slot now-bento-slot--tide">
@@ -79,6 +86,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
     {
       id: 'pomodoro',
       title: '番茄钟',
+      dataTutorialId: 'now-pomodoro-card',
       card: <NowPomodoroCard active={active} compact />,
       detail: (
         <NowPomodoroCard
@@ -118,7 +126,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
 
   const mainContent = (
     <div className={`page now-page${isMobile ? ' is-mobile' : ''}`}>
-      <div className="now-corner-strip">
+      <div className="now-corner-strip" data-tutorial-id="now-fullscreen-btn">
         <FullscreenToggleButton
           expanded={dashboardFullscreen}
           onToggle={() => setDashboardFullscreen((v) => !v)}
@@ -126,7 +134,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
         />
       </div>
 
-      <section className="now-core-section" aria-label="核心仪表盘">
+      <section className="now-core-section" aria-label="核心仪表盘" data-tutorial-id="now-core-grid">
         {isMobile ? (
           <ZoomInto
             items={mobileZoomItems}
@@ -176,7 +184,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
   if (isMobile) {
     return (
       <PageStack
-        open={nowGoalsStackOpen}
+        open={active && nowGoalsStackOpen}
         overlayTitle={activeGoalId ? '目标详情' : '全部目标'}
         onClose={() => {
           if (activeGoalId) {

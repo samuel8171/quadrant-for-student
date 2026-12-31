@@ -5,11 +5,13 @@ import { useAppStore } from './appStore'
 export const TUTORIAL_STORAGE_KEY = 'quadrant-tutorial-v1'
 
 export type TutorialModuleId =
+  | 'now'
   | 'quadrant'
   | 'weekly-money'
   | 'timetable-ocr'
   | 'commitments'
   | 'goals'
+  | 'notes'
   | 'review-appearance'
 
 export interface TutorialStep {
@@ -36,6 +38,34 @@ export interface TutorialModule {
 }
 
 export const TUTORIAL_MODULES: readonly TutorialModule[] = [
+  {
+    id: 'now',
+    title: '「此刻」核心仪表盘',
+    summary: '快速认识首页核心卡片、点阵指标直达与番茄专注模式。',
+    duration: '约 30 秒',
+    steps: [
+      {
+        id: 'now-dashboard',
+        moduleId: 'now',
+        title: '一眼掌握此刻状态',
+        instruction: '这里是「此刻」首页，汇总日历档期、时间、当日流逝进度、点阵指标与座右铭；点击点阵指标卡可直达对应页面，点右上角按钮可进入全屏沉浸仪表盘。',
+        mobileInstruction: '这里是「此刻」首页：点按任意小卡片可放大展开详情，向下滑动可快速查看长期目标。',
+        highlight: '常用入口集中在首屏，桌面端支持全屏沉浸展示，移动端支持点击卡片放大交互。',
+        targets: ['now-core-grid', 'now-fullscreen-btn'],
+        mobileTargets: ['now-core-grid'],
+        manualContinue: true
+      },
+      {
+        id: 'now-pomodoro',
+        moduleId: 'now',
+        title: '开启番茄专注',
+        instruction: '点击番茄钟卡片上的「开始」或「沉浸模式」，体验主页面实时同步与双色专注全屏。',
+        mobileInstruction: '点按「番茄钟」卡片展开详情，点击「开始」或「沉浸模式」体验专注计时。',
+        highlight: '支持工作与休息双模式切换，退出全屏后首页卡片仍会实时显示剩余时间。',
+        targets: ['now-pomodoro-card']
+      }
+    ]
+  },
   {
     id: 'quadrant',
     title: '四象限画布与卡组',
@@ -196,14 +226,15 @@ export const TUTORIAL_MODULES: readonly TutorialModule[] = [
   {
     id: 'goals',
     title: '长期目标与阶段拆解',
-    summary: '从主页进入长期目标子页，体验前置未完成锁定、勾选解锁与添加阶段分组。',
+    summary: '从「此刻」页目标区进入长期目标详情，体验前置未完成锁定、勾选解锁与添加阶段分组。',
     duration: '约 35 秒',
     steps: [
       {
         id: 'goal-enter',
         moduleId: 'goals',
         title: '进入长期目标子页面',
-        instruction: '在「长期目标」主页面，点击「准备期末与六级」右侧的「›」按钮，展开阶段子目标详情页。',
+        instruction: '在「此刻」页下方目标区，点击「准备期末与六级」右侧的「›」按钮，展开阶段子目标详情页。',
+        mobileInstruction: '在目标列表中，点击「准备期末与六级」右侧的「›」按钮，展开阶段子目标详情页。',
         highlight: '长期目标支持分阶段拆解推进，短期目标可直接勾选并归档到历史记录。',
         targets: ['tutorial-goal-open-btn']
       },
@@ -212,6 +243,7 @@ export const TUTORIAL_MODULES: readonly TutorialModule[] = [
         moduleId: 'goals',
         title: '前置锁定与勾选解锁',
         instruction: '注意右侧「真题模考」带有锁图标：前面分组未全部完成时，后续分组会自动锁定。现在勾选左侧「背完六级高频核心词」，观察右侧立刻解锁！',
+        mobileInstruction: '注意下方「真题模考」带有锁图标：前面分组未全部完成时，后续分组会自动锁定。现在勾选上方「背完六级高频核心词」，观察下方立刻解锁！',
         highlight: '按阶段顺序解锁帮你聚焦当前最关键的一步，避免同时铺开太多支线。',
         targets: ['tutorial-subtask-check', 'tutorial-subtask-locked']
       },
@@ -220,8 +252,44 @@ export const TUTORIAL_MODULES: readonly TutorialModule[] = [
         moduleId: 'goals',
         title: '添加阶段分组',
         instruction: '右侧分组已解锁！现在点击右上角「＋ 添加分组」，为该长期目标新增第 3 个阶段分组。',
+        mobileInstruction: '下方分组已解锁！现在点击右上角「＋ 添加分组」，为该长期目标新增第 3 个阶段分组。',
         highlight: '最多支持 8 个阶段分组，双击组名或子目标文字即可原位改名，新分组同样遵循前置未完成锁定规则。',
         targets: ['goal-add-group-btn']
+      }
+    ]
+  },
+  {
+    id: 'notes',
+    title: '随记与备忘',
+    summary: '体验自然语言识别时间、置顶星标与滑动管理，以及一键引用到周日复盘。',
+    duration: '约 45 秒',
+    featured: true,
+    steps: [
+      {
+        id: 'notes-quick-add',
+        moduleId: 'notes',
+        title: '自然语言快速记一条',
+        instruction: '在输入框里写一条带时间的随记（例如「明天下午3点去图书馆还书」）后回车或点「添加」，系统会自动识别日期时间；展开更多选项还可设置「每周一三五」等重复规则。',
+        mobileInstruction: '在顶部输入框写一条带时间的随记（例如「明天下午3点还书」）并点击添加，系统会自动识别日期时间。',
+        highlight: '随手记灵感、备忘或周期提醒，支持中文自然语言解析日期与重复规则。',
+        targets: ['notes-composer']
+      },
+      {
+        id: 'notes-manage',
+        moduleId: 'notes',
+        title: '置顶、星标与稍后提醒',
+        instruction: '点击示例随记右侧的「置顶」或「星标」按钮（也可点铃铛图标设置推迟提醒）。上方筛选栏可按状态快速过滤，支持多选批量处理。',
+        mobileInstruction: '点击示例随记右侧星标，或尝试右滑置顶、左滑体验「推迟 / 编辑 / 删除」（误删可通过底部撤销条恢复）。',
+        highlight: '重要随记一键置顶，支持按置顶、星标、重复筛选与撤销误删。',
+        targets: ['tutorial-note-card']
+      },
+      {
+        id: 'notes-to-review',
+        moduleId: 'notes',
+        title: '随记联动周日复盘',
+        instruction: '点击顶部「周日复盘」标签页切换过去；写复盘时可随时打开「本周随记」抽屉，把本周随记一键引用进复盘正文。',
+        highlight: '平时随手记录、周日一键引用，避免复盘时想不起这周做过什么。',
+        targets: ['notes-topbar-tabs']
       }
     ]
   },
@@ -423,6 +491,10 @@ export const useTutorialStore = create<TutorialStoreState>((set, get) => ({
     if (state.mode === 'full') {
       const currentIdx = MODULE_ORDER.indexOf(mod.id)
       const nextModuleId = MODULE_ORDER[currentIdx + 1]
+      if (mod.id === 'goals') {
+        useAppStore.getState().closeGoal()
+        useAppStore.getState().setNowGoalsStackOpen(false)
+      }
       if (nextModuleId) {
         set({
           completedModules,
@@ -435,6 +507,8 @@ export const useTutorialStore = create<TutorialStoreState>((set, get) => ({
         return
       }
       if (state.entry === 'first-launch') {
+        useAppStore.getState().closeGoal()
+        useAppStore.getState().setNowGoalsStackOpen(false)
         set({
           completedModules,
           welcomed: true,
@@ -538,11 +612,17 @@ export function getActiveTutorialStep(state: Pick<TutorialStoreState, 'active' |
   module: TutorialModule
   step: TutorialStep
   stepCount: number
+  isLastModule: boolean
 } | null {
   if (!state.active || !state.moduleId) return null
   const mod = getModule(state.moduleId)
   if (!mod) return null
   const step = mod.steps[state.stepIndex]
   if (!step) return null
-  return { module: mod, step, stepCount: mod.steps.length }
+  return {
+    module: mod,
+    step,
+    stepCount: mod.steps.length,
+    isLastModule: MODULE_ORDER.indexOf(mod.id) === MODULE_ORDER.length - 1
+  }
 }

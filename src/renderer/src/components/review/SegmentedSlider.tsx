@@ -12,7 +12,7 @@ const SEGMENTS = 10
 
 export default function SegmentedSlider({ label, value, colors, onChange }: Props): JSX.Element {
   const [draft, setDraft] = useState<number>()
-  const current = draft ?? value
+  const current = Math.max(0, Math.min(SEGMENTS, Math.round(draft ?? value)))
   const format = (n: number): string => `${n * 10}%`
   return (
     <div className="review-slider-row">

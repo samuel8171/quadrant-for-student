@@ -30,6 +30,10 @@
   transition: left 180ms ease, top 180ms ease, width 180ms ease, height 180ms ease, border-color 180ms ease;
 }
 
+.tutorial-ring.is-stack {
+  z-index: 121;
+}
+
 .tutorial-ring.is-modal {
   z-index: 142;
   transition: border-color 180ms ease;
@@ -44,6 +48,8 @@
 
 .tutorial-popover {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 150;
   width: min(360px, calc(100vw - 24px));
   padding: 14px 16px;
@@ -60,6 +66,14 @@
   display: grid;
   gap: 7px;
   transition: border-color 180ms ease;
+}
+
+.tutorial-popover.is-positioned {
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 180ms ease;
+  will-change: transform;
 }
 
 html[data-theme='light'] .tutorial-popover {
@@ -422,6 +436,46 @@ html[data-theme='light'] .tutorial-popover {
   color: var(--accent);
   flex-shrink: 0;
   margin-top: 1px;
+}
+
+.tutorial-modal .modal-actions .modal-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  html[data-tutorial-active='true'] .sidebar,
+  html[data-tutorial-active='true'] .gs-layer--dock {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: opacity 180ms ease;
+  }
+
+  .tutorial-popover.is-modal-step {
+    padding: 10px 12px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  .tutorial-popover.is-modal-step .tutorial-step-title {
+    font-size: 13.5px;
+  }
+
+  .tutorial-popover.is-modal-step .tutorial-instruction {
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .tutorial-popover.is-modal-step .tutorial-highlight {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .tutorial-popover.is-modal-step .tutorial-btn {
+    min-height: 28px;
+    font-size: 12px;
+    padding: 0 9px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
