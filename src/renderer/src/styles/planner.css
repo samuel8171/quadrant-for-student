@@ -107,17 +107,23 @@ html[data-desktop-wallpaper] .weekly-shell {
 
 @media (prefers-reduced-motion: no-preference) {
   .planner-body[data-planner-direction] {
-    /* Relative offsets allow the moving glass cards to keep sampling the page backdrop. */
+    /* Keep `.planner-body` un-transformed so child glass cards keep sampling body's backdrop,
+     * and slide each leaf panel with its own GPU-composited transform (0 layout reflows). */
     position: relative;
-    animation: planner-section-slide 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .planner-body[data-planner-direction='from-left'] { --planner-entry-x: -24px; }
   .planner-body[data-planner-direction='from-right'] { --planner-entry-x: 24px; }
+  .planner-body[data-planner-direction] :is(
+    .settle-card, .week-topbar, .day-topbar, .week-grid, .day-scroll, .preset-panel,
+    .week-ledger, .planner-card, .empty-state
+  ) {
+    animation: planner-section-slide 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
 }
 
 @keyframes planner-section-slide {
-  from { left: var(--planner-entry-x); }
-  to { left: 0; }
+  from { transform: translate3d(var(--planner-entry-x), 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
 }
 
 .planner-header + .planner-body > :is(.weekly-page, .day-page) {

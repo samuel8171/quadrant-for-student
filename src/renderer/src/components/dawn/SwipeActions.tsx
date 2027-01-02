@@ -60,6 +60,7 @@ export function SwipeActions({
   const foreRef = useRef<HTMLDivElement | null>(null)
   const rightBtnRefs = useRef<(HTMLButtonElement | null)[]>([])
   const leftBtnRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const fullBgRef = useRef<HTMLSpanElement | null>(null)
   const loopRef = useRef<SpringLoopHandle | null>(null)
 
   const [openSide, setOpenSide] = useState<'none' | 'left' | 'right'>('none')
@@ -149,10 +150,12 @@ export function SwipeActions({
         }
       }
 
-      // Sequential growth + full-swipe stretch for right-side trailing actions (left-swipe)
+      // Sequential growth + GPU full-swipe stretch for right-side trailing actions (left-swipe)
       const rActions = propsRef.current.rightActions
       const revealLeft = Math.max(0, -x)
       const primaryIdx = rActions.length - 1
+      const fullBg = fullBgRef.current
+      let stretchedFull = false
       for (let i = 0; i < rActions.length; i++) {
         const btn = rightBtnRefs.current[i]
         if (!btn) continue
@@ -163,17 +166,33 @@ export function SwipeActions({
 
         if (isPrimaryFull) {
           const stretchedW = lerp(ACTION_BTN_WIDTH, Math.max(ACTION_BTN_WIDTH, revealLeft - ACTION_PAD * 2), fu)
-          btn.style.width = `${stretchedW.toFixed(1)}px`
-          btn.style.transform = `scale(${(0.75 + 0.25 * k).toFixed(3)})`
+          const extraW = Math.max(0, stretchedW - ACTION_BTN_WIDTH)
+          const scale = 0.75 + 0.25 * k
+          btn.style.transform = `translate3d(${(-extraW / 2).toFixed(2)}px, 0, 0) scale(${scale.toFixed(3)})`
           btn.style.opacity = k.toFixed(3)
           btn.classList.toggle('is-full-armed', fu > 0.45)
+          if (fullBg) {
+            stretchedFull = fu > 0.01 && extraW > 0.5
+            if (stretchedFull) {
+              const trayW = fullBg.clientWidth || rowRef.current?.clientWidth || 320
+              const leftInset = Math.max(0, trayW - stretchedW)
+              fullBg.style.opacity = k.toFixed(3)
+              fullBg.style.clipPath = `inset(0 0 0 ${leftInset.toFixed(2)}px round 12px)`
+              fullBg.classList.toggle('is-full-armed', fu > 0.45)
+            } else {
+              fullBg.style.opacity = '0'
+              fullBg.classList.remove('is-full-armed')
+            }
+          }
         } else {
           const vis = k * (1 - fu)
-          btn.style.width = `${ACTION_BTN_WIDTH}px`
           btn.style.transform = `scale(${(0.7 + 0.3 * vis).toFixed(3)})`
           btn.style.opacity = vis.toFixed(3)
         }
         btn.style.pointerEvents = revealLeft > 20 ? 'auto' : 'none'
+      }
+      if (fullBg && !stretchedFull) {
+        fullBg.style.opacity = '0'
       }
 
       // Sequential growth for left-side leading actions (right-swipe)
@@ -386,6 +405,13 @@ export function SwipeActions({
       {/* Trailing actions (revealed on left swipe) */}
       {rightActions.length > 0 && (
         <div className="dawn-sa-tray dawn-sa-tray--right" aria-hidden={openSide !== 'right'}>
+          {rightActions[rightActions.length - 1]?.fullSwipe && (
+            <span
+              ref={fullBgRef}
+              aria-hidden="true"
+              className={`dawn-sa-full-bg dawn-sa-btn--${rightActions[rightActions.length - 1].tone ?? 'default'}`}
+            />
+          )}
           {rightActions.map((act, i) => (
             <button
               key={act.id}

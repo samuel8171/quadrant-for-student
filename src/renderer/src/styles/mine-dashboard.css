@@ -801,7 +801,7 @@ html[data-page-glass] .mine-page .money-widget--heatmap {
 .settings-frame .dawn-et.settings-elastic-tabs {
   width: 100%;
 }
-.settings-frame .dawn-et.settings-elastic-tabs .dawn-et-btn {
+.settings-frame .dawn-et.settings-elastic-tabs :is(.dawn-et-btn, .dawn-et-clip-item) {
   padding: 0 10px;
 }
 .settings-frame .dawn-wp-picker-wrap.settings-time-picker {

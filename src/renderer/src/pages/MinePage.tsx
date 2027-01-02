@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { Coins, Settings } from 'lucide-react'
 import { addDays, dateKey, mondayOf } from '../../../shared/dateKey'
 import { selectMoneyStats } from '../../../shared/money'
@@ -17,7 +17,7 @@ function monthDay(date: string): string {
   return `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`
 }
 
-export default function MinePage({ active = true }: { active?: boolean } = {}): JSX.Element {
+export default memo(function MinePage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const money = useAppStore((s) => s.data.money)
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -113,4 +113,4 @@ export default function MinePage({ active = true }: { active?: boolean } = {}): 
       )}
     </div>
   )
-}
+})

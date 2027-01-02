@@ -29,7 +29,6 @@ interface MenuProps {
 }
 
 const openSpring: Transition = { type: 'spring', stiffness: 560, damping: 36, mass: 0.52, restDelta: 0.01, restSpeed: 0.15 }
-const positionSpring: Transition = { ...openSpring, restDelta: 2, restSpeed: 36 }
 const closeEase: Transition = { duration: 0.14, ease: [0.3, 0, 0.6, 1] }
 const highlightSpring: Transition = { type: 'spring', stiffness: 500, damping: 40 }
 
@@ -213,8 +212,7 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
         initial: collapsed,
         animate: expanded,
         exit: { ...collapsed, transition: reduced ? { duration: exitFade, ease: 'easeIn' } : closeEase },
-        transition: reduced ? { duration: fade, ease: 'easeOut' } : { ...openSpring, opacity: { duration: 0.1 }, layout: positionSpring },
-        layout: reduced ? undefined : 'position',
+        transition: reduced ? { duration: fade, ease: 'easeOut' } : { ...openSpring, opacity: { duration: 0.1 } },
         onUpdate: reduced ? undefined : trackMaterial,
         onAnimationComplete: () => {
           if (present) {
@@ -225,14 +223,10 @@ function MenuSurface({ placement, items, tree, onClose, onSelect, layerClassName
         style: { ...surfaceMotion, opacity: plateOpacity }
       }}
       tintMotion={{
-        layout: reduced ? undefined : 'position',
-        transition: { layout: positionSpring },
         style: { ...surfaceMotion, opacity: plateOpacity }
       }}
       faceMotion={{
-        style: { ...surfaceMotion, opacity: faceOpacity },
-        transition: { layout: positionSpring },
-        layout: reduced ? undefined : 'position'
+        style: { ...surfaceMotion, opacity: faceOpacity }
       }}>
       <LayoutGroup id={group}>
         <div ref={bindList} className="animated-menu-items" data-menu-tree={tree} tabIndex={-1}

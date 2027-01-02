@@ -188,11 +188,19 @@ export function ElasticTabs<T extends string = string>({
     const safeR = clamp(r, safeL + 16, totalW + 14)
     const w = Math.max(16, safeR - safeL)
 
+    // Pill has fixed `-16px` horizontal bleed (`left: -16px; right: -16px`) so clip-path
+    // animates elastic width & ±14px rubber-band overshoot with 0 layout reflows and crisp corners.
     const pill = pillRef.current
     if (pill) {
-      pill.style.transform = `translate3d(${safeL.toFixed(2)}px, 0, 0)`
-      pill.style.width = `${w.toFixed(2)}px`
-      pill.style.opacity = totalW > 0 ? '1' : '0'
+      if (totalW > 0) {
+        const bleed = 16
+        const pillClipL = Math.max(0, safeL + bleed)
+        const pillClipR = Math.max(0, totalW + bleed - (safeL + w))
+        pill.style.clipPath = `inset(0 ${pillClipR.toFixed(2)}px 0 ${pillClipL.toFixed(2)}px round ${pillRadiusRef.current})`
+        pill.style.opacity = '1'
+      } else {
+        pill.style.opacity = '0'
+      }
     }
     const clip = clipLayerRef.current
     if (clip && totalW > 0) {
@@ -448,7 +456,9 @@ export function ElasticTabs<T extends string = string>({
         onPointerUp={(e) => finishDrag(e, false)}
         onPointerCancel={(e) => finishDrag(e, true)}
       >
-        <span ref={pillRef} className="dawn-et-pill" aria-hidden="true" />
+        <span className="dawn-et-pill-wrap" aria-hidden="true">
+          <span ref={pillRef} className="dawn-et-pill" />
+        </span>
 
         <div className="dawn-et-row dawn-et-row--base">
           {items.map((item, idx) => {

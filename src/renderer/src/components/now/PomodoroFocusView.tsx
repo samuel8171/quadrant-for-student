@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowLeft, Pause, Play, RotateCcw, Settings2, SkipForward } from 'lucide-react'
+import { ArrowLeft, Pause, PictureInPicture2, Play, RotateCcw, Settings2, SkipForward } from 'lucide-react'
+import { isAndroidRuntime } from '../../lib/androidRuntime'
 import { GLASS_MODAL_SPRING } from '../../lib/motion'
 import { useEffectiveMotionMode } from '../../lib/motionSettings'
+import { toggleAndroidPomodoroOverlay, usePomodoroOverlayStore } from '../../lib/pomodoroOverlaySettings'
 import { useThemeStore } from '../../lib/themeSettings'
 import type { PomodoroMode, PomodoroStatus } from '../../state/appStore'
 import { useAppStore } from '../../state/appStore'
@@ -195,11 +197,13 @@ const WORK_PRESETS = [15, 20, 25, 30, 40, 45, 50, 60].map((v) => ({ value: v, la
 const REST_PRESETS = [3, 5, 10, 15, 20].map((v) => ({ value: v, label: `${v} 分` }))
 const CYCLE_PRESETS = [2, 3, 4, 5, 6, 7, 8].map((v) => ({ value: v, label: `${v} 轮` }))
 
-export function PomodoroFocusView({
+export const PomodoroFocusView = memo(function PomodoroFocusView({
   isMobile = false,
   open: openProp,
   onClose: onCloseProp
 }: PomodoroFocusViewProps): JSX.Element | null {
+  const storeFullscreen = useAppStore((s) => s.pomodoroFullscreen)
+  const expanded = openProp ?? storeFullscreen
   const mode = useAppStore((s) => s.pomodoroMode)
   const status = useAppStore((s) => s.pomodoroStatus)
   const workMin = useAppStore((s) => s.pomodoroWorkMin)
@@ -208,8 +212,8 @@ export function PomodoroFocusView({
   const cyclesTotal = useAppStore((s) => s.pomodoroCyclesTotal)
   const cycleIndex = useAppStore((s) => s.pomodoroCycleIndex)
   const completedInCycle = useAppStore((s) => s.pomodoroCompletedInCycle)
-  const remainingMs = useAppStore((s) => s.pomodoroRemainingMs)
-  const storeFullscreen = useAppStore((s) => s.pomodoroFullscreen)
+  const liveRemainingMs = useAppStore((s) => (expanded ? s.pomodoroRemainingMs : -1))
+  const remainingMs = liveRemainingMs >= 0 ? liveRemainingMs : useAppStore.getState().pomodoroRemainingMs
   const taskLabel = useAppStore((s) => s.pomodoroTaskLabel)
 
   const togglePomodoro = useAppStore((s) => s.togglePomodoro)
@@ -219,17 +223,17 @@ export function PomodoroFocusView({
   const setPomodoroDurations = useAppStore((s) => s.setPomodoroDurations)
   const setPomodoroFullscreen = useAppStore((s) => s.setPomodoroFullscreen)
   const setPomodoroTaskLabel = useAppStore((s) => s.setPomodoroTaskLabel)
-  const tickPomodoro = useAppStore((s) => s.tickPomodoro)
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [lockPulse, setLockPulse] = useState(0)
+  const android = isAndroidRuntime()
+  const overlayEnabled = usePomodoroOverlayStore((s) => s.enabled)
   const motionMode = useEffectiveMotionMode()
   const resolvedTheme = useThemeStore((s) => s.resolved)
   const isLight = resolvedTheme === 'light'
   const viewRef = useRef<HTMLDivElement>(null)
   const glowPosRef = useRef({ x: 50, y: 50, tx: 50, ty: 50, rafId: 0 })
 
-  const expanded = openProp ?? storeFullscreen
   const close = onCloseProp ?? (() => setPomodoroFullscreen(false))
   const isRunning = status === 'running'
   const isTimeLocked = status !== 'idle' && remainingMs > 0
@@ -306,13 +310,6 @@ export function PomodoroFocusView({
       }
     }
   }, [expanded, isLight, isRunning])
-
-  // Keep ticking cleanly while view is mounted and timer is running
-  useEffect(() => {
-    if (!expanded || status !== 'running') return
-    const id = window.setInterval(() => tickPomodoro(Date.now()), 250)
-    return () => window.clearInterval(id)
-  }, [expanded, status, tickPomodoro])
 
   // Space toggles Pause/Resume; Escape closes desktop settings popover before fullscreen
   useEffect(() => {
@@ -424,6 +421,24 @@ export function PomodoroFocusView({
           onChange={(e) => setPomodoroTaskLabel(e.target.value)}
         />
       </label>
+      {android && (
+        <div className="now-pomo-overlay-setting">
+          <div className="now-pomo-overlay-setting-copy">
+            <span>番茄钟悬浮显示</span>
+            <small>在所有应用上层显示，清后台后自动关闭</small>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={overlayEnabled}
+            aria-label="番茄钟悬浮显示"
+            className={`mine-switch${overlayEnabled ? ' on' : ''}`}
+            onClick={() => void toggleAndroidPomodoroOverlay()}
+          >
+            <span className="mine-switch-knob" />
+          </button>
+        </div>
+      )}
     </div>
   )
 
@@ -474,6 +489,18 @@ export function PomodoroFocusView({
           />
 
           <div className="now-pomo-topbar-right">
+            {android && (
+              <button
+                type="button"
+                className={`now-pomo-icon-btn${overlayEnabled ? ' is-active' : ''}`}
+                aria-pressed={overlayEnabled}
+                aria-label={overlayEnabled ? '关闭番茄钟悬浮窗' : '开启番茄钟悬浮窗'}
+                title={overlayEnabled ? '关闭悬浮窗' : '开启悬浮窗'}
+                onClick={() => void toggleAndroidPomodoroOverlay()}
+              >
+                <PictureInPicture2 size={18} />
+              </button>
+            )}
             <button
               type="button"
               className="now-pomo-icon-btn"
@@ -637,6 +664,6 @@ export function PomodoroFocusView({
       </div>
     </FullscreenFrame>
   )
-}
+})
 
 export default PomodoroFocusView

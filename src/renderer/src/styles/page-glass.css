@@ -5,6 +5,10 @@
   --page-glass-filter: blur(calc(var(--gs-blur, 16.8px) * .6 * var(--glass-frost-scale, 1))) saturate(var(--gs-sat, 140%));
 }
 
+html[data-android][data-page-glass] {
+  --page-glass-filter: blur(min(10px, calc(var(--gs-blur, 16.8px) * 0.45 * var(--glass-frost-scale, 1)))) saturate(var(--gs-sat, 140%));
+}
+
 html[data-desktop-wallpaper] {
   --wallpaper-shade: linear-gradient(rgb(10 12 17 / .44), rgb(10 12 17 / .60));
 }

@@ -19,7 +19,7 @@
   font-weight: 400;
   white-space: normal;
 }
-.settings-frame button:where(:not(.mine-switch)) {
+.settings-frame button:where(:not(.mine-switch):not(.dawn-et-btn)) {
   font: inherit;
   color: inherit;
   background-color: transparent;
@@ -167,7 +167,7 @@
 }
 .settings-tabs { margin-bottom: 14px; }
 .settings-subtabs { margin: -6px 0 12px; }
-.settings-frame .settings-subtabs button { min-height: 32px; font-size: 12px; }
+.settings-frame .settings-subtabs :is(.dawn-et-btn, .dawn-et-clip-item) { min-height: 32px; height: 32px; font-size: 12px; }
 .global-glass-note { margin: 10px 0 2px; line-height: 1.5; }
 .settings-slider-hint { margin: 4px 0 0; font-size: 12px; line-height: 1.45; }
 .settings-pane .global-glass-preview {
@@ -231,6 +231,27 @@ html[data-theme='light'] .settings-pane .global-glass-preview {
 }
 .settings-frame .settings-reset--danger {
   color: var(--danger);
+}
+.settings-perm-ok {
+  color: var(--success, #22c55e);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.settings-list > .settings-timing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+.settings-frame .dawn-et.settings-timing-tabs {
+  width: auto;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.settings-frame .dawn-et.settings-timing-tabs :is(.dawn-et-btn, .dawn-et-clip-item) {
+  padding: 0 11px;
+  white-space: nowrap;
 }
 .settings-slider { padding-top: 14px; }
 .settings-slider + .settings-slider { border-top: 1px solid var(--line); }

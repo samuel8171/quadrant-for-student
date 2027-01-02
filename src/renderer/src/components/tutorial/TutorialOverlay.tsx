@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, Eye, Sparkles, X } from 'lucide-react'
 import { addDays, dateKey } from '../../../../shared/dateKey'
@@ -181,7 +181,7 @@ function useIsNarrow(): boolean {
   return narrow
 }
 
-export default function TutorialOverlay(): JSX.Element | null {
+export default memo(function TutorialOverlay(): JSX.Element | null {
   const active = useTutorialStore((s) => s.active)
   const mode = useTutorialStore((s) => s.mode)
   const moduleId = useTutorialStore((s) => s.moduleId)
@@ -843,8 +843,9 @@ export default function TutorialOverlay(): JSX.Element | null {
                 key={`${activeMeta.step.id}-${idx}`}
                 className={`tutorial-ring${effectiveInsideModal ? ' is-modal' : inPageStack ? ' is-stack' : ''}${stepSuccess ? ' is-success' : ''}`}
                 style={{
-                  left: rect.left - 4,
-                  top: rect.top - 4,
+                  left: 0,
+                  top: 0,
+                  transform: `translate3d(${rect.left - 4}px, ${rect.top - 4}px, 0)`,
                   width: rect.width + 8,
                   height: rect.height + 8,
                   borderRadius: (rect.radius ?? 10) + 4
@@ -954,4 +955,4 @@ export default function TutorialOverlay(): JSX.Element | null {
       )}
     </>
   )
-}
+})

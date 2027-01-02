@@ -401,6 +401,7 @@
   touch-action: none;
   user-select: none;
   cursor: pointer;
+  contain: layout style;
   background: rgba(20, 24, 32, 0.88);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -577,18 +578,22 @@
 .dawn-sheet-portal {
   position: fixed;
   inset: 0;
-  height: max(100%, var(--app-height, 0px));
+  width: 100%;
+  height: 100%;
   z-index: 122;
   pointer-events: none;
+  contain: layout style;
 }
 
 .dawn-sheet-backdrop {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  inset: -48px;
   z-index: 122;
   background: var(--dawn-backdrop);
   opacity: 0;
   pointer-events: none;
+  touch-action: none;
+  will-change: opacity;
 }
 
 .dawn-sheet-panel {
@@ -608,6 +613,26 @@
   box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.42);
   pointer-events: auto;
   overflow: hidden;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  contain: layout style;
+}
+
+html[data-android] .dawn-sheet-panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(24, 28, 36, 0.97);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+html[data-android][data-theme='light'] .dawn-sheet-panel {
+  background: rgba(252, 250, 246, 0.98);
+  border-top: 1px solid rgba(28, 34, 46, 0.12);
+}
+
+html[data-android][data-theme='light'][data-light-style='paper'] .dawn-sheet-panel {
+  background: #ffffff;
 }
 
 .dawn-sheet-header {
@@ -675,14 +700,14 @@
   flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
   padding: 4px 16px 0;
 }
 
 .dawn-sheet-content {
-  flex: 1 0 auto;
-  min-height: 100%;
+  flex: 0 0 auto;
+  min-height: var(--sheet-content-min-h, 100%);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -874,6 +899,16 @@
   pointer-events: auto;
 }
 
+.dawn-zoom-shadow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46), 0 4px 16px rgba(0, 0, 0, 0.28);
+  will-change: transform, opacity;
+}
+
 .dawn-zoom-surface {
   position: fixed;
   top: 0;
@@ -882,11 +917,12 @@
   flex-direction: column;
   overflow: hidden;
   pointer-events: auto;
+  transform-origin: 0 0;
   background: var(--gs-tint-strong, rgba(24, 28, 36, 0.94));
   -webkit-backdrop-filter: var(--page-glass-filter, blur(18px) saturate(145%));
   backdrop-filter: var(--page-glass-filter, blur(18px) saturate(145%));
   border: 1px solid rgba(255, 255, 255, 0.14);
-  will-change: transform, width, height;
+  will-change: transform;
 }
 
 .dawn-zoom-topbar {
@@ -1519,11 +1555,13 @@ html[data-theme='light'] .dawn-zoom-surface {
 .dawn-sc-brush {
   position: absolute;
   left: 2px;
+  top: 0;
   width: 40px;
   border-radius: 12px;
   pointer-events: none;
   z-index: 3;
-  transition: top 0.1s var(--dawn-out), height 0.1s var(--dawn-out);
+  transition: translate 0.1s var(--dawn-out);
+  will-change: translate;
 }
 
 .dawn-sc-brush.is-selecting {
@@ -1636,11 +1674,33 @@ html[data-theme='light'] .dawn-zoom-surface {
 }
 
 .dawn-sa-tray--right {
+  left: 0;
   right: 0;
   justify-content: flex-end;
 }
 
+.dawn-sa-full-bg {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 5px;
+  bottom: 5px;
+  max-height: 64px;
+  margin: auto 0;
+  border-radius: 12px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  will-change: clip-path, opacity;
+}
+
+.dawn-sa-full-bg.is-full-armed {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--danger, #e5484d) 48%, transparent);
+}
+
 .dawn-sa-btn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   flex-direction: column;
   align-items: center;

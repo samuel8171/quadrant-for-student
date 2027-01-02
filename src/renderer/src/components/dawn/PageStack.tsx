@@ -238,24 +238,21 @@ export function PageStack({
           if (eff > 0.01) {
             const scale = 1 - eff * 0.05
             const ty = eff * 8
-            const bright = 1 - eff * 0.12
             underEl.style.transform = `scale(${scale.toFixed(4)}) translate3d(0, ${ty.toFixed(2)}px, 0)`
-            underEl.style.filter = `brightness(${bright.toFixed(3)})`
-            underEl.style.borderRadius = `${(eff * 16).toFixed(1)}px`
+            if (underEl.style.borderRadius !== '16px') underEl.style.borderRadius = '16px'
           } else {
             underEl.style.transform = ''
-            underEl.style.filter = ''
-            underEl.style.borderRadius = ''
+            if (underEl.style.borderRadius) underEl.style.borderRadius = ''
           }
         } else {
           // Clear transform completely once closed & settled so descendant backdrop-filter stays alive
           underEl.style.transform = ''
-          underEl.style.filter = ''
-          underEl.style.borderRadius = ''
+          if (underEl.style.borderRadius) underEl.style.borderRadius = ''
         }
       }
       if (underScrimRef.current) {
-        underScrimRef.current.style.opacity = rootAbove > 0.01 ? rootAbove.toFixed(3) : '0'
+        const scrimOp = rootAbove > 0.01 ? clamp(rootAbove * 1.15, 0, 1) : 0
+        underScrimRef.current.style.opacity = scrimOp > 0 ? scrimOp.toFixed(3) : '0'
         underScrimRef.current.style.pointerEvents = rootAbove > 0.1 ? 'auto' : 'none'
       }
 
@@ -269,9 +266,13 @@ export function PageStack({
         if (s.x < vh * 0.72) allClosedFar = false
         const above = progressByIndex[i + 1] ?? 0
         const topPx = topOffsetRef.current + i * LAYER_STEP
+        const topStr = `${topPx}px`
+        if (el.dataset.topPx !== topStr) {
+          el.dataset.topPx = topStr
+          el.style.top = topStr
+        }
         const y = s.x - above * 4
         const scale = reduced ? 1 : 1 - above * 0.05
-        el.style.top = `${topPx}px`
         if (Math.abs(y) < 0.05 && Math.abs(1 - scale) < 0.0005) {
           el.style.transform = ''
         } else {

@@ -126,3 +126,24 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+@keyframes splash-blue-glow-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate3d(-50%, -50%, 0) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(1.16);
+  }
+}
+
+.splash-focus-glow--breathing {
+  animation: splash-blue-glow-breathe 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-focus-glow--breathing {
+    animation: none;
+  }
+}

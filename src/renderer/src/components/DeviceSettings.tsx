@@ -3,6 +3,7 @@ import {
   Check, Copy, Download, ExternalLink, FolderOpen, Play, RefreshCw, Upload, X
 } from 'lucide-react'
 import AppIcon from './AppIcon'
+import { ElasticTabs } from './dawn/ElasticTabs'
 import { TimeWheelPicker } from './dawn/WheelPicker'
 import { version } from '../../../../package.json'
 import {
@@ -28,16 +29,24 @@ import type { AppData } from '../../../shared/types'
 import {
   downloadAndroidUpdateApk,
   exportAndroidBackupJson,
+  getAndroidPermissionStatus,
   isAndroidRuntime,
-  openAndroidExternalUrl
+  openAndroidExactAlarmSettings,
+  openAndroidExternalUrl,
+  openAndroidNotificationSettings,
+  openAndroidOverlaySettings,
+  requestAndroidIgnoreBatteryOptimizations,
+  scheduleAndroidTestReminder,
+  type AndroidPermissionStatus
 } from '../lib/androidRuntime'
+import { toggleAndroidPomodoroOverlay, usePomodoroOverlayStore } from '../lib/pomodoroOverlaySettings'
 import { getPlatformApi, isDesktopRuntime } from '../lib/platformApi'
 import { useAppStore } from '../state/appStore'
 import {
   disableAndroidReminders, enableAndroidReminders, getAndroidReminderState,
   readReminderOptions, saveReminderOptions
 } from '../lib/androidNotifications'
-import type { ReminderOptions } from '../lib/androidReminderPlan'
+import type { ReminderOptions, ScheduleReminderTiming } from '../lib/androidReminderPlan'
 
 function triggerBlobDownload(fileName: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' })
@@ -458,7 +467,7 @@ export function About(): JSX.Element {
               <div className="update-progress-track" aria-hidden="true">
                 <div
                   className="update-progress-fill"
-                  style={{ width: `${progress.percent ?? 0}%` }}
+                  style={{ transform: `scaleX(${((progress.percent ?? 0) / 100).toFixed(4)})` }}
                 />
               </div>
               <div className="update-progress-meta">
@@ -555,59 +564,229 @@ export function NotificationSettings(): JSX.Element {
   const android = isAndroidRuntime()
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(true)
+  const [testing, setTesting] = useState(false)
+  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [options, setOptions] = useState(readReminderOptions)
+  const [perms, setPerms] = useState<AndroidPermissionStatus | null>(null)
+  const overlayEnabled = usePomodoroOverlayStore((s) => s.enabled)
+
   useEffect(() => {
-    if (!android) return
+    if (!android) {
+      setBusy(false)
+      return
+    }
     let live = true
-    void getAndroidReminderState().then(state => {
-      if (live) setEnabled(state.enabled && state.permission === 'granted')
-    }).catch(() => { if (live) setError('无法读取通知权限') })
-      .finally(() => { if (live) setBusy(false) })
-    return () => { live = false }
+    const loadState = (): void => {
+      void Promise.all([getAndroidReminderState(), getAndroidPermissionStatus()])
+        .then(([state, permState]) => {
+          if (!live) return
+          setEnabled(state.enabled && state.permission === 'granted')
+          setPerms(permState)
+        })
+        .catch(() => { if (live) setError('无法读取通知权限') })
+        .finally(() => { if (live) setBusy(false) })
+    }
+    loadState()
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') loadState()
+    }
+    window.addEventListener('focus', loadState)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      live = false
+      window.removeEventListener('focus', loadState)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [android])
 
   async function toggle(): Promise<void> {
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       if (enabled) {
         await disableAndroidReminders()
         setEnabled(false)
       } else {
         const state = await enableAndroidReminders()
-        setEnabled(state.enabled && state.permission === 'granted')
-        if (state.permission !== 'granted') setError('请在 Android 系统设置中允许通知')
+        const granted = state.enabled && state.permission === 'granted'
+        setEnabled(granted)
+        if (!granted) setError('请在 Android 系统设置中允许通知')
+        const permState = await getAndroidPermissionStatus()
+        setPerms(permState)
       }
     } catch { setError('暂时无法更新通知权限') }
     finally { setBusy(false) }
   }
+
   function update(patch: Partial<ReminderOptions>): void {
     const next = { ...options, ...patch }
     try {
       saveReminderOptions(next)
       setOptions(next)
       setError('')
+      setNotice('')
     } catch { setError('无法保存提醒设置') }
   }
-  function option(key: Exclude<keyof ReminderOptions, 'reviewTime'>, label: string, available = true): JSX.Element {
-    return <Switch label={label} disabled={busy || !enabled || !available}
-      checked={enabled && available && options[key]} change={() => update({ [key]: !options[key] })} />
+
+  async function handleTestReminder(): Promise<void> {
+    setTesting(true)
+    setError('')
+    setNotice('')
+    try {
+      const res = await scheduleAndroidTestReminder(5)
+      if (!res.ok) {
+        setError(res.error || '发送测试提醒失败')
+      } else {
+        setNotice(
+          res.exact
+            ? '已预约 5 秒后的精确测试提醒，可现在切到桌面或划掉后台验证弹出。'
+            : '已预约 5 秒后的测试提醒（未开启精确闹钟权限时系统可能略有延迟）。'
+        )
+      }
+    } finally {
+      setTesting(false)
+    }
   }
+
+  async function handleToggleOverlay(): Promise<void> {
+    setError('')
+    setNotice('')
+    const res = await toggleAndroidPomodoroOverlay()
+    const permState = await getAndroidPermissionStatus()
+    setPerms(permState)
+    if (!res.enabled) {
+      setNotice('已关闭番茄钟悬浮窗')
+    } else if (res.needsPermission) {
+      setNotice('请先在系统设置中开启「显示在其他应用的上层」，授权后返回即自动生效。')
+    }
+  }
+
+  function option(
+    key: 'resident' | 'schedule' | 'details' | 'settlement' | 'course' | 'review',
+    label: string,
+    available = true
+  ): JSX.Element {
+    return (
+      <Switch
+        label={label}
+        disabled={busy || !enabled || !available}
+        checked={enabled && available && options[key]}
+        change={() => update({ [key]: !options[key] })}
+      />
+    )
+  }
+
+  const timingItems: { value: ScheduleReminderTiming; label: string }[] = [
+    { value: 'before10', label: '提前 10 分钟' },
+    { value: 'atStart', label: '开始时提醒' }
+  ]
+
   return <>
-    <h4>本机通知</h4>
-    {!android && <p>请在 Android 版象限中设置本机通知。</p>}
+    <h4>本机通知与后台常驻</h4>
+    {!android && <p>请在 Android 版象限中设置本机通知、后台服务与番茄钟悬浮窗。</p>}
+    {notice && <p className="settings-status" role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
     <div className="settings-list">
-      <Switch label="本机提醒" disabled={busy} checked={enabled} change={() => void toggle()} />
-      {option('resident', '通知栏常驻')}
+      <Switch label="本机提醒" disabled={busy || !android} checked={enabled} change={() => void toggle()} />
+      {option('resident', '后台常驻服务（通知栏常驻）')}
     </div>
-    <h4>周计划</h4>
+    <p className="backup-note">
+      开启后台常驻后，系统通知栏将实时展示当日时间流逝圆环、进行中/下一项日程进度条与待排事项提醒，并提升后台被清理后的提醒送达率。
+    </p>
+    {android && (
+      <>
+        <h4>系统权限检查</h4>
+        <div className="settings-list">
+          <div>
+            通知权限
+            {perms?.notifications ? (
+              <span className="settings-perm-ok">已允许</span>
+            ) : (
+              <button type="button" className="about-chip-btn" onClick={() => void openAndroidNotificationSettings()}>
+                去开启
+              </button>
+            )}
+          </div>
+          <div>
+            闹钟和提醒（精确准点）
+            {perms?.exactAlarm ? (
+              <span className="settings-perm-ok">已允许</span>
+            ) : (
+              <button type="button" className="about-chip-btn" onClick={() => void openAndroidExactAlarmSettings()}>
+                去开启
+              </button>
+            )}
+          </div>
+          <div>
+            后台无限制（防系统杀进程）
+            {perms?.ignoringBatteryOptimizations ? (
+              <span className="settings-perm-ok">已开启</span>
+            ) : (
+              <button type="button" className="about-chip-btn" onClick={() => void requestAndroidIgnoreBatteryOptimizations()}>
+                去开启
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="settings-actions-row">
+          <button
+            type="button"
+            className="settings-reset settings-btn-inline"
+            disabled={busy || testing || !enabled}
+            onClick={() => void handleTestReminder()}
+          >
+            {testing ? '预约中…' : '测试后台提醒（5 秒后）'}
+          </button>
+        </div>
+      </>
+    )}
+    <h4>周计划事件提醒</h4>
     <div className="settings-list">
-      {option('schedule', '事件提醒（提前 10 分钟）')}
-      {option('atStart', '开始时提醒', options.schedule)}
+      {option('schedule', '事件提醒')}
+      <div className="settings-timing-row">
+        提醒时机
+        <ElasticTabs
+          className="settings-timing-tabs"
+          size="sm"
+          semantics="pressed"
+          ariaLabel="事件提醒时机"
+          value={options.scheduleTiming}
+          items={timingItems}
+          onChange={(nextTiming) => {
+            if (!busy && enabled && options.schedule) {
+              update({ scheduleTiming: nextTiming })
+            }
+          }}
+        />
+      </div>
       {option('details', '显示详细事件信息', options.schedule)}
     </div>
+    <h4>番茄钟悬浮窗</h4>
+    <div className="settings-list">
+      <Switch
+        label="番茄钟悬浮显示"
+        disabled={!android}
+        checked={android && overlayEnabled}
+        change={() => void handleToggleOverlay()}
+      />
+      {android && (
+        <div>
+          悬浮窗权限（显示在其他应用上层）
+          {perms?.overlay ? (
+            <span className="settings-perm-ok">已允许</span>
+          ) : (
+            <button type="button" className="about-chip-btn" onClick={() => void openAndroidOverlaySettings()}>
+              去开启
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+    <p className="backup-note">
+      可在所有应用上层自由拖动并展开控制番茄钟，自动贴合当前明暗主题；从多任务清理后台后自动关闭。
+    </p>
     <h4>其他提醒</h4>
     <div className="settings-list">
       {option('course', '上课提醒')}

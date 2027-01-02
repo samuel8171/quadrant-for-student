@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { BookOpenCheck, StickyNote } from 'lucide-react'
 import type { NoteItem } from '../../../shared/notes'
 import { useAppStore, type NotesTab } from '../state/appStore'
@@ -31,7 +31,7 @@ const NOTES_TABS: readonly ElasticTabItem<NotesTab>[] = [
   }
 ]
 
-export default function NotesPage({ active = true }: { active?: boolean } = {}): JSX.Element {
+export default memo(function NotesPage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const notesTab = useAppStore((s) => s.notesTab)
   const requestNotesTab = useAppStore((s) => s.requestNotesTab)
   const notesCount = useAppStore((s) => s.data.notes?.length ?? 0)
@@ -80,4 +80,4 @@ export default function NotesPage({ active = true }: { active?: boolean } = {}):
       )}
     </div>
   )
-}
+})

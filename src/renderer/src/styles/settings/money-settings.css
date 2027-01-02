@@ -499,9 +499,9 @@ html[data-theme='light'] .money-confirm-card {
   .settings-columns { grid-template-columns: 74px minmax(0, 1fr); }
   .settings-frame:not(.grouped) .settings-nav { padding: 8px 4px; }
   .settings-frame:not(.grouped) .settings-nav button { padding: 10px 0; gap: 6px; font-size: 11px; flex-direction: column; }
-  .settings-frame .glass-modes { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
-  .glass-modes:has(> button:nth-of-type(3)[aria-pressed=true])::before { transform: translate(0, calc(100% + 3px)); }
-  .glass-modes:has(> button:nth-of-type(4)[aria-pressed=true])::before { transform: translate(calc(100% + 3px), calc(100% + 3px)); }
+  .settings-frame .glass-modes:not(.dawn-et) { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
+  .glass-modes:not(.dawn-et):has(> button:nth-of-type(3)[aria-pressed=true])::before { transform: translate(0, calc(100% + 3px)); }
+  .glass-modes:not(.dawn-et):has(> button:nth-of-type(4)[aria-pressed=true])::before { transform: translate(calc(100% + 3px), calc(100% + 3px)); }
   .settings-frame .settings-segments button { font-size: 12px; min-height: 40px; }
   .settings-pane { font-size: 13px; }
   .theme-style-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }

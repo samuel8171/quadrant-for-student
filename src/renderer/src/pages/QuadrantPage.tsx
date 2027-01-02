@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CalendarCheck2, Maximize2, Plus, Undo2 } from 'lucide-react'
 import type { EventGroup, Quadrant, QuadrantEvent } from '../../../shared/types'
 import { DEFAULT_MONEY_CONFIG, isEventBilledOn } from '../../../shared/money'
@@ -85,7 +85,7 @@ import {
 import { useQuadrantCanvasDraw } from './quadrant/useQuadrantCanvasDraw'
 import { useQuadrantPhotos } from './quadrant/useQuadrantPhotos'
 
-export default function QuadrantPage({ active = true }: { active?: boolean } = {}): JSX.Element {
+export default memo(function QuadrantPage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
   const lightStyle = useThemeStore((s) => s.lightStyle)
   const events = useAppStore((s) => s.data.events)
@@ -226,6 +226,14 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
   const crossTriggerRef = useRef<HTMLElement | null>(null)
   const addButtonRef = useRef<HTMLButtonElement>(null)
   const sizeRef = useRef<ViewportSize>({ width: 0, height: 0 })
+  const eventLayerRef = useRef<HTMLDivElement>(null)
+  const compassRefs = useRef<Record<Quadrant, HTMLDivElement | null>>({ 1: null, 2: null, 3: null, 4: null })
+  const saveCameraTimerRef = useRef<number | null>(null)
+  const drawCanvasRef = useRef<(v?: ViewState, p?: PreviewState | null) => void>(() => undefined)
+  const billingIdRef = useRef<string | null>(billingId)
+  billingIdRef.current = billingId
+  const isOverviewRef = useRef(isOverview)
+  isOverviewRef.current = isOverview
   const localCameraRef = useRef<Camera | null>(null)
   const lastDragEnd = useRef(0)
 
@@ -253,9 +261,63 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     [events, groups, revealedMemberId, expandedCanvasGroups]
   )
 
-  const applyView = useCallback((next: ViewState): void => {
-    viewRef.current = next
-    setView(next)
+  const scheduleSaveCamera = useCallback((next: ViewState): void => {
+    const currentSize = sizeRef.current
+    if (currentSize.width <= 0) return
+    localCameraRef.current = worldCamera(next, currentSize)
+    if (saveCameraTimerRef.current !== null) window.clearTimeout(saveCameraTimerRef.current)
+    saveCameraTimerRef.current = window.setTimeout(() => {
+      saveCameraTimerRef.current = null
+      saveCamera(localCameraRef.current)
+    }, 350)
+  }, [])
+
+  const applyView = useCallback(
+    (next: ViewState, commit = false): void => {
+      const prev = viewRef.current
+      viewRef.current = next
+      if (eventLayerRef.current) {
+        eventLayerRef.current.style.transform = `translate3d(${next.panX}px, ${next.panY}px, 0) scale(${next.zoom})`
+      }
+      const { width, height } = sizeRef.current
+      for (const q of QUADRANT_ORDER) {
+        const el = compassRefs.current[q]
+        if (!el) continue
+        const { corner } = QUADRANT_META[q]
+        const horizontal = corner.endsWith('left') ? next.panX : width - next.panX
+        const vertical = corner.startsWith('top') ? next.panY : height - next.panY
+        el.style.display = horizontal > 100 && vertical > 30 ? '' : 'none'
+      }
+      drawCanvasRef.current(next, dragPreviewRef.current)
+      scheduleSaveCamera(next)
+
+      const overviewThresholdCrossed =
+        (prev.zoom < OVERVIEW_MARKER_ZOOM) !== (next.zoom < OVERVIEW_MARKER_ZOOM)
+      if (
+        commit ||
+        billingIdRef.current !== null ||
+        isOverviewRef.current ||
+        overviewThresholdCrossed ||
+        next.zoom < OVERVIEW_MARKER_ZOOM
+      ) {
+        setView(next)
+      }
+    },
+    [scheduleSaveCamera]
+  )
+
+  const commitView = useCallback((): void => {
+    setView((current) => {
+      const latest = viewRef.current
+      if (
+        current.panX === latest.panX &&
+        current.panY === latest.panY &&
+        current.zoom === latest.zoom
+      ) {
+        return current
+      }
+      return latest
+    })
   }, [])
 
   useLayoutEffect(() => {
@@ -279,7 +341,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
           )
       const next = clampCanvasView(proposed, nextSize.width, nextSize.height, bounds)
       if (firstLayout || isOverview) targetZoomRef.current = next.zoom
-      applyView(next)
+      applyView(next, true)
     }
     update()
     const ro = new ResizeObserver(update)
@@ -289,24 +351,22 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
 
   useEffect(() => {
     if (size.width <= 0 || viewMode !== 'canvas') return
-    localCameraRef.current = worldCamera(view, size)
-    const timer = window.setTimeout(() => {
-      saveCamera(localCameraRef.current)
-    }, 350)
-    return () => window.clearTimeout(timer)
-  }, [view, size, viewMode])
+    scheduleSaveCamera(viewRef.current)
+  }, [view, size, viewMode, scheduleSaveCamera])
 
   const stopCameraMotion = useCallback((): void => {
+    const hadMotion = zoomAnimRef.current !== null || panAnimRef.current !== null
     if (zoomAnimRef.current !== null) cancelAnimationFrame(zoomAnimRef.current)
     if (panAnimRef.current !== null) cancelAnimationFrame(panAnimRef.current)
     zoomAnimRef.current = null
     panAnimRef.current = null
     targetZoomRef.current = viewRef.current.zoom
-  }, [])
+    if (hadMotion) commitView()
+  }, [commitView])
 
   const startZoomAnim = useCallback(() => {
     if (zoomAnimRef.current !== null) return
-    const zoomFrame = (nextZoom: number): void => {
+    const zoomFrame = (nextZoom: number, commit = false): void => {
       const current = viewRef.current
       const anchor = zoomAnchorRef.current
       const { width, height } = sizeRef.current
@@ -314,17 +374,17 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       const next = anchor
         ? zoomAt(anchor.x, anchor.y, nextZoom, current, minZoom)
         : { ...current, zoom: clampZoom(nextZoom, minZoom) }
-      applyView(clampCanvasView(next, width, height, bounds))
+      applyView(clampCanvasView(next, width, height, bounds), commit)
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      zoomFrame(targetZoomRef.current)
+      zoomFrame(targetZoomRef.current, true)
       return
     }
     const step = (): void => {
       const target = targetZoomRef.current
       const difference = target - viewRef.current.zoom
       const settled = Math.abs(difference) < target * 0.001
-      zoomFrame(settled ? target : viewRef.current.zoom + difference * 0.22)
+      zoomFrame(settled ? target : viewRef.current.zoom + difference * 0.22, settled)
       if (!settled) zoomAnimRef.current = requestAnimationFrame(step)
       else zoomAnimRef.current = null
     }
@@ -348,19 +408,24 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
           el.clientHeight,
           bounds
         )
-        applyView(next)
         const damping = Math.exp(-dt / 140)
         v.x *= damping
         v.y *= damping
-      }
-      if (Math.hypot(panVelRef.current.x, panVelRef.current.y) < 0.04) {
+        const done = Math.hypot(v.x, v.y) < 0.04
+        applyView(next, done)
+        if (done) {
+          panAnimRef.current = null
+          return
+        }
+      } else if (Math.hypot(panVelRef.current.x, panVelRef.current.y) < 0.04) {
         panAnimRef.current = null
+        commitView()
         return
       }
       panAnimRef.current = requestAnimationFrame(step)
     }
     panAnimRef.current = requestAnimationFrame(step)
-  }, [applyView, bounds])
+  }, [applyView, bounds, commitView])
 
   useEffect(() => {
     const el = viewportRef.current
@@ -391,14 +456,16 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       if (groupHoverTimerRef.current !== null) window.clearTimeout(groupHoverTimerRef.current)
       if (edgeFrameRef.current !== null) cancelAnimationFrame(edgeFrameRef.current)
       if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current)
+      if (saveCameraTimerRef.current !== null) window.clearTimeout(saveCameraTimerRef.current)
       saveCamera(localCameraRef.current)
     }
   }, [stopCameraMotion])
 
   useEffect(() => {
+    if (!active) return
     const timer = window.setInterval(() => setTick((t) => t + 1), 60_000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [active])
 
   const clearGroupTarget = useCallback((): void => {
     if (groupHoverTimerRef.current !== null) window.clearTimeout(groupHoverTimerRef.current)
@@ -476,7 +543,8 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     return () => window.removeEventListener('keydown', onKey)
   }, [active, selectedId, menu?.eventId, copyEvent, cutEvent, pasteEvent])
 
-  useQuadrantCanvasDraw({ canvasRef, dragRef, view, size, bounds, dragPreview, theme, lightStyle })
+  const drawCanvas = useQuadrantCanvasDraw({ canvasRef, dragRef, view, size, bounds, dragPreview, theme, lightStyle })
+  drawCanvasRef.current = drawCanvas
 
   const clientToViewport = (clientX: number, clientY: number): { x: number; y: number } => {
     const el = viewportRef.current
@@ -1016,7 +1084,10 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       points.delete(e.pointerId)
       if (points.size === 0) {
         pinchRef.current = null
-        if (!gestures.isActive()) panRef.current = null
+        if (!gestures.isActive()) {
+          panRef.current = null
+          commitView()
+        }
       } else if (points.size === 1) {
         pinchRef.current = null
         const [point] = [...points.values()]
@@ -1026,6 +1097,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       }
     }
     gestures.onPointerUp(e)
+    if (panAnimRef.current === null && zoomAnimRef.current === null) commitView()
   }
 
   const onPointerCancel = (e: React.PointerEvent): void => {
@@ -1033,6 +1105,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     pinchRef.current = null
     if (!gestures.isActive()) clearDragState()
     gestures.onPointerCancel(e)
+    commitView()
   }
 
   const onViewportClick = (e: React.MouseEvent): void => {
@@ -1150,7 +1223,7 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
     const rect = sizeRef.current
     const next = clampCanvasView(centeredOn(camera, rect), rect.width, rect.height, bounds)
     targetZoomRef.current = next.zoom
-    applyView(next)
+    applyView(next, true)
     showView('canvas')
   }
 
@@ -1626,15 +1699,20 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
             const horizontal = corner.endsWith('left') ? view.panX : size.width - view.panX
             const vertical = corner.startsWith('top') ? view.panY : size.height - view.panY
             return (
-              horizontal > 100 &&
-              vertical > 30 && (
-                <div key={q} className={`quadrant-compass q${q}`}>
-                  {COMPASS_LABELS[q]} {label}
-                </div>
-              )
+              <div
+                key={q}
+                ref={(el) => {
+                  compassRefs.current[q] = el
+                }}
+                className={`quadrant-compass q${q}`}
+                style={horizontal > 100 && vertical > 30 ? undefined : { display: 'none' }}
+              >
+                {COMPASS_LABELS[q]} {label}
+              </div>
             )
           })}
           <QuadrantCanvasStage
+            eventLayerRef={eventLayerRef}
             view={view}
             groups={groups}
             boardCards={boardCards}
@@ -1791,4 +1869,4 @@ export default function QuadrantPage({ active = true }: { active?: boolean } = {
       <span className="tick-sink">{tick}</span>
     </div>
   )
-}
+})

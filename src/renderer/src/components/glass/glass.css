@@ -419,6 +419,10 @@
     inset 0 1px 0 rgb(255 255 255 / clamp(0, calc(0.10 * var(--glass-specular-scale, 1)), 0.55));
 }
 
+html[data-android] {
+  --gs-mask-blur: 0px;
+}
+
 /*
  * 降级档的**可见面**。材质与染色不在这里（在 `.gs-plate`），此处只剩：
  *   高光层  内顶亮 + 内底暗，做出"有厚度的一块"

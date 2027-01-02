@@ -3,7 +3,7 @@ import type { Commitment } from '../src/shared/commitments'
 import { DEFAULT_MONEY_CONFIG } from '../src/shared/money'
 import type { Timetable } from '../src/shared/timetable'
 import type { MoneyState, WeekEvent } from '../src/shared/types'
-import { obsoleteAndroidReminderIds, planAndroidCourseReminders, planAndroidReminders, reconcileAndroidReminders } from '../src/renderer/src/lib/androidReminderPlan'
+import { buildResidentSnapshot, obsoleteAndroidReminderIds, planAndroidCourseReminders, planAndroidReminders, reconcileAndroidReminders } from '../src/renderer/src/lib/androidReminderPlan'
 
 const timetable: Timetable = {
   activeTermId: 'term',
@@ -16,22 +16,32 @@ const timetable: Timetable = {
 }
 
 describe('Android course reminder plan', () => {
-  it('filters optional reminders and can include event details at the actual start', () => {
+  it('schedules event reminder as mutually-exclusive 10-min lead or at-start timing and builds resident snapshot', () => {
     const data = { timetable, weekEvents: [{
       id: 'meeting', date: '2026-12-07', startMin: 540, endMin: 570, title: '会议', remark: '二楼'
     } as WeekEvent] }
-    const now = new Date('2026-12-07T00:55:00Z')
-    const plan = planAndroidReminders(data, 'owner', now, 'Asia/Shanghai', {
-      course: false, atStart: true, details: true, review: true, reviewTime: '19:15'
+    const now = new Date('2026-12-07T00:00:00Z')
+    const planBefore10 = planAndroidReminders(data, 'owner', now, 'Asia/Shanghai', {
+      course: false, scheduleTiming: 'before10', details: true
     })
-    expect(plan.map(item => item.at)).toEqual([
+    expect(planBefore10.map(item => item.at)).toEqual(['2026-12-07T00:50:00.000Z'])
+
+    const planAtStart = planAndroidReminders(data, 'owner', now, 'Asia/Shanghai', {
+      course: false, scheduleTiming: 'atStart', details: true, review: true, reviewTime: '19:15'
+    })
+    expect(planAtStart.map(item => item.at)).toEqual([
       '2026-12-07T01:00:00.000Z', '2026-12-13T11:15:00.000Z', '2026-12-20T11:15:00.000Z'
     ])
-    expect(plan[0].body).toContain('09:00–09:30 · 二楼')
-    expect(plan[1].kind).toBe('review')
+    expect(planAtStart[0].body).toContain('09:00–09:30 · 二楼')
+    expect(planAtStart[1].kind).toBe('review')
     expect(planAndroidReminders(data, 'owner', now, 'Asia/Shanghai', {
-      schedule: false, course: false, atStart: true
+      schedule: false, course: false, scheduleTiming: 'atStart'
     })).toEqual([])
+
+    const snap = buildResidentSnapshot(data, now, 'Asia/Shanghai')
+    expect(snap.dayStartMin).toBe(420)
+    expect(snap.dayEndMin).toBe(1440)
+    expect(snap.todayItems.length).toBeGreaterThanOrEqual(2)
   })
 
   it('uses the term time zone, honors cancellations, and schedules only the next 14 days', () => {
@@ -80,7 +90,7 @@ describe('Android course reminder plan', () => {
     const changed = [{ ...desired[0], body: '09:00 · 新教室' }]
     const updated = reconcileAndroidReminders(changed, [distinct, unrelated])
     expect(updated.cancel).toEqual([{ id: distinct.id }])
-    expect(updated.schedule).toEqual([expect.objectContaining({ id: distinct.id, body: changed[0].body, isExactNotification: false })])
+    expect(updated.schedule).toEqual([expect.objectContaining({ id: distinct.id, body: changed[0].body, isExactNotification: true })])
     expect(reconcileAndroidReminders([], [distinct, unrelated])).toEqual({ cancel: [{ id: distinct.id }], schedule: [] })
   })
 

@@ -17,6 +17,10 @@ export interface SplashScreenProps {
   onComplete?: () => void
   /** 开屏进入静态停留阶段（离场淡出前约 500ms）触发，便于宿主在无动画竞争时安静挂载主工作区 */
   onReadyToMountApp?: () => void
+  /** 当主工作区仍在进行分片预加载时，暂停在定格帧并以纯 GPU 蓝色呼吸辉光平滑延展，直至预加载完成或达到上限 */
+  holdForPreload?: boolean
+  /** 预加载延展最长停留时间（毫秒），默认 1500ms，兼顾预加载完整度与启动流畅度 */
+  maxHoldMs?: number
   /** 图标与开屏风格，默认 'modern'（VisionOS 同心波纹），可选 'classic'（经典象限聚变） */
   iconStyle?: AppIconStyle
   /** 开屏底色覆盖；默认按风格采用 #080B12 (modern) / #0A0D14 (classic) */
@@ -268,6 +272,8 @@ function evalClassicCrosshair(frame: number): { opacity: number; lengthScale: nu
 export default function SplashScreen({
   onComplete,
   onReadyToMountApp,
+  holdForPreload = false,
+  maxHoldMs = 1500,
   iconStyle = 'modern',
   backgroundColor,
   rippleSpeed = 1,
@@ -290,9 +296,19 @@ export default function SplashScreen({
   onCompleteRef.current = onComplete
   const onReadyToMountAppRef = useRef(onReadyToMountApp)
   onReadyToMountAppRef.current = onReadyToMountApp
+  const holdForPreloadRef = useRef(Boolean(holdForPreload))
+  const isHoldingRef = useRef(false)
+  const resumeExitRef = useRef<(() => void) | null>(null)
 
   const [viewport, setViewport] = useState<SplashViewportInput>(readWindowViewport)
-  const [phase, setPhase] = useState<'playing' | 'exiting' | 'done'>('playing')
+  const [phase, setPhase] = useState<'playing' | 'breathing' | 'exiting' | 'done'>('playing')
+
+  useEffect(() => {
+    holdForPreloadRef.current = Boolean(holdForPreload)
+    if (!holdForPreload && isHoldingRef.current) {
+      resumeExitRef.current?.()
+    }
+  }, [holdForPreload])
 
   const heroData = useMemo(() => prepareHeroLottieData(preset.data), [preset.data])
   const layout = useMemo(() => computeSplashViewportLayout(viewport), [viewport])
@@ -345,7 +361,10 @@ export default function SplashScreen({
     let cancelled = false
     let completed = false
     let mountNotified = false
+    let holdStarted = false
+    let holdReleased = false
     let safetyTimer: number | undefined
+    let holdMaxTimer: number | undefined
     let reducedTimer: number | undefined
 
     const notifyMountReady = (): void => {
@@ -357,6 +376,11 @@ export default function SplashScreen({
     const finish = (): void => {
       if (cancelled || completed) return
       completed = true
+      isHoldingRef.current = false
+      if (holdMaxTimer !== undefined) {
+        window.clearTimeout(holdMaxTimer)
+        holdMaxTimer = undefined
+      }
       notifyMountReady()
       setPhase('done')
       onCompleteRef.current?.()
@@ -364,7 +388,8 @@ export default function SplashScreen({
 
     const totalFrames = preset.data.op - preset.data.ip
     const exitStartFrame = Math.max(0, totalFrames - preset.exitFrames)
-    const holdMountFrame = Math.max(0, exitStartFrame - 32)
+    const holdPauseFrame = Math.max(0, exitStartFrame - 2)
+    const holdMountFrame = Math.max(0, exitStartFrame - 34)
     const reduced = prefersReducedMotion()
 
     if (curtainRef.current) {
@@ -426,12 +451,47 @@ export default function SplashScreen({
 
     anim.setSpeed(safeSpeed)
 
+    const releaseHold = (): void => {
+      if (cancelled || completed || !holdStarted || holdReleased) return
+      holdReleased = true
+      isHoldingRef.current = false
+      if (holdMaxTimer !== undefined) {
+        window.clearTimeout(holdMaxTimer)
+        holdMaxTimer = undefined
+      }
+      if (safetyTimer !== undefined) window.clearTimeout(safetyTimer)
+      const remainingExitMs = ((preset.exitFrames / Math.max(1, preset.data.fr)) / safeSpeed) * 1000
+      safetyTimer = window.setTimeout(finish, remainingExitMs + EXIT_SAFETY_BUFFER_MS)
+      setPhase('exiting')
+      anim.play()
+    }
+    resumeExitRef.current = releaseHold
+
     const onEnterFrame = (ev: { currentTime?: number }): void => {
       if (cancelled) return
       const currentFrame = typeof ev?.currentTime === 'number' ? ev.currentTime : anim.currentFrame
 
       if (!mountNotified && currentFrame >= holdMountFrame) {
         notifyMountReady()
+      }
+
+      // If main workspace is still running time-sliced preloading when hero settles,
+      // pause Lottie on the clean settled frame and breathe the existing blue glow on GPU.
+      if (!reduced && !holdStarted && !holdReleased && currentFrame >= holdPauseFrame && holdForPreloadRef.current) {
+        holdStarted = true
+        isHoldingRef.current = true
+        if (safetyTimer !== undefined) {
+          window.clearTimeout(safetyTimer)
+          safetyTimer = undefined
+        }
+        anim.goToAndStop(holdPauseFrame, true)
+        if (focusGlowRef.current) {
+          focusGlowRef.current.style.opacity = ''
+          focusGlowRef.current.style.transform = ''
+        }
+        setPhase('breathing')
+        holdMaxTimer = window.setTimeout(releaseHold, Math.max(300, maxHoldMs))
+        return
       }
 
       // 1. Unified exit dissolve on full-bleed curtain & ambient glow
@@ -441,13 +501,13 @@ export default function SplashScreen({
         if (curtainRef.current) {
           curtainRef.current.style.opacity = String(Math.max(0, 1 - eased))
         }
-        setPhase((prev) => (prev === 'playing' ? 'exiting' : prev))
+        setPhase((prev) => (prev === 'playing' || prev === 'breathing' ? 'exiting' : prev))
       } else if (curtainRef.current && curtainRef.current.style.opacity !== '1') {
         curtainRef.current.style.opacity = '1'
       }
 
       // 2. GPU-composited center focus aurora pulse (zero canvas fill)
-      if (focusGlowRef.current) {
+      if (focusGlowRef.current && !isHoldingRef.current) {
         const pulse =
           currentFrame < 44
             ? 0.45 + 0.55 * evalCubicBezier(currentFrame / 44, 0.16, 1, 0.3, 1)
@@ -499,7 +559,10 @@ export default function SplashScreen({
 
     return () => {
       cancelled = true
+      isHoldingRef.current = false
+      resumeExitRef.current = null
       if (safetyTimer !== undefined) window.clearTimeout(safetyTimer)
+      if (holdMaxTimer !== undefined) window.clearTimeout(holdMaxTimer)
       if (reducedTimer !== undefined) window.clearTimeout(reducedTimer)
       anim.removeEventListener('enterFrame', onEnterFrame)
       anim.removeEventListener('complete', onAnimComplete)
@@ -508,7 +571,7 @@ export default function SplashScreen({
       fxCtx?.clearRect(0, 0, fxCtx.canvas.width, fxCtx.canvas.height)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroData, iconStyle, preset.data.fr, preset.data.ip, preset.data.op, preset.exitFrames, preset.reducedHoldFrame, safeSpeed, contained])
+  }, [heroData, iconStyle, maxHoldMs, preset.data.fr, preset.data.ip, preset.data.op, preset.exitFrames, preset.reducedHoldFrame, safeSpeed, contained])
 
   const ambientCurtainBg = useMemo(
     () => [
@@ -580,6 +643,8 @@ export default function SplashScreen({
       >
         <div
           ref={focusGlowRef}
+          data-testid="splash-focus-glow"
+          className={phase === 'breathing' ? 'splash-focus-glow--breathing' : undefined}
           style={{
             position: 'absolute',
             left: `calc(50% + ${layout.offsetX}px)`,

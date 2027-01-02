@@ -48,4 +48,42 @@ describe('release build configuration', () => {
     expect(out).toContain('mode=unsigned-local')
     expect(out).toContain('signAndEditExecutable=false')
   })
+
+  it('declares exact alarm, foreground specialUse service, and overlay permissions with distinct task lifecycles', () => {
+    const manifest = readFileSync(
+      resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml'),
+      'utf8'
+    )
+    expect(manifest).toContain('android.permission.SCHEDULE_EXACT_ALARM')
+    expect(manifest).not.toContain('tools:node="remove"')
+    expect(manifest).toContain('android.permission.POST_NOTIFICATIONS')
+    expect(manifest).toContain('android.permission.FOREGROUND_SERVICE')
+    expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_SPECIAL_USE')
+    expect(manifest).toContain('android.permission.SYSTEM_ALERT_WINDOW')
+    expect(manifest).toMatch(/QuadrantResidentService[\s\S]*?android:stopWithTask="false"/)
+    expect(manifest).toMatch(/QuadrantPomodoroOverlayService[\s\S]*?android:stopWithTask="true"/)
+    expect(manifest).toContain('QuadrantReminderReceiver')
+
+    const allowedRemoteTags = new Set([
+      'LinearLayout',
+      'RelativeLayout',
+      'FrameLayout',
+      'TextView',
+      'ImageView',
+      'ProgressBar',
+      'Button',
+      'Chronometer'
+    ])
+    for (const rel of [
+      'android/app/src/main/res/layout/notification_resident_compact.xml',
+      'android/app/src/main/res/layout/notification_resident_expanded.xml'
+    ]) {
+      const xml = readFileSync(resolve(process.cwd(), rel), 'utf8')
+      const tags = [...xml.matchAll(/<([A-Za-z0-9_.]+)/g)].map((m) => m[1])
+      expect(tags.length).toBeGreaterThan(0)
+      for (const tag of tags) {
+        expect(allowedRemoteTags.has(tag), `Disallowed RemoteViews tag <${tag}> in ${rel}`).toBe(true)
+      }
+    }
+  })
 })

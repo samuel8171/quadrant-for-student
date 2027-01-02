@@ -39,7 +39,20 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
   const [offset, setOffset] = useState({ x: 0, y: 0 })
 
   const stageRef = useRef<HTMLDivElement | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  const scaleRef = useRef(MIN_SCALE)
+  const offsetRef = useRef({ x: 0, y: 0 })
+  scaleRef.current = scale
+  offsetRef.current = offset
   const pointers = useRef(new Map<number, { x: number; y: number }>())
+
+  const paintImageTransform = useCallback((nextOffset: { x: number; y: number }, nextScale: number): void => {
+    offsetRef.current = nextOffset
+    scaleRef.current = nextScale
+    if (imgRef.current) {
+      imgRef.current.style.transform = `translate3d(${nextOffset.x}px, ${nextOffset.y}px, 0) scale(${nextScale})`
+    }
+  }, [])
   /** 捏合开始时的基准：起始间距与起始缩放。 */
   const pinch = useRef<{ distance: number; scale: number } | null>(null)
   /** 单指横向拖拽的起点，用于判定翻页。 */
@@ -114,7 +127,7 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
-      pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), scale }
+      pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), scale: scaleRef.current }
       swipe.current = null
       return
     }
@@ -127,21 +140,26 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
     if (!pointers.current.has(e.pointerId)) return
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
 
-    // 双指捏合：按间距比例缩放，避免逐次累乘导致的漂移。
+    // 双指捏合：直写 GPU transform（0 React 重渲染），松手时同步状态。
     if (pointers.current.size >= 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()]
       const distance = Math.hypot(a.x - b.x, a.y - b.y)
       if (pinch.current.distance > 0) {
         const next = clampScale((distance / pinch.current.distance) * pinch.current.scale)
-        setScale(next)
-        if (next <= MIN_SCALE) setOffset({ x: 0, y: 0 })
+        const nextOffset = next <= MIN_SCALE ? { x: 0, y: 0 } : clampOffset(offsetRef.current, next, stageRef.current)
+        paintImageTransform(nextOffset, next)
       }
       return
     }
 
-    // 已放大：单指拖动平移画面。
-    if (scale > MIN_SCALE && pointers.current.size === 1) {
-      setOffset((prev) => clampOffset({ x: prev.x + e.movementX, y: prev.y + e.movementY }, scale, stageRef.current))
+    // 已放大：单指拖动平移画面（直写 GPU transform）。
+    if (scaleRef.current > MIN_SCALE && pointers.current.size === 1) {
+      const nextOffset = clampOffset(
+        { x: offsetRef.current.x + e.movementX, y: offsetRef.current.y + e.movementY },
+        scaleRef.current,
+        stageRef.current
+      )
+      paintImageTransform(nextOffset, scaleRef.current)
       swipe.current = null
       return
     }
@@ -152,7 +170,7 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
   const settleSwipe = (e: React.PointerEvent): void => {
     const start = swipe.current
     swipe.current = null
-    if (!start || scale > MIN_SCALE) return
+    if (!start || scaleRef.current > MIN_SCALE) return
     const dx = e.clientX - start.x
     const dy = e.clientY - start.y
     // 横向位移占优且够远才算翻页；纵向留给下滑退出。
@@ -163,16 +181,25 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
     if (dy > 96 && Math.abs(dy) > Math.abs(dx)) close()
   }
 
+  const commitImageTransform = (): void => {
+    setScale(scaleRef.current)
+    setOffset(offsetRef.current)
+  }
+
   const onPointerUp = (e: React.PointerEvent): void => {
     pointers.current.delete(e.pointerId)
     if (pointers.current.size < 2) pinch.current = null
-    if (pointers.current.size === 0) settleSwipe(e)
+    if (pointers.current.size === 0) {
+      commitImageTransform()
+      settleSwipe(e)
+    }
   }
 
   const onPointerCancel = (e: React.PointerEvent): void => {
     pointers.current.delete(e.pointerId)
     if (pointers.current.size < 2) pinch.current = null
     swipe.current = null
+    commitImageTransform()
   }
 
   const onWheel = (e: React.WheelEvent): void => {
@@ -229,6 +256,7 @@ export default function ImageViewer({ photoIds, initialIndex, caption, origin, o
       >
         {url ? (
           <img
+            ref={imgRef}
             src={url}
             alt={caption ?? ''}
             draggable={false}

@@ -27,7 +27,8 @@
     0 0 24px color-mix(in srgb, var(--accent, #4da3ff) 36%, transparent);
   pointer-events: none;
   z-index: 49;
-  transition: left 180ms ease, top 180ms ease, width 180ms ease, height 180ms ease, border-color 180ms ease;
+  transition: transform 180ms ease, border-color 180ms ease;
+  will-change: transform;
 }
 
 .tutorial-ring.is-stack {

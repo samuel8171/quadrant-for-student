@@ -13,7 +13,13 @@ import { GLASS_MODAL_SPRING } from '../../lib/motion'
 import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import { readGlassTrigger, releaseGlassTrigger, type GlassTrigger } from '../glass/glassTrigger'
 
-const FULLSCREEN_CLIP = 'inset(0px 0px 0px 0px round 0px)'
+interface FullscreenMorphDelta {
+  x: number
+  y: number
+  scaleX: number
+  scaleY: number
+  radius: number
+}
 
 function readDesktopTitlebarHeight(): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 0
@@ -22,23 +28,24 @@ function readDesktopTitlebarHeight(): number {
   return Number.isFinite(px) && px > 0 ? px : 0
 }
 
-function triggerClipForFullscreen(trigger: GlassTrigger): string {
+function computeFullscreenMorphDelta(trigger: GlassTrigger): FullscreenMorphDelta {
   const titlebarH = readDesktopTitlebarHeight()
   const liveRect = trigger.element?.isConnected ? trigger.element.getBoundingClientRect() : trigger.rect
   const bounds = liveRect && liveRect.width > 0 && liveRect.height > 0 ? liveRect : trigger.rect
   const width = window.innerWidth || 1280
   const height = Math.max(1, (window.innerHeight || 720) - titlebarH)
   const relTop = bounds.top - titlebarH
-  const cx = Math.min(Math.max(bounds.left + bounds.width / 2, 0), width)
-  const cy = Math.min(Math.max(relTop + bounds.height / 2, 0), height)
-  const halfW = Math.max(20, bounds.width / 2)
-  const halfH = Math.max(20, bounds.height / 2)
-  const left = Math.max(0, cx - halfW)
-  const right = Math.max(0, width - cx - halfW)
-  const top = Math.max(0, cy - halfH)
-  const bottom = Math.max(0, height - cy - halfH)
-  const radius = `${Math.max(10, Math.round(trigger.radius || 14))}px`
-  return `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round ${radius})`
+  const bw = Math.max(24, bounds.width)
+  const bh = Math.max(24, bounds.height)
+  const srcCx = Math.min(Math.max(bounds.left + bw / 2, 0), width)
+  const srcCy = Math.min(Math.max(relTop + bh / 2, 0), height)
+  return {
+    x: srcCx - width / 2,
+    y: srcCy - height / 2,
+    scaleX: Math.max(0.03, Math.min(1, bw / width)),
+    scaleY: Math.max(0.03, Math.min(1, bh / height)),
+    radius: Math.max(10, Math.round(trigger.radius || 14))
+  }
 }
 
 export interface FullscreenToggleButtonProps {
@@ -114,7 +121,7 @@ function FullscreenFrameBody({
   const motionMode = useEffectiveMotionMode()
   const [trigger] = useState<GlassTrigger>(readGlassTrigger)
   useLayoutEffect(() => releaseGlassTrigger(trigger), [trigger])
-  const [startClip] = useState(() => triggerClipForFullscreen(trigger))
+  const [delta] = useState(() => computeFullscreenMorphDelta(trigger))
 
   const isFull = motionMode === 'full'
   const isOsReduced = motionMode === 'os-reduced'
@@ -123,54 +130,97 @@ function FullscreenFrameBody({
     const fadeIn = isOsReduced ? 0 : 0.16
     const fadeOut = isOsReduced ? 0 : 0.12
     return (
-      <motion.div
+      <div
         className={`dawn-fs-overlay is-expanded${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
         style={{ pointerEvents: isPresent ? undefined : 'none' }}
-        initial={isOsReduced ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0, transition: { duration: fadeOut, ease: 'easeIn' } }}
-        transition={{ duration: fadeIn, ease: 'easeOut' }}
       >
-        <div className="dawn-fs-surface">{children}</div>
-      </motion.div>
+        <motion.div
+          className="dawn-fs-backdrop"
+          aria-hidden="true"
+          initial={isOsReduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: fadeOut, ease: 'easeIn' } }}
+          transition={{ duration: fadeIn, ease: 'easeOut' }}
+        />
+        <motion.div
+          className="dawn-fs-surface"
+          initial={isOsReduced ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0, transition: { duration: fadeOut, ease: 'easeIn' } }}
+          transition={{ duration: fadeIn, ease: 'easeOut' }}
+        >
+          {children}
+        </motion.div>
+      </div>
     )
   }
 
   return (
-    <motion.div
+    <div
       className={`dawn-fs-overlay is-expanded${className ? ` ${className}` : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
       style={{ pointerEvents: isPresent ? undefined : 'none' }}
-      initial={{ clipPath: startClip, opacity: 0.72 }}
-      animate={{ clipPath: FULLSCREEN_CLIP, opacity: 1 }}
-      exit={{
-        clipPath: triggerClipForFullscreen(trigger),
-        opacity: 0,
-        transition: {
-          ...GLASS_MODAL_SPRING,
-          opacity: { duration: 0.15, delay: 0.08, ease: 'easeIn' },
-          restDelta: 0.8,
-          restSpeed: 12
-        }
-      }}
-      transition={{
-        ...GLASS_MODAL_SPRING,
-        opacity: { duration: 0.14, ease: 'easeOut' },
-        restDelta: 0.8,
-        restSpeed: 12
-      }}
     >
+      <motion.div
+        className="dawn-fs-backdrop"
+        aria-hidden="true"
+        initial={{
+          x: delta.x,
+          y: delta.y,
+          scaleX: delta.scaleX,
+          scaleY: delta.scaleY,
+          opacity: 0.72,
+          borderRadius: delta.radius
+        }}
+        animate={{ x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1, borderRadius: 0 }}
+        exit={{
+          x: delta.x,
+          y: delta.y,
+          scaleX: delta.scaleX,
+          scaleY: delta.scaleY,
+          opacity: 0,
+          borderRadius: delta.radius,
+          transition: {
+            ...GLASS_MODAL_SPRING,
+            delay: 0.06,
+            opacity: { duration: 0.14, delay: 0.1, ease: 'easeIn' },
+            restDelta: 0.5,
+            restSpeed: 8
+          }
+        }}
+        transition={{
+          ...GLASS_MODAL_SPRING,
+          opacity: { duration: 0.14, ease: 'easeOut' },
+          restDelta: 0.5,
+          restSpeed: 8
+        }}
+      />
+      <motion.div
+        className="dawn-fs-surface"
+        initial={{ opacity: 0, scale: 0.965 }}
+        animate={{
+          opacity: 1,
+          scale: 1,
+          transition: { delay: 0.11, duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }
+        }}
+        exit={{
+          opacity: 0,
+          scale: 0.975,
+          transition: { duration: 0.075, ease: 'easeIn' }
+        }}
+      >
+        {children}
+      </motion.div>
       <span className="dawn-fs-frame-corner dawn-fs-fc1" aria-hidden="true" />
       <span className="dawn-fs-frame-corner dawn-fs-fc2" aria-hidden="true" />
       <span className="dawn-fs-frame-corner dawn-fs-fc3" aria-hidden="true" />
       <span className="dawn-fs-frame-corner dawn-fs-fc4" aria-hidden="true" />
-      <div className="dawn-fs-surface">{children}</div>
-    </motion.div>
+    </div>
   )
 }
 

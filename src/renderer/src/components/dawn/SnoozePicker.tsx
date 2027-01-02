@@ -207,15 +207,36 @@ export function SnoozePicker({
   const loopRef = useRef<SettlingLoop | null>(null)
   const hoursRef = useRef(0)
 
+  const trackWidthRef = useRef(0)
+
   const paintThumb = useCallback((xRatio: number) => {
-    const pct = clamp(xRatio, 0, 1) * 100
-    if (fillRef.current) fillRef.current.style.width = `${pct.toFixed(2)}%`
-    if (thumbRef.current) thumbRef.current.style.left = `${pct.toFixed(2)}%`
-    if (bubbleRef.current) {
-      const clampedBubble = clamp(pct, 14, 86)
-      bubbleRef.current.style.left = `${clampedBubble.toFixed(2)}%`
+    const clamped = clamp(xRatio, 0, 1)
+    if (fillRef.current) fillRef.current.style.transform = `scaleX(${clamped.toFixed(4)})`
+    const w = trackWidthRef.current || trackRef.current?.clientWidth || 0
+    if (w > 0) {
+      trackWidthRef.current = w
+      const thumbPx = clamped * w
+      if (thumbRef.current) thumbRef.current.style.translate = `${thumbPx.toFixed(2)}px 0`
+      if (bubbleRef.current) {
+        const bubblePx = clamp(clamped, 0.14, 0.86) * w
+        bubbleRef.current.style.translate = `${bubblePx.toFixed(2)}px 0`
+      }
     }
   }, [])
+
+  useEffect(() => {
+    const el = trackRef.current
+    if (!el) return
+    const syncWidth = (): void => {
+      trackWidthRef.current = el.clientWidth
+      paintThumb(springRef.current.v)
+    }
+    syncWidth()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(syncWidth)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [paintThumb, showCustomDate])
 
   useEffect(() => {
     const driver = new SettlingLoop((dt) => {

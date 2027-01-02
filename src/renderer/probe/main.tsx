@@ -18,6 +18,7 @@ import DockGlass from '../src/components/glass/DockGlass'
 import { installGlassTriggerCapture } from '../src/components/glass/glassTrigger'
 import { startGlassScrollbars } from '../src/lib/glassScrollbars'
 import { useIsMobileViewport } from '../src/hooks/useIsMobileViewport'
+import { isAndroidDevice } from '../src/lib/androidRuntime'
 import { sanitizeTheme, useThemeStore } from '../src/lib/themeSettings'
 import NowPage from '../src/pages/NowPage'
 import MinePage from '../src/pages/MinePage'
@@ -78,6 +79,9 @@ if (probeTheme === 'light' || probeTheme === 'dark') {
   useThemeStore.setState({ mode: 'dark', resolved: 'dark' })
   document.documentElement.dataset.theme = 'dark'
   document.documentElement.style.colorScheme = 'dark'
+}
+if (params.get('android') === '1' || isAndroidDevice()) {
+  document.documentElement.setAttribute('data-android', '')
 }
 if (params.get('glass') === '1') {
   document.documentElement.setAttribute('data-web-glass', '')

@@ -8,6 +8,7 @@ import {
 } from 'react'
 import LiquidGlass from 'liquid-glass-react'
 import { motion, type HTMLMotionProps } from 'motion/react'
+import { isAndroidDevice } from '../../lib/androidRuntime'
 import { effectiveBlurPx, useGlassStore, type GlassSettings, type RefractionMode } from '../../lib/glassSettings'
 import './glass.css'
 
@@ -381,7 +382,8 @@ export default function GlassSurface({
     ...(box ? null : { visibility: 'hidden' })
   } as CSSProperties
   const showRefractionSplit = engine === 'chromium' && Boolean(box && effectiveFilterId) && displacementScale > 0
-  const showRefraction = showRefractionSplit && !suspendRefraction
+  const effectiveSuspendRefraction = suspendRefraction || (isAndroidDevice() && refractionQuality === 'fast')
+  const showRefraction = showRefractionSplit && !effectiveSuspendRefraction
 
   const content = (
     <div

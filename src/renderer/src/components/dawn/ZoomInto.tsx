@@ -12,7 +12,6 @@ import {
   clamp,
   createSpringLoop,
   DimSpring,
-  elev,
   evaluateDismissGesture,
   isReducedMotion,
   lerp,
@@ -98,6 +97,7 @@ export function ZoomInto({
   const slotRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const gridRef = useRef<HTMLDivElement | null>(null)
   const overlayCardRef = useRef<HTMLDivElement | null>(null)
+  const overlayShadowRef = useRef<HTMLDivElement | null>(null)
   const overlayBackdropRef = useRef<HTMLDivElement | null>(null)
   const topbarRef = useRef<HTMLDivElement | null>(null)
   const detailWrapRef = useRef<HTMLDivElement | null>(null)
@@ -238,9 +238,11 @@ export function ZoomInto({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [activeId, setActiveId])
 
-  // Self-stopping rAF loop implementing DawnUI Zoom Into depth & pull-to-shrink physics
+  // Self-stopping rAF loop implementing DawnUI Zoom Into depth & pull-to-shrink physics (GPU FLIP)
   useEffect(() => {
     if (!renderedId) return
+    let lockedW = 0
+    let lockedH = 0
 
     const loop = createSpringLoop((dt) => {
       const reduced = isReducedMotion()
@@ -258,9 +260,11 @@ export function ZoomInto({
 
       const slot = originRectRef.current
       const full = targetRectRef.current
+      const fullW = Math.max(48, full.w)
+      const fullH = Math.max(48, full.h)
 
-      const rawW = lerp(slot.w, full.w, q)
-      const rawH = lerp(slot.h, full.h, q)
+      const rawW = lerp(slot.w, fullW, q)
+      const rawH = lerp(slot.h, fullH, q)
       const w = clamp(rawW, 48, Math.max(48, vw - 16))
       const h = clamp(rawH, 48, Math.max(48, vh - safeTop - safeBottom - 16))
 
@@ -270,14 +274,40 @@ export function ZoomInto({
       const x = clamp(rawX, 8, Math.max(8, vw - w - 8))
       const y = clamp(rawY, safeTop + 8, Math.max(safeTop + 8, vh - safeBottom - h - 8))
       const radius = lerp(16, 24, clamp(q, 0, 1))
+      const sx = clamp(w / fullW, 0.12, 1.15)
+      const sy = clamp(h / fullH, 0.12, 1.15)
+      const isSettledFull =
+        !moving && !dragRef.current.active && Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002
+      const transformStr = isSettledFull
+        ? `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
+        : `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`
+      const radiusStr = isSettledFull
+        ? `${radius.toFixed(1)}px`
+        : `${(radius / sx).toFixed(2)}px / ${(radius / sy).toFixed(2)}px`
 
       const cardEl = overlayCardRef.current
       if (cardEl) {
-        cardEl.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`
-        cardEl.style.width = `${w.toFixed(2)}px`
-        cardEl.style.height = `${h.toFixed(2)}px`
-        cardEl.style.borderRadius = `${radius.toFixed(1)}px`
-        cardEl.style.boxShadow = elev(0.18 + clamp(q, 0, 1.15) * 0.92)
+        if (lockedW !== fullW || lockedH !== fullH) {
+          lockedW = fullW
+          lockedH = fullH
+          cardEl.style.width = `${fullW.toFixed(2)}px`
+          cardEl.style.height = `${fullH.toFixed(2)}px`
+        }
+        cardEl.style.transform = transformStr
+        cardEl.style.borderRadius = radiusStr
+      }
+
+      const shadowEl = overlayShadowRef.current
+      if (shadowEl) {
+        if (shadowEl.dataset.w !== `${fullW}` || shadowEl.dataset.h !== `${fullH}`) {
+          shadowEl.dataset.w = `${fullW}`
+          shadowEl.dataset.h = `${fullH}`
+          shadowEl.style.width = `${fullW.toFixed(2)}px`
+          shadowEl.style.height = `${fullH.toFixed(2)}px`
+        }
+        shadowEl.style.transform = transformStr
+        shadowEl.style.borderRadius = radiusStr
+        shadowEl.style.opacity = clamp(0.18 + clamp(q, 0, 1.15) * 0.82, 0, 1).toFixed(3)
       }
 
       const bgEl = overlayBackdropRef.current
@@ -475,6 +505,11 @@ export function ZoomInto({
         className="dawn-zoom-backdrop"
         aria-hidden="true"
         onClick={() => setActiveId(null)}
+      />
+      <div
+        ref={overlayShadowRef}
+        className="dawn-zoom-shadow"
+        aria-hidden="true"
       />
       <div
         ref={overlayCardRef}

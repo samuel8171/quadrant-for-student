@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DayView from '../components/weekly/DayView'
 import WeekOverview, { WeekOverviewControls } from '../components/weekly/WeekOverview'
 import TimetablePage from './TimetablePage'
@@ -39,7 +39,7 @@ function originClip(origin: DayMorphOrigin): string {
  * 视图上比单开一个页面更贴合使用动线。周视图与日视图都要显示它（这里用一个
  * `.weekly-shell` 包住两者），否则从周视图点进某一天卡片就消失了。
  */
-export default function WeeklyPage(): JSX.Element {
+export default memo(function WeeklyPage(): JSX.Element {
   const shellRef = useRef<HTMLDivElement>(null)
   const morphTimerRef = useRef<number | null>(null)
   const [view, setView] = useState<WeeklyView>({ kind: 'week', monday: mondayOf(new Date()) })
@@ -323,4 +323,4 @@ export default function WeeklyPage(): JSX.Element {
       </AnimatePresence>
     </div>
   )
-}
+})

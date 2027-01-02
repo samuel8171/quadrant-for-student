@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { ChevronRight, Info, X } from 'lucide-react'
 import type { QuadrantEvent } from '../../../shared/types'
 import { MAX_EVENT_PHOTOS } from '../../../shared/types'
@@ -59,7 +59,7 @@ function formatDeadline(iso: string): string {
  * 缩略图条只在 `photosOpen` 时渲染：事件块本身只有 1.6 单位高，展开的条会
  * 溢出卡片下沿（`overflow: visible`），这也是"未展开时零成本"的原因。
  */
-export default function EventCard({
+export default memo(function EventCard({
   event,
   overdue,
   selected,
@@ -180,7 +180,7 @@ export default function EventCard({
       }${overdue ? ' overdue' : ''}${selected ? ' selected' : ''}${
         photosOpen ? ' photos-open' : ''
       }${stacked ? ' stacked' : ''}${expandedMember ? ' is-expanded-member' : ''}${groupDropTarget ? ' group-drop-target' : ''}`}
-      style={{ left: event.x * UNIT, top: -event.y * UNIT }}
+      style={{ left: 0, top: 0, translate: `${event.x * UNIT}px ${-event.y * UNIT}px` }}
       onPointerDown={onSelect}
       onFocus={onSelect}
       onKeyDown={(e) => {
@@ -377,4 +377,4 @@ export default function EventCard({
       )}
     </div>
   )
-}
+})

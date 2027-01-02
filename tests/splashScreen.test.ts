@@ -90,6 +90,10 @@ describe('SplashScreen Lottie implementation constraints', () => {
     expect(splashSrc).toContain("height: contained ? '100%' : '100dvh'")
     expect(splashSrc).toContain('prepareHeroLottieData')
     expect(splashSrc).toContain('onReadyToMountApp')
+    expect(splashSrc).toContain('holdForPreload')
+    expect(splashSrc).toContain('splash-focus-glow--breathing')
+    expect(appSrc).toContain('SPLASH_PRELOAD_BUDGET_MS')
+    expect(appSrc).toContain('holdForPreload={splashHoldForPreload}')
   })
 
   it('renders a debug replay wrapper with modern/classic switch, screen presets, and speed controls', () => {

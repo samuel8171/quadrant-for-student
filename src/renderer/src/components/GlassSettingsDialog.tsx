@@ -3,7 +3,7 @@ import { useReducedMotion } from 'motion/react'
 import { Bell, ChevronLeft, ChevronRight, Coins, GraduationCap, HardDriveDownload, Info, Monitor, Settings } from 'lucide-react'
 import { useModalClosing } from '../hooks/useModalClosing'
 import { isDesktopRuntime } from '../lib/platformApi'
-import { isAndroidRuntime } from '../lib/androidRuntime'
+import { isAndroidDevice } from '../lib/androidRuntime'
 import { MOBILE_BREAKPOINT } from '../lib/responsiveLayout'
 import {
   GLASS_DEFAULTS,
@@ -213,10 +213,15 @@ export default function GlassSettingsDialog({
   const [section, setSection] = useState<SettingsSection | null>(initialSection ?? null)
   const [tab, setTab] = useState<'theme' | 'background' | 'glass'>('theme')
   const [glassSubTab, setGlassSubTab] = useState<'global' | 'liquid'>('global')
-  const web = !isAndroidRuntime() && !isDesktopRuntime()
+  const desktop = isDesktopRuntime()
+  const android = isAndroidDevice() || (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-android'))
   const mobile = `(max-width: ${MOBILE_BREAKPOINT}px)`
+  const portraitMedia = '(orientation: portrait)'
   const [narrow, setNarrow] = useState(() => matchMedia(mobile).matches)
-  const grouped = web && narrow
+  const [portrait, setPortrait] = useState(
+    () => matchMedia(portraitMedia).matches || window.innerHeight >= window.innerWidth
+  )
+  const grouped = !desktop && (narrow || (android && portrait))
   const active = section ?? (grouped ? null : 'display')
   const index = sections.findIndex(item => item.id === active)
   const previous = useRef(index)
@@ -229,10 +234,23 @@ export default function GlassSettingsDialog({
   const restore = useRef<{ name?: string; scrollTop: number; from: GlassSettings['forceEngine'] }>()
   useLayoutEffect(() => {
     const query = matchMedia(mobile)
-    const change = (): void => setNarrow(query.matches)
+    const pQuery = matchMedia(portraitMedia)
+    const change = (): void => {
+      setNarrow(query.matches)
+      setPortrait(pQuery.matches || window.innerHeight >= window.innerWidth)
+    }
+    change()
     query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [mobile])
+    pQuery.addEventListener('change', change)
+    window.addEventListener('resize', change)
+    window.addEventListener('orientationchange', change)
+    return () => {
+      query.removeEventListener('change', change)
+      pQuery.removeEventListener('change', change)
+      window.removeEventListener('resize', change)
+      window.removeEventListener('orientationchange', change)
+    }
+  }, [mobile, portraitMedia])
   useLayoutEffect(() => {
     const saved = restore.current
     if (!saved || !content.current) return
@@ -252,7 +270,9 @@ export default function GlassSettingsDialog({
   }
 
   return <GlassModal closing={closing} onExitComplete={finish} onReopen={reopen} onMaskClick={close} disableMobileSheet
-    className="glass-settings" contentWidth="min(800px, calc(100vw - 2 * var(--modal-edge-x, 24px)))" padding="0px">
+    className="glass-settings"
+    contentWidth={grouped ? 'min(620px, calc(100vw - 2 * var(--modal-edge-x, 24px)))' : 'min(800px, calc(100vw - 2 * var(--modal-edge-x, 24px)))'}
+    padding="0px">
     <div className={`settings-frame${grouped ? ' grouped' : ''}`}>
       <header className="settings-header">
         {grouped && active ? <button type="button" aria-label="返回设置" onClick={() => setSection(null)}>

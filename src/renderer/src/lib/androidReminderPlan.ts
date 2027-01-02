@@ -11,38 +11,65 @@ const REMINDER_LEAD_MS = 10 * MINUTE_MS
 const REMINDER_WINDOW_MS = 14 * DAY_MS
 const MAX_NOTIFICATION_ID = 2_147_483_647
 const REMINDER_CHANNELS = {
-  review: { id: 'quadrant-review', name: '周日复盘', importance: 3 },
-  course: { id: 'quadrant-courses', name: '课前提醒', importance: 3 },
-  schedule: { id: 'quadrant-schedule', name: '日程提醒', importance: 3 },
-  'commitment-day': { id: 'quadrant-commitment-day', name: '日事项截止', importance: 3 },
-  'commitment-week': { id: 'quadrant-commitment-week', name: '周事项截止', importance: 3 },
-  settlement: { id: 'quadrant-settlement', name: '日结提醒', importance: 3 }
+  review: { id: 'quadrant-review', name: '周日复盘', importance: 4 },
+  course: { id: 'quadrant-courses', name: '课前提醒', importance: 4 },
+  schedule: { id: 'quadrant-schedule', name: '日程提醒', importance: 4 },
+  'commitment-day': { id: 'quadrant-commitment-day', name: '日事项截止', importance: 4 },
+  'commitment-week': { id: 'quadrant-commitment-week', name: '周事项截止', importance: 4 },
+  settlement: { id: 'quadrant-settlement', name: '日结提醒', importance: 4 }
 } as const
 
 export const ANDROID_REMINDER_CHANNELS = Object.values(REMINDER_CHANNELS)
 
-// Existing installations retain the ten-minute lead and opt in to any extra notices.
-export const DEFAULT_REMINDERS = {
-  resident: false, schedule: true, atStart: false, details: false, settlement: true,
-  course: true, review: false, reviewTime: '20:00'
-}
-export type ReminderOptions = typeof DEFAULT_REMINDERS
+export type ScheduleReminderTiming = 'before10' | 'atStart'
 
-export function reminderOptions(raw: Partial<ReminderOptions> = {}): ReminderOptions {
-  const result = { ...DEFAULT_REMINDERS }
-  for (const key of Object.keys(result) as (keyof ReminderOptions)[]) {
+export interface ReminderOptions {
+  resident: boolean
+  schedule: boolean
+  scheduleTiming: ScheduleReminderTiming
+  details: boolean
+  settlement: boolean
+  course: boolean
+  review: boolean
+  reviewTime: string
+}
+
+// Existing installations retain the ten-minute lead and opt in to extra notices.
+export const DEFAULT_REMINDERS: ReminderOptions = {
+  resident: false,
+  schedule: true,
+  scheduleTiming: 'before10',
+  details: false,
+  settlement: true,
+  course: true,
+  review: false,
+  reviewTime: '20:00'
+}
+
+export function reminderOptions(
+  raw: (Partial<ReminderOptions> & { atStart?: unknown }) = {}
+): ReminderOptions {
+  const result: ReminderOptions = { ...DEFAULT_REMINDERS }
+  if (raw?.scheduleTiming === 'before10' || raw?.scheduleTiming === 'atStart') {
+    result.scheduleTiming = raw.scheduleTiming
+  } else if (raw?.atStart === true) {
+    // Migrate legacy boolean toggle to mutually-exclusive timing mode.
+    result.scheduleTiming = 'atStart'
+  }
+  for (const key of ['resident', 'schedule', 'details', 'settlement', 'course', 'review'] as const) {
     const value = raw?.[key]
-    if (key === 'reviewTime') {
-      if (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) result[key] = value
-    } else if (typeof value === 'boolean') result[key] = value
+    if (typeof value === 'boolean') result[key] = value
+  }
+  if (typeof raw?.reviewTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.reviewTime)) {
+    result.reviewTime = raw.reviewTime
   }
   return result
 }
 
 export type AndroidReminderData = Pick<AppData, 'timetable' | 'weekEvents' | 'commitments' | 'money'>
-type ReminderKind = keyof typeof REMINDER_CHANNELS
+export type ReminderKind = keyof typeof REMINDER_CHANNELS
 
-interface ReminderTarget {
+export interface ReminderTarget {
   ownerId: string
   kind: ReminderKind
   occurrenceId: string
@@ -50,9 +77,42 @@ interface ReminderTarget {
   at: string
 }
 
-interface Reminder extends ReminderTarget {
+export interface Reminder extends ReminderTarget {
   title: string
   body: string
+}
+
+export interface NativeReminderPayload {
+  id: number
+  atMs: number
+  title: string
+  body: string
+  channelId: string
+  channelName: string
+  extra: ReminderTarget & { source: string }
+}
+
+export interface ResidentTimelineItem {
+  title: string
+  startMs: number
+  endMs: number
+  startLabel: string
+  endLabel: string
+  kind: 'event' | 'course'
+  location?: string
+}
+
+export interface ResidentSnapshotPayload {
+  dayStartMin: number
+  dayEndMin: number
+  updatedAtMs: number
+  todayItems: ResidentTimelineItem[]
+  pendingCommitments: {
+    total: number
+    dayCount: number
+    weekCount: number
+    topTitles: string[]
+  }
 }
 
 type PendingReminder = LocalNotificationDescriptor & Partial<Pick<LocalNotificationSchema, 'title' | 'body' | 'extra'>>
@@ -127,7 +187,7 @@ export function planAndroidReminders(
   ownerId: string,
   now: Date,
   deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-  preferences?: Partial<ReminderOptions>
+  preferences?: Partial<ReminderOptions> & { atStart?: unknown }
 ): Reminder[] {
   const options = reminderOptions(preferences)
   const reminders = options.course ? planAndroidCourseReminders(data.timetable, ownerId, now) : []
@@ -155,6 +215,7 @@ export function planAndroidReminders(
         title: '周日复盘', body: '回顾本周计划，记录完成情况和感受。' })
     }
   }
+  const scheduleLeadMs = options.scheduleTiming === 'atStart' ? 0 : REMINDER_LEAD_MS
   for (const event of options.schedule ? data.weekEvents : []) {
     if (event.date < searchableFrom || event.date > searchableTo) continue
     const binding = event.commitmentId ? byId.get(event.commitmentId) : undefined
@@ -162,15 +223,20 @@ export function planAndroidReminders(
     const clock = minuteClock(event.startMin)
     const zone = formatter(binding?.timeZone ?? deviceTimeZone)
     const begins = wallTimeToUtc(zone, `${event.date}T${clock}`)
-    for (const lead of options.atStart ? [REMINDER_LEAD_MS, 0] : [REMINDER_LEAD_MS]) {
-      const at = reminderAt(begins - lead, start)
-      if (!at) continue
-      const body = options.details
-        ? [`${clock}–${minuteClock(event.endMin)}`, event.remark.trim()].filter(Boolean).join(' · ')
-        : `${clock} 开始`
-      reminders.push({ ownerId, kind: 'schedule', occurrenceId: lead ? event.id : `start:${event.id}`,
-        date: event.date, at, title: lead ? event.title : `现在开始 · ${event.title}`, body })
-    }
+    const at = reminderAt(begins - scheduleLeadMs, start)
+    if (!at) continue
+    const body = options.details
+      ? [`${clock}–${minuteClock(event.endMin)}`, event.remark.trim()].filter(Boolean).join(' · ')
+      : scheduleLeadMs ? `${clock} 开始` : `${clock} 现在开始`
+    reminders.push({
+      ownerId,
+      kind: 'schedule',
+      occurrenceId: scheduleLeadMs ? event.id : `start:${event.id}`,
+      date: event.date,
+      at,
+      title: scheduleLeadMs ? event.title : `现在开始 · ${event.title}`,
+      body
+    })
   }
 
   const deadlines = new Map<string, { reminder: Omit<Reminder, 'body'>; count: number }>()
@@ -206,6 +272,115 @@ export function planAndroidReminders(
     }
   }
   return reminders.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+export function buildResidentSnapshot(
+  data: AndroidReminderData,
+  now: Date,
+  deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+): ResidentSnapshotPayload {
+  const zone = clockFormatter(deviceTimeZone)
+  const start = now.getTime()
+  const today = calendarClock(zone, start).slice(0, 10)
+  const tomorrow = nextCalendarDate(today)
+  const items: ResidentTimelineItem[] = []
+
+  const commitments = data.commitments ?? []
+  const byId = new Map(commitments.map((item) => [item.id, item]))
+
+  for (const event of data.weekEvents ?? []) {
+    if (event.date !== today && event.date !== tomorrow) continue
+    const binding = event.commitmentId ? byId.get(event.commitmentId) : undefined
+    if (binding?.completion || binding?.canceledAt) continue
+    const tz = binding?.timeZone ? clockFormatter(binding.timeZone) : zone
+    const startLabel = minuteClock(event.startMin)
+    const endLabel = minuteClock(Math.min(1439, Math.max(event.startMin + 1, event.endMin)))
+    const startMs = wallTimeToUtc(tz, `${event.date}T${startLabel}`)
+    const endMs =
+      event.endMin >= 1440
+        ? wallTimeToUtc(tz, `${nextCalendarDate(event.date)}T00:00`)
+        : wallTimeToUtc(tz, `${event.date}T${endLabel}`)
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue
+    items.push({
+      title: event.title,
+      startMs,
+      endMs,
+      startLabel,
+      endLabel: event.endMin >= 1440 ? '24:00' : endLabel,
+      kind: 'event'
+    })
+  }
+
+  const term = data.timetable?.terms.find((item) => item.id === data.timetable?.activeTermId)
+  if (data.timetable && term) {
+    const courseZone = clockFormatter(term.timeZone)
+    for (const course of courseOccurrences(data.timetable, today, tomorrow)) {
+      const startLabel = minuteClock(course.startMin)
+      const endLabel = minuteClock(Math.min(1439, Math.max(course.startMin + 1, course.endMin)))
+      const startMs = wallTimeToUtc(courseZone, `${course.date}T${startLabel}`)
+      const endMs = wallTimeToUtc(courseZone, `${course.date}T${endLabel}`)
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue
+      items.push({
+        title: course.title,
+        startMs,
+        endMs,
+        startLabel,
+        endLabel,
+        kind: 'course',
+        location: course.location || undefined
+      })
+    }
+  }
+
+  items.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
+
+  const activePending = commitments.filter((item) => {
+    if (item.completion || item.canceledAt) return false
+    return item.endDate >= today
+  })
+  const dayCount = activePending.filter((item) => item.scope === 'day').length
+  const weekCount = activePending.filter((item) => item.scope === 'week').length
+  const topTitles = activePending
+    .slice()
+    .sort((a, b) => (a.scope === b.scope ? a.endDate.localeCompare(b.endDate) : a.scope === 'day' ? -1 : 1))
+    .slice(0, 3)
+    .map((item) => item.title)
+
+  return {
+    dayStartMin: 420,
+    dayEndMin: 1440,
+    updatedAtMs: start,
+    todayItems: items.slice(0, 24),
+    pendingCommitments: {
+      total: activePending.length,
+      dayCount,
+      weekCount,
+      topTitles
+    }
+  }
+}
+
+export function buildNativeReminderPayloads(desired: readonly Reminder[]): NativeReminderPayload[] {
+  const used = new Set<number>()
+  const payloads: NativeReminderPayload[] = []
+  for (const reminder of desired) {
+    const atMs = Date.parse(reminder.at)
+    if (!Number.isFinite(atMs)) continue
+    const { title, body, ...target } = reminder
+    const id = notificationId(reminderKey(target), used)
+    used.add(id)
+    const channel = REMINDER_CHANNELS[target.kind]
+    payloads.push({
+      id,
+      atMs,
+      title,
+      body,
+      channelId: channel.id,
+      channelName: channel.name,
+      extra: { source: PLANNER_REMINDER_SOURCE, ...target }
+    })
+  }
+  return payloads
 }
 
 export function readAndroidReminderTarget(extra: unknown): ReminderTarget | null {
@@ -269,7 +444,7 @@ export function reconcileAndroidReminders(desired: readonly Reminder[], pending:
       title,
       body,
       schedule: { at: new Date(target.at), allowWhileIdle: true },
-      isExactNotification: false,
+      isExactNotification: true,
       channelId: REMINDER_CHANNELS[target.kind].id,
       extra: { source: PLANNER_REMINDER_SOURCE, ...target }
     })

@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
-import { Maximize2, Pause, Play, RotateCcw } from 'lucide-react'
+import { memo } from 'react'
+import { Maximize2, Pause, PictureInPicture2, Play, RotateCcw } from 'lucide-react'
+import { isAndroidRuntime } from '../../lib/androidRuntime'
+import { toggleAndroidPomodoroOverlay, usePomodoroOverlayStore } from '../../lib/pomodoroOverlaySettings'
 import { useAppStore } from '../../state/appStore'
 import { GlassMetrics } from '../dawn/GlassMetrics'
 import { clamp } from '../dawn/springPhysics'
@@ -18,7 +20,7 @@ export interface NowPomodoroCardProps {
   onOpenFocus?: () => void
 }
 
-export function NowPomodoroCard({
+export const NowPomodoroCard = memo(function NowPomodoroCard({
   active = true,
   compact = false,
   onOpenFocus
@@ -31,22 +33,15 @@ export function NowPomodoroCard({
   const cyclesTotal = useAppStore((s) => s.pomodoroCyclesTotal)
   const cycleIndex = useAppStore((s) => s.pomodoroCycleIndex)
   const completedInCycle = useAppStore((s) => s.pomodoroCompletedInCycle)
-  const remainingMs = useAppStore((s) => s.pomodoroRemainingMs)
+  const liveRemainingMs = useAppStore((s) => (active ? s.pomodoroRemainingMs : -1))
+  const remainingMs = liveRemainingMs >= 0 ? liveRemainingMs : useAppStore.getState().pomodoroRemainingMs
   const taskLabel = useAppStore((s) => s.pomodoroTaskLabel)
 
   const togglePomodoro = useAppStore((s) => s.togglePomodoro)
   const resetPomodoro = useAppStore((s) => s.resetPomodoro)
   const setPomodoroFullscreen = useAppStore((s) => s.setPomodoroFullscreen)
-  const tickPomodoro = useAppStore((s) => s.tickPomodoro)
-
-  // Keep live display synced while visible & running (idempotent timestamp math)
-  useEffect(() => {
-    if (!active || status !== 'running') return
-    const id = window.setInterval(() => {
-      if (!document.hidden) tickPomodoro(Date.now())
-    }, 250)
-    return () => window.clearInterval(id)
-  }, [active, status, tickPomodoro])
+  const android = isAndroidRuntime()
+  const overlayEnabled = usePomodoroOverlayStore((s) => s.enabled)
 
   const totalMs = pomodoroDurationTotalMs(mode, workMin, restMin, longRestMin, completedInCycle, cyclesTotal)
   const progress = clamp(1 - remainingMs / totalMs, 0, 1)
@@ -102,16 +97,31 @@ export function NowPomodoroCard({
           {mode === 'work' ? <WorkMonitorIcon size={14} /> : <RestSproutIcon size={14} />}
           番茄钟 · {statusBadge}
         </span>
-        <button
-          type="button"
-          className="now-pomo-expand-btn"
-          aria-label="进入番茄钟全屏双模式"
-          title="展开专注/休息全屏视图"
-          onClick={openFull}
-        >
-          <Maximize2 size={13} aria-hidden="true" />
-          <span>沉浸模式</span>
-        </button>
+        <div className="now-pomo-head-actions">
+          {android && (
+            <button
+              type="button"
+              className={`now-pomo-expand-btn now-pomo-overlay-btn${overlayEnabled ? ' is-active' : ''}`}
+              aria-pressed={overlayEnabled}
+              aria-label={overlayEnabled ? '关闭番茄钟悬浮窗' : '开启番茄钟悬浮窗'}
+              title={overlayEnabled ? '关闭悬浮窗' : '开启悬浮窗'}
+              onClick={() => void toggleAndroidPomodoroOverlay()}
+            >
+              <PictureInPicture2 size={13} aria-hidden="true" />
+              <span>{overlayEnabled ? '悬浮中' : '悬浮窗'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="now-pomo-expand-btn"
+            aria-label="进入番茄钟全屏双模式"
+            title="展开专注/休息全屏视图"
+            onClick={openFull}
+          >
+            <Maximize2 size={13} aria-hidden="true" />
+            <span>沉浸模式</span>
+          </button>
+        </div>
       </div>
 
       <div className="now-pomo-card-body">
@@ -189,6 +199,6 @@ export function NowPomodoroCard({
       </div>
     </GlassMetrics>
   )
-}
+})
 
 export default NowPomodoroCard

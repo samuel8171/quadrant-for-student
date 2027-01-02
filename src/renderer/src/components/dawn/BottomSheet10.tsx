@@ -8,6 +8,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { isAndroidDevice } from '../../lib/androidRuntime'
 import {
   clamp,
   createSpringLoop,
@@ -119,6 +120,9 @@ export function BottomSheet10({
 
   const hSpringRef = useRef(new DimSpring(0, [220, 22]))
   const measuredMinRef = useRef<number>(260)
+  const maxHRef = useRef<number>(640)
+  const headerHRef = useRef<number>(36)
+  const shellLockedRef = useRef<boolean>(false)
   const currentDetentRef = useRef<CanonicalDetent>(currentDetent)
   currentDetentRef.current = currentDetent
   const openRef = useRef(open)
@@ -226,6 +230,29 @@ export function BottomSheet10({
     }
   }, [])
 
+  /** Switch panel shell into fixed max-height GPU-transform mode (0px visual shift). */
+  const lockShellForMotion = useCallback((currentH: number) => {
+    const sheetEl = sheetRef.current
+    if (!sheetEl) return
+    const maxH = maxHRef.current || getMaxHeight()
+    maxHRef.current = maxH
+    if (!shellLockedRef.current) {
+      shellLockedRef.current = true
+      sheetEl.style.height = `${maxH + OVERSHOOT_SKIRT}px`
+    }
+    const ty = Math.max(-OVERSHOOT_SKIRT, maxH - Math.max(0, currentH))
+    sheetEl.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0)`
+  }, [getMaxHeight])
+
+  /** Commit settled resting height once motion stops so sticky footers pin cleanly at visible bottom. */
+  const commitSettledHeight = useCallback((settledH: number) => {
+    const sheetEl = sheetRef.current
+    if (!sheetEl) return
+    shellLockedRef.current = false
+    sheetEl.style.height = `${Math.max(0, settledH) + OVERSHOOT_SKIRT}px`
+    sheetEl.style.transform = 'translate3d(0, 0, 0)'
+  }, [])
+
   // Mount and drive spring on open/close/detent change + hard unmount fallback (<= 280ms)
   useEffect(() => {
     if (open) {
@@ -237,6 +264,7 @@ export function BottomSheet10({
       return
     }
     if (mounted) {
+      lockShellForMotion(hSpringRef.current.x)
       hSpringRef.current.tune(360, 36).set(0)
       loopRef.current?.wake()
       const timer = window.setTimeout(() => {
@@ -244,30 +272,69 @@ export function BottomSheet10({
       }, 280)
       return () => window.clearTimeout(timer)
     }
-  }, [open, mounted, controlledDetent, initialDetent, finishUnmount])
+  }, [open, mounted, controlledDetent, initialDetent, finishUnmount, lockShellForMotion])
+
+  /** Apply constant max-height panel shell + detent-scoped content min-height (never mutated per frame). */
+  const syncSheetShellLayout = useCallback(() => {
+    const maxH = getMaxHeight()
+    maxHRef.current = maxH
+    const headerEl = headerRef.current
+    const headerH = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height) : headerHRef.current
+    headerHRef.current = headerH
+    const sheetEl = sheetRef.current
+    if (sheetEl) {
+      if (shellLockedRef.current) {
+        sheetEl.style.height = `${maxH + OVERSHOOT_SKIRT}px`
+      } else {
+        const restingH = Math.max(0, hSpringRef.current.x)
+        sheetEl.style.height = `${restingH + OVERSHOOT_SKIRT}px`
+        sheetEl.style.transform = 'translate3d(0, 0, 0)'
+      }
+    }
+    const contentEl = contentMeasureRef.current
+    if (contentEl) {
+      const minH = clamp(measuredMinRef.current, MIN_FLOOR_HEIGHT, maxH)
+      if (currentDetentRef.current === 'min' && maxH - minH > DETENT_GAP_THRESHOLD) {
+        contentEl.style.setProperty('--sheet-content-min-h', `${Math.max(64, minH - headerH)}px`)
+      } else {
+        contentEl.style.setProperty('--sheet-content-min-h', '100%')
+      }
+    }
+  }, [getMaxHeight])
 
   // Measure content height synchronously after mount and whenever content resizes dynamically
   useLayoutEffect(() => {
     if (!mounted) return
-    const syncToContent = (): void => {
+    const syncToContent = (force = false): void => {
       if (measuringRef.current || !openRef.current || dragRef.current.active) return
-      measureMinHeight()
+      if (!force && !hSpringRef.current.rest) return
+      const prevMin = measuredMinRef.current
+      const prevMax = maxHRef.current
+      const nextMin = measureMinHeight()
+      syncSheetShellLayout()
+      if (!force && Math.abs(nextMin - prevMin) <= 2 && Math.abs(maxHRef.current - prevMax) <= 2) return
       const target = getTargetHeightFor(currentDetentRef.current)
       hSpringRef.current.tune(220, 22).set(target)
       loopRef.current?.wake()
     }
 
-    syncToContent()
+    syncToContent(true)
 
+    const onResize = (): void => syncToContent(true)
+    window.addEventListener('resize', onResize)
     const contentEl = contentMeasureRef.current
     const headerEl = headerRef.current
     if (typeof ResizeObserver !== 'undefined' && contentEl) {
-      const ro = new ResizeObserver(() => syncToContent())
+      const ro = new ResizeObserver(() => syncToContent(false))
       ro.observe(contentEl)
       if (headerEl) ro.observe(headerEl)
-      return () => ro.disconnect()
+      return () => {
+        window.removeEventListener('resize', onResize)
+        ro.disconnect()
+      }
     }
-  }, [mounted, open, controlledDetent, initialDetent, measureMinHeight, getTargetHeightFor])
+    return () => window.removeEventListener('resize', onResize)
+  }, [mounted, open, controlledDetent, initialDetent, measureMinHeight, getTargetHeightFor, syncSheetShellLayout])
 
   // Escape key closes sheet FIRST in capture phase before any underlying FullscreenFrame sees it
   useEffect(() => {
@@ -286,11 +353,14 @@ export function BottomSheet10({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [open, dismissible])
 
-  // Self-stopping spring rAF loop
+  // Self-stopping spring rAF loop (GPU translate3d only — zero per-frame layout height reflow)
   useEffect(() => {
     if (!mounted) return
 
-    sinkElRef.current = disableSinkRef.current ? null : resolveSafeSinkElement(sinkTargetRef)
+    const android = isAndroidDevice()
+    sinkElRef.current = disableSinkRef.current || android ? null : resolveSafeSinkElement(sinkTargetRef)
+    shellLockedRef.current = true
+    syncSheetShellLayout()
 
     const loop = createSpringLoop((dt) => {
       const reduced = isReducedMotion()
@@ -300,12 +370,16 @@ export function BottomSheet10({
 
       const detents = getDetents()
       const minH = detents[0]
-      const maxH = detents[detents.length - 1]
+      const maxH = maxHRef.current || detents[detents.length - 1]
       const h = Math.max(0, hS.x)
 
       const sheetEl = sheetRef.current
       if (sheetEl) {
-        sheetEl.style.height = `${(h + OVERSHOOT_SKIRT).toFixed(2)}px`
+        if (!isDragging && !moving && openRef.current && h > 6) {
+          commitSettledHeight(h)
+        } else {
+          lockShellForMotion(h)
+        }
         sheetEl.style.visibility = h <= 2 && !openRef.current ? 'hidden' : 'visible'
       }
 
@@ -316,16 +390,17 @@ export function BottomSheet10({
         bgEl.style.pointerEvents = bgOp > 0.05 ? 'auto' : 'none'
       }
 
-      // Safe background sink on `.content` ONLY (cleared completely when closed/settled)
+      // Safe background sink on `.content` ONLY (skipped on Android to prevent GPU layer thrash)
       const sinkEl = sinkElRef.current
-      if (sinkEl && !disableSinkRef.current) {
+      if (sinkEl && !disableSinkRef.current && !android) {
         const sinkT = clamp(h / Math.max(1, maxH), 0, 1.04)
         if (sinkT > 0.005 && !reduced) {
           const scale = 1 - sinkT * 0.045
           const ty = sinkT * 3.5
           sinkEl.style.transformOrigin = '50% 0%'
           sinkEl.style.transform = `scale(${scale.toFixed(4)}) translateY(${ty.toFixed(2)}px)`
-          sinkEl.style.borderRadius = `${(sinkT * 14).toFixed(1)}px`
+          const nextRadius = `${(sinkT * 14).toFixed(1)}px`
+          if (sinkEl.style.borderRadius !== nextRadius) sinkEl.style.borderRadius = nextRadius
           sinkEl.classList.add('dawn-sheet-sunk')
         } else {
           clearSinkStyles(sinkEl)
@@ -344,6 +419,7 @@ export function BottomSheet10({
     loopRef.current = loop
     if (openRef.current) {
       measureMinHeight()
+      syncSheetShellLayout()
       const target = getTargetHeightFor(currentDetentRef.current)
       hSpringRef.current.tune(220, 22).set(target)
     }
@@ -354,7 +430,7 @@ export function BottomSheet10({
       loopRef.current = null
       clearSinkStyles(sinkElRef.current)
     }
-  }, [mounted, getDetents, measureMinHeight, getTargetHeightFor, sinkTargetRef, finishUnmount])
+  }, [mounted, getDetents, measureMinHeight, getTargetHeightFor, sinkTargetRef, finishUnmount, syncSheetShellLayout, lockShellForMotion, commitSettledHeight])
 
   if (!mounted) return null
 
@@ -398,6 +474,7 @@ export function BottomSheet10({
         return
       }
       dr.active = true
+      lockShellForMotion(hSpringRef.current.x)
       try {
         e.currentTarget.setPointerCapture(e.pointerId)
       } catch {
@@ -470,6 +547,7 @@ export function BottomSheet10({
     loopRef.current?.wake()
     const nextDetent: CanonicalDetent = detents.length > 1 && picked.index === detents.length - 1 ? 'max' : 'min'
     updateDetent(nextDetent)
+    syncSheetShellLayout()
   }
 
   const toggleDetentFromGrab = (): void => {
@@ -480,9 +558,11 @@ export function BottomSheet10({
       return
     }
     const nextDetent: CanonicalDetent = currentDetentRef.current === 'min' ? 'max' : 'min'
+    lockShellForMotion(hSpringRef.current.x)
     hSpringRef.current.tune(220, 22).set(nextDetent === 'max' ? detents[detents.length - 1] : detents[0])
     loopRef.current?.wake()
     updateDetent(nextDetent)
+    syncSheetShellLayout()
   }
 
   const tree = (
@@ -501,6 +581,7 @@ export function BottomSheet10({
         aria-modal="true"
         aria-label={title ?? '底部抽屉'}
         className="dawn-sheet-panel"
+        style={{ visibility: 'hidden', transform: 'translate3d(0, 100%, 0)' }}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
         onPointerUp={(e) => endDrag(e, false)}

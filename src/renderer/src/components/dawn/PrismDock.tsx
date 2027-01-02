@@ -13,6 +13,7 @@ import {
   createSpringLoop,
   DimSpring,
   isReducedMotion,
+  rubber,
   type SpringLoopHandle
 } from './gesturePhysics'
 
@@ -53,6 +54,10 @@ const SCRUB_SPRING = [320, 30] as const
 const PRESS_GLIDE_SPRING = [240, 22] as const
 /** Signature DawnUI Prism Dock bouncy pop spring on tap / release (matches --dawn-pop overshoot) */
 const POP_SETTLE_SPRING = [230, 19] as const
+/** Slightly firmer settle spring at dock boundaries (first/last slot) so edges cushion smoothly without wall-brake */
+const EDGE_SETTLE_SPRING = [260, 25] as const
+/** Give the lens pop-back spring a brief head start after dragging before mounting heavy edge pages (Now/Mine) */
+const DRAG_COMMIT_DELAY_MS = 110
 
 export function PrismDock({
   items,
@@ -90,6 +95,7 @@ export function PrismDock({
   onSelectRef.current = onSelect
   const holdTimerRef = useRef<number | null>(null)
   const pendingSelectRafRef = useRef<number | null>(null)
+  const pendingSelectTimerRef = useRef<number | null>(null)
 
   // Continuous lens X translation in px, synchronized between lens and counter-translated mag strip in lockstep
   const xSpringRef = useRef<DimSpring>(new DimSpring(activeIndex * 64, POP_SETTLE_SPRING))
@@ -126,13 +132,14 @@ export function PrismDock({
     if (!lensEl || !magEl || sw <= 0 || count <= 0) return
 
     const maxTx = Math.max(0, (count - 1) * sw)
-    const safeTx = clamp(txPx, 0, maxTx)
-    const continuousIndex = safeTx / sw
+    const edgeOverscroll = Math.min(PAD_X - 1, sw * 0.14)
+    const visualTx = clamp(rubber(txPx, 0, maxTx, 0.24), -edgeOverscroll, maxTx + edgeOverscroll)
+    const continuousIndex = clamp(visualTx / sw, 0, count - 1)
     const nearestIdx = clamp(Math.round(continuousIndex), 0, count - 1)
 
     // Keep lens and inner magnified strip locked on the exact same frame (zero optical jitter)
-    lensEl.style.transform = `translate3d(${safeTx.toFixed(2)}px, 0, 0)`
-    magEl.style.transform = `translate3d(${(-safeTx).toFixed(2)}px, 0, 0)`
+    lensEl.style.transform = `translate3d(${visualTx.toFixed(2)}px, 0, 0)`
+    magEl.style.transform = `translate3d(${(-visualTx).toFixed(2)}px, 0, 0)`
 
     const reduced = isReducedMotion()
     for (let i = 0; i < count; i++) {
@@ -182,6 +189,10 @@ export function PrismDock({
       if (pendingSelectRafRef.current !== null) {
         window.cancelAnimationFrame(pendingSelectRafRef.current)
         pendingSelectRafRef.current = null
+      }
+      if (pendingSelectTimerRef.current !== null) {
+        window.clearTimeout(pendingSelectTimerRef.current)
+        pendingSelectTimerRef.current = null
       }
       loop.destroy()
       loopRef.current = null
@@ -285,6 +296,14 @@ export function PrismDock({
     }
 
     clearHoldTimer()
+    if (pendingSelectRafRef.current !== null) {
+      window.cancelAnimationFrame(pendingSelectRafRef.current)
+      pendingSelectRafRef.current = null
+    }
+    if (pendingSelectTimerRef.current !== null) {
+      window.clearTimeout(pendingSelectTimerRef.current)
+      pendingSelectTimerRef.current = null
+    }
     const pointerId = e.pointerId
     holdTimerRef.current = window.setTimeout(() => {
       holdTimerRef.current = null
@@ -326,11 +345,14 @@ export function PrismDock({
 
     const state = computeFromCachedRect(ps.smoothedX, ps.navLeft, ps.navSlotWidth)
     ps.lastSnap = state.snapIndex
+    const maxTx = Math.max(0, (items.length - 1) * ps.navSlotWidth)
+    const rawTx = ps.smoothedX - ps.navLeft - PAD_X - ps.navSlotWidth / 2
+    const elasticTx = rubber(rawTx, 0, maxTx, 0.28)
     if (isReducedMotion()) {
       xSpringRef.current.snap(state.lensTranslateX)
       paintOpticalPosition(state.lensTranslateX, ps.navSlotWidth, true)
     } else {
-      xSpringRef.current.tune(SCRUB_SPRING[0], SCRUB_SPRING[1]).set(state.lensTranslateX)
+      xSpringRef.current.tune(SCRUB_SPRING[0], SCRUB_SPRING[1]).set(elasticTx)
       loopRef.current?.wake()
     }
   }
@@ -355,7 +377,8 @@ export function PrismDock({
       }
     }
 
-    if (heldRef.current) {
+    const wasHeld = heldRef.current
+    if (wasHeld) {
       heldRef.current = false
       setHeld(false)
     }
@@ -370,13 +393,15 @@ export function PrismDock({
     const state = computeFromCachedRect(releaseX, navLeft, sw)
     const targetIdx = commit ? (wasDragging ? state.snapIndex : fallbackSnap) : activeIndex
     const targetTx = targetIdx * sw
+    const isEdgeSlot = targetIdx === 0 || targetIdx === items.length - 1
+    const settleSpring = isEdgeSlot ? EDGE_SETTLE_SPRING : POP_SETTLE_SPRING
 
     optimisticIdxRef.current = targetIdx
     if (isReducedMotion()) {
       xSpringRef.current.snap(targetTx)
       paintOpticalPosition(targetTx, sw, false)
     } else {
-      xSpringRef.current.tune(POP_SETTLE_SPRING[0], POP_SETTLE_SPRING[1]).set(targetTx)
+      xSpringRef.current.tune(settleSpring[0], settleSpring[1]).set(targetTx)
       paintOpticalPosition(xSpringRef.current.x, sw, false)
       loopRef.current?.wake()
     }
@@ -387,17 +412,31 @@ export function PrismDock({
         window.cancelAnimationFrame(pendingSelectRafRef.current)
         pendingSelectRafRef.current = null
       }
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        pendingSelectRafRef.current = window.requestAnimationFrame(() => {
-          pendingSelectRafRef.current = null
+      if (pendingSelectTimerRef.current !== null) {
+        window.clearTimeout(pendingSelectTimerRef.current)
+        pendingSelectTimerRef.current = null
+      }
+      const dispatchSelect = (): void => {
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          pendingSelectRafRef.current = window.requestAnimationFrame(() => {
+            pendingSelectRafRef.current = null
+            React.startTransition(() => {
+              onSelectRef.current(targetId)
+            })
+          })
+        } else {
           React.startTransition(() => {
             onSelectRef.current(targetId)
           })
-        })
+        }
+      }
+      if ((wasDragging || wasHeld) && !isReducedMotion() && typeof window !== 'undefined') {
+        pendingSelectTimerRef.current = window.setTimeout(() => {
+          pendingSelectTimerRef.current = null
+          dispatchSelect()
+        }, DRAG_COMMIT_DELAY_MS)
       } else {
-        React.startTransition(() => {
-          onSelectRef.current(targetId)
-        })
+        dispatchSelect()
       }
     }
   }

@@ -78,6 +78,8 @@ export function RewindUndo({
   const ghostRef = useRef<HTMLDivElement>(null)
 
   const springRef = useRef<W7Spring>(new W7Spring(0, 0.55, 1))
+  const driverRef = useRef<SettlingLoop | null>(null)
+  const dismissTimerRef = useRef<number | null>(null)
   const dragRef = useRef<{ pointerId: number } | null>(null)
   const expireAtRef = useRef<number>(0)
   const settlingRestoreRef = useRef(false)
@@ -86,16 +88,37 @@ export function RewindUndo({
   const onDismissRef = useRef(onDismiss)
   onDismissRef.current = onDismiss
 
+  const clearDismissTimer = useCallback(() => {
+    if (dismissTimerRef.current !== null) {
+      window.clearTimeout(dismissTimerRef.current)
+      dismissTimerRef.current = null
+    }
+  }, [])
+
+  const scheduleDismissTimer = useCallback(() => {
+    clearDismissTimer()
+    if (dragRef.current || settlingRestoreRef.current) return
+    const remainMs = Math.max(0, expireAtRef.current * 1000 - performance.now())
+    dismissTimerRef.current = window.setTimeout(() => {
+      dismissTimerRef.current = null
+      if (!dragRef.current && !settlingRestoreRef.current) {
+        onDismissRef.current()
+      }
+    }, remainMs)
+  }, [clearDismissTimer])
+
   const triggerRestore = useCallback(() => {
     if (settlingRestoreRef.current) return
     settlingRestoreRef.current = true
+    clearDismissTimer()
     setPhaseText('restoring')
     if (isReducedMotion()) {
       onRestoreRef.current()
       return
     }
     springRef.current.tune(0.32, 0.9).to(0)
-  }, [])
+    driverRef.current?.wake()
+  }, [clearDismissTimer])
 
   // Keyboard shortcuts (Escape dismisses, Enter / Ctrl+Z restores)
   useEffect(() => {
@@ -130,10 +153,13 @@ export function RewindUndo({
       const u = clamp(sp.v, 0, 1)
 
       if (fillRef.current) fillRef.current.style.transform = `scaleX(${u.toFixed(3)})`
-      if (knobRef.current) knobRef.current.style.left = `${(u * 100).toFixed(2)}%`
+      if (knobRef.current) {
+        const trackW = trackRef.current?.clientWidth || 0
+        knobRef.current.style.transform = `translate3d(${(u * trackW).toFixed(2)}px, 0, 0)`
+      }
       if (ghostRef.current) {
         const frame = rewindFilmFrame(u)
-        ghostRef.current.style.transform = `translateX(${(frame.tx * 0.12).toFixed(1)}px)`
+        ghostRef.current.style.transform = `translate3d(${(frame.tx * 0.12).toFixed(1)}px, 0, 0)`
         ghostRef.current.style.opacity = (0.88 + 0.12 * (1 - u)).toFixed(3)
       }
 
@@ -141,15 +167,25 @@ export function RewindUndo({
         onRestoreRef.current()
         return false
       }
-      if (!dragRef.current && !settlingRestoreRef.current && tSec >= expireAtRef.current && sp.rest) {
-        onDismissRef.current()
+      if (!dragRef.current && !settlingRestoreRef.current && sp.rest) {
+        if (tSec >= expireAtRef.current) {
+          onDismissRef.current()
+        } else {
+          scheduleDismissTimer()
+        }
         return false
       }
-      return true
+      return !sp.rest || Boolean(dragRef.current)
     })
+    driverRef.current = driver
     driver.wake()
-    return () => driver.dispose()
-  }, [entryId, durationMs])
+    scheduleDismissTimer()
+    return () => {
+      clearDismissTimer()
+      driver.dispose()
+      driverRef.current = null
+    }
+  }, [entryId, durationMs, clearDismissTimer, scheduleDismissTimer])
 
   if (!entryId) return null
 
@@ -162,6 +198,7 @@ export function RewindUndo({
     springRef.current.to(ratio)
     const nowSec = performance.now() / 1000
     expireAtRef.current = Math.max(expireAtRef.current, nowSec + 2.2)
+    driverRef.current?.wake()
   }
 
   const onTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -173,6 +210,7 @@ export function RewindUndo({
     } catch {
       // Synthetic fallback
     }
+    clearDismissTimer()
     dragRef.current = { pointerId: e.pointerId }
     springRef.current.tune(0.06, 1)
     updateFromClientX(e.clientX)
@@ -192,6 +230,8 @@ export function RewindUndo({
     } else {
       springRef.current.tune(0.35, 0.9).to(1)
       setPhaseText('still')
+      driverRef.current?.wake()
+      scheduleDismissTimer()
     }
   }
 

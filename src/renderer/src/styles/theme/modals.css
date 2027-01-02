@@ -140,6 +140,14 @@
   justify-content: center;
 }
 
+html[data-android] .modal-mask {
+  background: rgba(6, 9, 14, 0.42);
+}
+
+html[data-android][data-theme='light'] .modal-mask {
+  background: rgba(20, 28, 42, 0.26);
+}
+
 .modal {
   width: 420px;
   max-width: calc(100vw - 48px);
@@ -271,7 +279,7 @@ html[data-theme='light'] .gs-dialog-body :is(.modal-actions, .quadrant-cross-act
   pointer-events: auto;
 }
 
-html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer, .quadrant-group-footer, .quadrant-cross-actions, .settle-foot) button:not(.primary):not(.now-btn-primary):not(.danger) {
+html[data-theme='light'] .dawn-sheet-body :is(.modal-actions, .now-cd-form-actions, .notes-composer-footer, .quadrant-group-footer, .quadrant-cross-actions, .settle-foot) button:not(.primary):not(.now-btn-primary):not(.danger):not(.settle-commit):not(.settle-btn-danger):not(.settle-add-button) {
   background: rgba(255, 255, 255, 0.92);
 }
 

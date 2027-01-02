@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react'
 import { getCommitmentStatus } from '../../../../shared/commitments'
 import { dateKey } from '../../../../shared/dateKey'
@@ -75,13 +75,16 @@ export interface NowMetricsCarouselProps {
   compact?: boolean
 }
 
-export function NowMetricsCarousel({
+export const NowMetricsCarousel = memo(function NowMetricsCarousel({
   now,
   active = true,
   compact = false
 }: NowMetricsCarouselProps): JSX.Element {
   const today = dateKey(now)
-  const data = useAppStore((s) => s.data)
+  const weekEvents = useAppStore((s) => s.data.weekEvents)
+  const timetable = useAppStore((s) => s.data.timetable)
+  const commitments = useAppStore((s) => s.data.commitments)
+  const events = useAppStore((s) => s.data.events)
   const openPlannerTarget = useAppStore((s) => s.openPlannerTarget)
   const requestPage = useAppStore((s) => s.requestPage)
 
@@ -89,7 +92,10 @@ export function NowMetricsCarousel({
   const setSlideIndex = useNowPrefsStore((s) => s.setMatrixSlideIndex)
   const [hovered, setHovered] = useState(false)
 
-  const slides = useMemo(() => computeNowMetricSlides(data, today), [data, today])
+  const slides = useMemo(
+    () => computeNowMetricSlides({ weekEvents, timetable, commitments, events }, today),
+    [weekEvents, timetable, commitments, events, today]
+  )
   const current = slides[slideIndex % slides.length] ?? slides[0]
 
   useEffect(() => {
@@ -219,6 +225,6 @@ export function NowMetricsCarousel({
       </div>
     </GlassMetrics>
   )
-}
+})
 
 export default NowMetricsCarousel

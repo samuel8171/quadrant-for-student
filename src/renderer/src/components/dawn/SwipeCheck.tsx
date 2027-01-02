@@ -211,7 +211,8 @@ export function SwipeCheck<T extends SwipeCheckItem>({
             className={`dawn-sc-brush${brushBox.selecting ? ' is-selecting' : ' is-deselecting'}`}
             aria-hidden="true"
             style={{
-              top: `${brushBox.top}px`,
+              top: 0,
+              translate: `0 ${brushBox.top}px`,
               height: `${brushBox.height}px`
             }}
           />

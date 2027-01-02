@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="resident_text_primary">#181C24</color>
+    <color name="resident_text_secondary">#5A6475</color>
+    <color name="resident_accent">#2272D8</color>
+    <color name="resident_pill_bg">#1A2272D8</color>
+    <color name="resident_badge_bg">#1FD97706</color>
+    <color name="resident_badge_text">#B45309</color>
+    <color name="resident_divider">#1A181C24</color>
+</resources>

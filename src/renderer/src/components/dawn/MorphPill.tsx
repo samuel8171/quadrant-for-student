@@ -86,8 +86,11 @@ export function MorphPill({
     return Math.min(dimsRef.current.expandedWidth, Math.max(dimsRef.current.compactWidth + 40, vw - 24))
   }, [])
 
-  // Setup auto-stopping rAF loop
+  // Setup auto-stopping rAF loop (GPU FLIP scale during motion, exact 1:1 settled dimensions when resting)
   useEffect(() => {
+    let lockedBaseW = 0
+    let lockedBaseH = 0
+
     const loop = createSpringLoop((dt) => {
       const reduced = isReducedMotion()
       const wS = wSpringRef.current
@@ -106,29 +109,58 @@ export function MorphPill({
       const span = Math.max(1, oh - ph)
       const t = clamp((hS.x - ph) / span, 0, 1.2)
       const radius = Math.min(hh / 2, 20 + t * 4)
+      const activeMotion = moving || Math.abs(pull) > 0.25
 
       const pillEl = pillRef.current
+      const miniEl = miniRef.current
+      const fullEl = fullRef.current
+      let invSx = 1
+      let invSy = 1
+
       if (pillEl) {
-        pillEl.style.width = `${ww.toFixed(2)}px`
-        pillEl.style.height = `${hh.toFixed(2)}px`
-        pillEl.style.borderRadius = `${radius.toFixed(2)}px`
+        if (activeMotion && !reduced) {
+          const baseW = Math.max(dimsRef.current.compactWidth, getClampedExpandedWidth())
+          const baseH = Math.max(ph, oh)
+          if (lockedBaseW !== baseW || lockedBaseH !== baseH) {
+            lockedBaseW = baseW
+            lockedBaseH = baseH
+            pillEl.style.width = `${baseW.toFixed(2)}px`
+            pillEl.style.height = `${baseH.toFixed(2)}px`
+          }
+          const sx = clamp(ww / baseW, 0.2, 1.25)
+          const sy = clamp(hh / baseH, 0.15, 1.35)
+          invSx = 1 / sx
+          invSy = 1 / sy
+          pillEl.style.transformOrigin = placement === 'top' ? '50% 0%' : '50% 100%'
+          pillEl.style.transform = `scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`
+          pillEl.style.borderRadius = `${(radius / sx).toFixed(2)}px / ${(radius / sy).toFixed(2)}px`
+        } else {
+          lockedBaseW = 0
+          lockedBaseH = 0
+          pillEl.style.transform = ''
+          pillEl.style.width = `${ww.toFixed(2)}px`
+          pillEl.style.height = `${hh.toFixed(2)}px`
+          pillEl.style.borderRadius = `${radius.toFixed(2)}px`
+        }
       }
 
-      const miniEl = miniRef.current
       if (miniEl) {
         const miniOp = clamp(1 - t * 4, 0, 1)
         miniEl.style.opacity = miniOp.toFixed(3)
+        miniEl.style.transform =
+          activeMotion && !reduced
+            ? `scale3d(${invSx.toFixed(4)}, ${invSy.toFixed(4)}, 1)`
+            : ''
         miniEl.style.pointerEvents = miniOp < 0.08 ? 'none' : 'auto'
         miniEl.style.visibility = miniOp <= 0.01 ? 'hidden' : 'visible'
       }
 
-      const fullEl = fullRef.current
       if (fullEl) {
         const on = clamp((t - 0.6) / 0.32, 0, 1)
         fullEl.style.opacity = on.toFixed(3)
         fullEl.style.transform = reduced
           ? 'none'
-          : `translateY(${((1 - on) * -5).toFixed(2)}px) scale(${(0.94 + on * 0.06).toFixed(4)})`
+          : `translate3d(0, ${((1 - on) * -5).toFixed(2)}px, 0) scale3d(${(0.94 + on * 0.06).toFixed(4)}, ${(0.94 + on * 0.06).toFixed(4)}, 1)`
         fullEl.style.pointerEvents = on < 0.5 ? 'none' : 'auto'
         fullEl.style.visibility = on <= 0.01 ? 'hidden' : 'visible'
       }
@@ -142,7 +174,7 @@ export function MorphPill({
       loop.destroy()
       loopRef.current = null
     }
-  }, [])
+  }, [getClampedExpandedWidth, placement])
 
   // Target updates when `isOpen` or sizes change
   useEffect(() => {

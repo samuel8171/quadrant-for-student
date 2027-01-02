@@ -5,7 +5,7 @@ import DesktopTitleBar from './components/DesktopTitleBar'
 import ErrorBoundary from './components/ErrorBoundary'
 import { installGlassTriggerCapture } from './components/glass/glassTrigger'
 import { scheduleGlassPipelineWarmup } from './components/glass/glassWarmup'
-import { isAndroidRuntime, isAndroidTablet } from './lib/androidRuntime'
+import { isAndroidDevice, isAndroidRuntime, isAndroidTablet } from './lib/androidRuntime'
 import { restoreDesktopWallpaper } from './lib/desktopWallpaper'
 import { startGlassScrollbars } from './lib/glassScrollbars'
 import { isDesktopRuntime } from './lib/platformApi'
@@ -43,6 +43,7 @@ if (isStandalone) {
 const electron = isDesktopRuntime()
 
 function mountRenderer(desktopAppearance: boolean): void {
+  if (!electron && isAndroidDevice()) document.documentElement.setAttribute('data-android', '')
   if (desktopAppearance && !electron) document.documentElement.setAttribute('data-android-tablet', '')
   void restoreDesktopWallpaper()
   if (!desktopAppearance) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport'
 import { useAppStore } from '../state/appStore'
 import { FullscreenFrame, FullscreenToggleButton } from '../components/dawn/FullscreenFrame'
@@ -16,7 +16,7 @@ import { PomodoroFocusView } from '../components/now/PomodoroFocusView'
 import GoalsPage from './GoalsPage'
 import '../components/now/now.css'
 
-export default function NowPage({ active = true }: { active?: boolean } = {}): JSX.Element {
+export default memo(function NowPage({ active = true }: { active?: boolean } = {}): JSX.Element {
   const isMobile = useIsMobileViewport()
   const [now, setNow] = useState<Date>(() => new Date())
   const [dashboardFullscreen, setDashboardFullscreen] = useState(false)
@@ -53,22 +53,24 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
     }
   }, [active])
 
-  const desktopCoreGrid = (
+  const bgActive = active && !dashboardFullscreen
+
+  const renderDesktopCoreGrid = (gridActive: boolean): JSX.Element => (
     <div className="now-bento-grid">
       <div className="now-bento-slot now-bento-slot--calendar">
         <NowDateCalendarCard now={now} />
       </div>
       <div className="now-bento-slot now-bento-slot--clock">
-        <NowClockCard active={active} />
+        <NowClockCard active={gridActive} />
       </div>
       <div className="now-bento-slot now-bento-slot--pomo" data-tutorial-id="now-pomodoro-card">
-        <NowPomodoroCard active={active} />
+        <NowPomodoroCard active={gridActive} />
       </div>
       <div className="now-bento-slot now-bento-slot--tide">
-        <NowTideProgressCard now={now} active={active} />
+        <NowTideProgressCard now={now} active={gridActive} />
       </div>
       <div className="now-bento-slot now-bento-slot--metrics">
-        <NowMetricsCarousel now={now} active={active} />
+        <NowMetricsCarousel now={now} active={gridActive} />
       </div>
       <div className="now-bento-slot now-bento-slot--motto">
         <NowMottoCountdownCard now={now} isMobile={false} />
@@ -80,17 +82,17 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
     {
       id: 'clock',
       title: '此刻时间',
-      card: <NowClockCard active={active} compact />,
-      detail: <NowClockCard active={active} />
+      card: <NowClockCard active={bgActive} compact />,
+      detail: <NowClockCard active={bgActive} />
     },
     {
       id: 'pomodoro',
       title: '番茄钟',
       dataTutorialId: 'now-pomodoro-card',
-      card: <NowPomodoroCard active={active} compact />,
+      card: <NowPomodoroCard active={bgActive} compact />,
       detail: (
         <NowPomodoroCard
-          active={active}
+          active={bgActive}
           onOpenFocus={() => {
             setZoomedCardId(null)
             setPomodoroFullscreen(true)
@@ -113,8 +115,8 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
     {
       id: 'metrics',
       title: '核心指标',
-      card: <NowMetricsCarousel now={now} active={active} compact />,
-      detail: <NowMetricsCarousel now={now} active={active} />
+      card: <NowMetricsCarousel now={now} active={bgActive} compact />,
+      detail: <NowMetricsCarousel now={now} active={bgActive} />
     },
     {
       id: 'motto',
@@ -144,14 +146,14 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
             closeLabel="收起"
           />
         ) : (
-          desktopCoreGrid
+          renderDesktopCoreGrid(bgActive)
         )}
       </section>
 
       <NowRemindersStack now={now} isMobile={isMobile} />
 
       <NowGoalsSection
-        active={active}
+        active={bgActive}
         isMobile={isMobile}
         onOpenAllMobile={() => setNowGoalsStackOpen(true)}
       />
@@ -172,7 +174,7 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
               ariaLabel="退出全屏"
             />
           </div>
-          {desktopCoreGrid}
+          {renderDesktopCoreGrid(active && dashboardFullscreen)}
         </div>
       </FullscreenFrame>
 
@@ -201,4 +203,4 @@ export default function NowPage({ active = true }: { active?: boolean } = {}): J
   }
 
   return mainContent
-}
+})

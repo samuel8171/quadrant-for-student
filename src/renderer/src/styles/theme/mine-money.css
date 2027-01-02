@@ -103,15 +103,17 @@
   border-radius: 999px;
   background: #fff;
   box-shadow: 0 1px 3px rgb(0 0 0 / .18);
-  transition: transform var(--selection-slide), width var(--selection-slide);
+  transform-origin: left center;
+  transition: transform var(--selection-slide);
 }
 
 .mine-switch.on .mine-switch-knob {
-  transform: translateX(20px);
+  transform-origin: right center;
+  transform: translate3d(20px, 0, 0);
 }
 
-.mine-switch:enabled:active .mine-switch-knob { width: 22px; }
-.mine-switch.on:enabled:active .mine-switch-knob { transform: translateX(16px); }
+.mine-switch:enabled:active .mine-switch-knob { transform: scaleX(1.22); }
+.mine-switch.on:enabled:active .mine-switch-knob { transform: translate3d(20px, 0, 0) scaleX(1.22); }
 @media (prefers-reduced-motion: reduce) {
   .mine-switch, .mine-switch-knob { transition: none; }
 }

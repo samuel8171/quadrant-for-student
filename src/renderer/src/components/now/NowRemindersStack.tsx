@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { ArrowRight, Bell, CalendarClock, Coins, RefreshCcw, X } from 'lucide-react'
 import { dateKey } from '../../../../shared/dateKey'
@@ -111,12 +111,15 @@ export interface NowRemindersStackProps {
   isMobile?: boolean
 }
 
-export function NowRemindersStack({
+export const NowRemindersStack = memo(function NowRemindersStack({
   now,
   isMobile = false
 }: NowRemindersStackProps): JSX.Element {
   const today = dateKey(now)
-  const data = useAppStore((s) => s.data)
+  const weekEvents = useAppStore((s) => s.data.weekEvents)
+  const timetable = useAppStore((s) => s.data.timetable)
+  const money = useAppStore((s) => s.data.money)
+  const nowDashboard = useAppStore((s) => s.data.nowDashboard)
   const openPlannerTarget = useAppStore((s) => s.openPlannerTarget)
   const openReview = useAppStore((s) => s.openReview)
 
@@ -127,8 +130,8 @@ export function NowRemindersStack({
   const [snoozeTarget, setSnoozeTarget] = useState<SmartReminderModel | null>(null)
 
   const reminders = useMemo(
-    () => buildNowSmartReminders(data, now, snoozedReminders),
-    [data, now, snoozedReminders]
+    () => buildNowSmartReminders({ weekEvents, timetable, money, nowDashboard }, now, snoozedReminders),
+    [weekEvents, timetable, money, nowDashboard, now, snoozedReminders]
   )
 
   const handleTrigger = (item: SmartReminderModel): void => {
@@ -270,6 +273,6 @@ export function NowRemindersStack({
       </AnimatePresence>
     </section>
   )
-}
+})
 
 export default NowRemindersStack

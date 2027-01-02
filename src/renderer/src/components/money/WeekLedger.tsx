@@ -85,7 +85,10 @@ export default function WeekLedger({ week }: Props): JSX.Element {
             <span>/ {week.weekTC} 币</span>
           </div>
           <div className="week-ledger-track" aria-hidden="true">
-            <div className="week-ledger-fill week-ledger-fill--tc" style={{ width: `${tcBar}%` }} />
+            <div
+              className="week-ledger-fill week-ledger-fill--tc"
+              style={{ transform: `scaleX(${(tcBar / 100).toFixed(4)})` }}
+            />
           </div>
         </div>
 
@@ -104,7 +107,10 @@ export default function WeekLedger({ week }: Props): JSX.Element {
             </span>
           </div>
           <div className="week-ledger-track" aria-hidden="true">
-            <div className="week-ledger-fill week-ledger-fill--done" style={{ width: `${donePct}%` }} />
+            <div
+              className="week-ledger-fill week-ledger-fill--done"
+              style={{ transform: `scaleX(${(donePct / 100).toFixed(4)})` }}
+            />
           </div>
         </div>
 
@@ -121,7 +127,10 @@ export default function WeekLedger({ week }: Props): JSX.Element {
             <span>/ {week.plannedMin} 分</span>
           </div>
           <div className="week-ledger-track" aria-hidden="true">
-            <div className="week-ledger-fill week-ledger-fill--time" style={{ width: `${timeBar}%` }} />
+            <div
+              className="week-ledger-fill week-ledger-fill--time"
+              style={{ transform: `scaleX(${(timeBar / 100).toFixed(4)})` }}
+            />
           </div>
         </div>
       </div>

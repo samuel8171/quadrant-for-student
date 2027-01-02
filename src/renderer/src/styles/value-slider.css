@@ -50,8 +50,20 @@
 .value-fill, .value-knob { transition: background-color .14s linear; }
 .value-slider, .value-slider > span, .value-thumb { transition-property: none; }
 .value-slider:has(.value-thumb:focus-visible) .value-knob { outline: 2px solid var(--slider-color); outline-offset: 3px; }
+.value-tip-window {
+  position: absolute;
+  inset: 0 28px;
+  pointer-events: none;
+  z-index: 2;
+}
+.value-tip-rail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .value-tip {
   position: absolute;
+  left: 0;
   bottom: calc(50% + 14px);
   translate: -50% 0;
   z-index: 2;

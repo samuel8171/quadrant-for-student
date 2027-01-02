@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, Clock, Grid2x2, StickyNote, User } from 'lucide-react'
 import { MOBILE_BREAKPOINT } from '../lib/responsiveLayout'
 import type { Page } from '../state/appStore'
@@ -29,7 +29,7 @@ function useIsMobileDock(): boolean {
   return mobile
 }
 
-export default function Sidebar(): JSX.Element {
+export default memo(function Sidebar(): JSX.Element {
   const page = useAppStore((s) => s.page)
   const requestPage = useAppStore((s) => s.requestPage)
   const pomodoroRunning = useAppStore((s) => s.pomodoroStatus === 'running')
@@ -115,4 +115,4 @@ export default function Sidebar(): JSX.Element {
       )}
     </aside>
   )
-}
+})

@@ -423,7 +423,7 @@ export default function SettlePanel({ onClose, onOpenDay }: Props): JSX.Element 
           </div>
           {effectiveTotal > 1 && (
             <div className="settle-progress" aria-hidden="true">
-              <div className="settle-progress-fill" style={{ width: `${progressPct}%` }} />
+              <div className="settle-progress-fill" style={{ transform: `scaleX(${(progressPct / 100).toFixed(4)})` }} />
             </div>
           )}
         </header>

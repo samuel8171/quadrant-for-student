@@ -32,7 +32,8 @@ export default function ReviewPage({
   onBack?: () => void
 } = {}): JSX.Element {
   const theme = useThemeStore((s) => s.resolved)
-  const data = useAppStore((s) => s.data)
+  const money = useAppStore((s) => s.data.money)
+  const notes = useAppStore((s) => s.data.notes)
   const reviewEdit = useAppStore((s) => s.reviewEdit)
   const setReviewEdit = useAppStore((s) => s.setReviewEdit)
   const saveReviewDraft = useAppStore((s) => s.saveReviewDraft)
@@ -42,7 +43,7 @@ export default function ReviewPage({
   // 「从未启用」（money 缺席）与「已关闭」（enabled !== true）都在这里归为 undefined，
   // 于是 `composeReviewText` 走原样返回的分支 —— 关闭态的字节一致由构造保证，
   // 而不是靠导出层记得别加东西。
-  const latestWeek = latestSettledWeek(data.money)
+  const latestWeek = latestSettledWeek(money)
 
   const pageRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
@@ -57,8 +58,8 @@ export default function ReviewPage({
 
   const weekNotesCount = useMemo(() => {
     const { weekStart, weekEnd } = getCurrentWeekRange()
-    return selectWeekNotes(data.notes, weekStart, weekEnd).length
-  }, [data.notes])
+    return selectWeekNotes(notes, weekStart, weekEnd).length
+  }, [notes])
 
   const showToast = (msg: string): void => {
     setToast(msg)
@@ -238,7 +239,7 @@ export default function ReviewPage({
         <WeekNotesDrawer
           open={weekNotesOpen}
           onClose={() => setWeekNotesOpen(false)}
-          notes={data.notes}
+          notes={notes}
           onInsertQuote={insertNoteQuote}
         />
 

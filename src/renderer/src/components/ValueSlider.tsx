@@ -21,8 +21,6 @@ interface Props {
 const travel = { stiffness: 3000, damping: 60, mass: .3, restDelta: .005, restSpeed: .08 }
 const grip = { stiffness: 420, damping: 26, mass: .55 }
 
-const tipPosition = (p: number): string => `clamp(28px, ${p}%, 100% - 28px)`
-
 const SliderVisual = memo(function SliderVisual({ percent, text, pressed, hover, reduced }: {
   percent: number; text: string; pressed: boolean; hover: boolean; reduced: boolean
 }) {
@@ -32,7 +30,6 @@ const SliderVisual = memo(function SliderVisual({ percent, text, pressed, hover,
   const stretch = useSpring(useTransform(speed, v => Math.min(Math.abs(v) / 600, 1)), travel)
   const pressure = useSpring(0, grip)
   const x = useTransform(position, p => `${Math.max(0, Math.min(100, p))}%`)
-  const tip = useTransform(position, tipPosition)
   const scaleX = useTransform(() => 1 + pressure.get() * (.4 + stretch.get() * .09))
   const scaleY = useTransform(() => 1 + pressure.get() * (.16 - stretch.get() * .05))
 
@@ -52,9 +49,13 @@ const SliderVisual = memo(function SliderVisual({ percent, text, pressed, hover,
         <motion.span className="value-knob" style={reduced ? undefined : { scaleX, scaleY }} />
       </motion.span>
     </span>
-    <motion.span aria-hidden="true" className="value-tip" style={{ left: reduced ? tipPosition(percent) : tip }}
-      initial={false} animate={{ opacity: pressed ? 1 : 0, y: pressed || reduced ? 0 : 3 }}
-      transition={{ duration: reduced ? 0 : .1 }}>{text}</motion.span>
+    <span aria-hidden="true" className="value-tip-window">
+      <motion.span className="value-tip-rail" style={{ x: reduced ? `${percent}%` : x }}>
+        <motion.span className="value-tip"
+          initial={false} animate={{ opacity: pressed ? 1 : 0, y: pressed || reduced ? 0 : 3 }}
+          transition={{ duration: reduced ? 0 : .1 }}>{text}</motion.span>
+      </motion.span>
+    </span>
   </>
 })
 

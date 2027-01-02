@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useEffectiveMotionMode } from '../../lib/motionSettings'
 import GlassSurface from './GlassSurface'
 
@@ -55,7 +56,7 @@ import GlassSurface from './GlassSurface'
  * ⚠️ 底**不能**放进 `panel`（`!laid` 时整块不渲染）—— 首帧就既无底也无文字。
  * `layerPrefix` 是无条件渲染的，正合此用（弹窗遮罩用的是同一个槽位）。
  */
-export default function DockGlass(): JSX.Element {
+export default memo(function DockGlass(): JSX.Element {
   const motionMode = useEffectiveMotionMode()
   return (
     <GlassSurface
@@ -67,4 +68,4 @@ export default function DockGlass(): JSX.Element {
       layerPrefix={<div className="gs-dock-floor" />}
     />
   )
-}
+})

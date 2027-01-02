@@ -672,12 +672,12 @@
 
 .dawn-tide-bar-fill {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 72%, #1d4ed8), var(--accent));
   overflow: hidden;
-  transition: width 0.55s var(--dawn-out);
+  transform-origin: 0 50%;
+  transition: transform 0.55s var(--dawn-out);
+  will-change: transform;
 }
 
 .dawn-tide-bar-wave {
@@ -899,14 +899,15 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-fs-core {
   position: absolute;
-  inset: 5px 6px;
+  inset: 2px;
   border-radius: 2px;
   background: color-mix(in srgb, currentColor 22%, transparent);
-  transition: inset 0.45s cubic-bezier(0.3, 1.3, 0.5, 1) 0.08s;
+  transform: scale(0.55, 0.57);
+  transition: transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1) 0.08s;
 }
 
 .dawn-fs-btn.is-big .dawn-fs-core {
-  inset: 2px;
+  transform: scale(1);
 }
 
 .dawn-fs-corner {
@@ -965,20 +966,34 @@ html[data-page-glass] .dawn-gm {
   height: calc(100% - var(--desktop-titlebar-height, 0px));
   height: calc(max(100%, var(--app-height, 0px)) - var(--desktop-titlebar-height, 0px));
   z-index: 115;
-  background: var(--bg);
+  background: transparent;
+  overflow: hidden;
+  contain: layout style;
   display: flex;
   flex-direction: column;
   padding-top: var(--safe-top, 0px);
   padding-bottom: var(--safe-bottom, 0px);
 }
 
+.dawn-fs-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--dawn-fs-bg, var(--bg));
+  will-change: transform, opacity;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
 .dawn-fs-surface {
   position: relative;
+  z-index: 2;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: auto;
+  will-change: opacity, transform;
 }
 
 .dawn-fs-frame-corner {
@@ -987,7 +1002,7 @@ html[data-page-glass] .dawn-gm {
   height: 18px;
   border: 2.5px solid rgba(255, 255, 255, 0.24);
   pointer-events: none;
-  z-index: 2;
+  z-index: 3;
   opacity: 0;
   animation: dawn-fs-corner-flash 0.55s var(--dawn-out);
 }
@@ -1285,6 +1300,7 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-ru-knob {
   position: absolute;
+  left: 0;
   top: 50%;
   width: 16px;
   height: 16px;
@@ -1293,6 +1309,7 @@ html[data-page-glass] .dawn-gm {
   background: #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.48), 0 0 0 2px var(--accent);
   pointer-events: none;
+  will-change: transform;
 }
 
 .dawn-ru-timer-wrap {
@@ -1345,19 +1362,24 @@ html[data-page-glass] .dawn-gm {
   min-width: 0;
 }
 
+.dawn-et-pill-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--accent) 32%, transparent));
+}
+
 .dawn-et-pill {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: -16px;
+  right: -16px;
   border-radius: var(--dawn-et-pill-radius);
-  background: var(--accent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, #ffffff 18%, var(--accent)) 0%, var(--accent) 34%);
   pointer-events: none;
-  z-index: 1;
-  will-change: transform, width;
+  will-change: clip-path, opacity;
 }
 
 .dawn-et-row {
@@ -1373,7 +1395,7 @@ html[data-page-glass] .dawn-gm {
 }
 
 .dawn-et-row--base {
-  z-index: 2;
+  z-index: 1;
 }
 
 .dawn-et-row--clip {
@@ -1384,6 +1406,7 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-et-btn,
 .dawn-et-clip-item {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1393,8 +1416,10 @@ html[data-page-glass] .dawn-gm {
   border: 0;
   border-radius: var(--dawn-et-pill-radius);
   background: transparent;
+  font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1667,6 +1692,7 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-sn-bubble {
   position: absolute;
+  left: 0;
   top: 0;
   transform: translateX(-50%);
   height: 22px;
@@ -1683,6 +1709,7 @@ html[data-page-glass] .dawn-gm {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease;
+  will-change: translate, opacity;
 }
 
 .dawn-sn-bubble.is-on {
@@ -1716,11 +1743,12 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-sn-fill {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0;
   background: var(--accent);
   border-radius: 999px;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  will-change: transform;
 }
 
 .dawn-sn-night {
@@ -1747,6 +1775,7 @@ html[data-page-glass] .dawn-gm {
 
 .dawn-sn-thumb {
   position: absolute;
+  left: 0;
   top: 50%;
   width: 22px;
   height: 22px;
@@ -1759,6 +1788,7 @@ html[data-page-glass] .dawn-gm {
   place-items: center;
   pointer-events: none;
   transition: transform 0.16s var(--dawn-pop);
+  will-change: translate, transform;
 }
 
 .dawn-sn-thumb.is-drag {

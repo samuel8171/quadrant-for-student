@@ -90,7 +90,10 @@ export function TideProgress({
         aria-valuemax={100}
         aria-label={ariaLabel}
       >
-        <div className="dawn-tide-bar-fill" style={{ width: `${p.toFixed(2)}%` }}>
+        <div
+          className="dawn-tide-bar-fill"
+          style={{ transform: `scaleX(${(p / 100).toFixed(4)})` }}
+        >
           <svg
             className="dawn-tide-bar-wave"
             viewBox="0 0 232 140"

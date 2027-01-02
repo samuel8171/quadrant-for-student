@@ -5,7 +5,10 @@ import {
   enableAndroidReminders, disableAndroidReminders, readReminderOptions, refreshAndroidReminders, saveReminderOptions
 } from '../src/renderer/src/lib/androidNotifications'
 
-vi.mock('../src/renderer/src/lib/androidRuntime', () => ({ isAndroidRuntime: () => true }))
+vi.mock('../src/renderer/src/lib/androidRuntime', () => ({
+  isAndroidRuntime: () => true,
+  syncNativeAndroidReminders: vi.fn(async () => ({ ok: false }))
+}))
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
     checkPermissions: vi.fn(async () => ({ display: 'granted' })),
@@ -30,10 +33,11 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('validates local options and keeps quiet defaults for new notices', () => {
+it('validates local options and supports mutually-exclusive schedule timing with legacy migration', () => {
   expect(readReminderOptions()).toEqual(DEFAULT_REMINDERS)
-  expect(reminderOptions({ reviewTime: '24:60', atStart: 'true' as unknown as boolean })).toEqual(DEFAULT_REMINDERS)
-  const options = { ...DEFAULT_REMINDERS, reviewTime: '09:03', review: true, details: true, settlement: false }
+  expect(reminderOptions({ reviewTime: '24:60', scheduleTiming: 'invalid' as unknown as 'before10' })).toEqual(DEFAULT_REMINDERS)
+  expect(reminderOptions({ atStart: true }).scheduleTiming).toBe('atStart')
+  const options = { ...DEFAULT_REMINDERS, scheduleTiming: 'atStart' as const, reviewTime: '09:03', review: true, details: true, settlement: false }
   saveReminderOptions(options)
   expect(readReminderOptions()).toEqual(options)
 })
